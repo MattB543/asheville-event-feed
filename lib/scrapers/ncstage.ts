@@ -26,58 +26,6 @@ interface ThunderTixEvent {
 interface Performance {
   id: string;
   dateTime: Date;
-  dateStr: string;
-}
-
-/**
- * Parse ThunderTix date string like "Thursday, December 11, 2025 - 07:30 PM"
- * Returns a Date object in UTC
- */
-function parseThunderTixDate(dateStr: string): Date | null {
-  // Format: "Thursday, December 11, 2025 - 07:30 PM EST"
-  // or: "Thursday, December 11, 2025 - 07:30 PM"
-  const match = dateStr.match(/(\w+), (\w+) (\d+), (\d+) - (\d+):(\d+) (AM|PM)/i);
-
-  if (!match) {
-    console.warn(`[NC Stage] Could not parse date: ${dateStr}`);
-    return null;
-  }
-
-  const [, , monthName, day, year, hour, minute, ampm] = match;
-
-  const months: Record<string, number> = {
-    January: 0,
-    February: 1,
-    March: 2,
-    April: 3,
-    May: 4,
-    June: 5,
-    July: 6,
-    August: 7,
-    September: 8,
-    October: 9,
-    November: 10,
-    December: 11,
-  };
-
-  const month = months[monthName];
-  if (month === undefined) {
-    console.warn(`[NC Stage] Unknown month: ${monthName}`);
-    return null;
-  }
-
-  let hours = parseInt(hour);
-  if (ampm.toUpperCase() === 'PM' && hours !== 12) {
-    hours += 12;
-  } else if (ampm.toUpperCase() === 'AM' && hours === 12) {
-    hours = 0;
-  }
-
-  // Create date string in YYYY-MM-DD format
-  const dateOnly = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-  const timeOnly = `${String(hours).padStart(2, '0')}:${minute}:00`;
-
-  return parseAsEastern(dateOnly, timeOnly);
 }
 
 /**
@@ -136,28 +84,29 @@ function parseEventsPage(html: string): ThunderTixEvent[] {
 }
 
 /**
- * Extract performance dates from ThunderTix performances page HTML
+ * Extract performance times from a ThunderTix performances page.
+ *
+ * Since early December 2026 each performance is a row holding
+ * `<time class="performance-list-date" datetime="2027-02-03T19:30:00-06:00">`.
+ * The clock time is the show's (the page says "All times EST" and shows
+ * 7:30 PM), but the offset is ThunderTix's own Central zone (-05:00 in summer),
+ * so the offset is dropped and the time read as Eastern. Read the offset and
+ * every show would land an hour late.
  */
-function parsePerformancesPage(html: string, eventId: string): Performance[] {
+export function parsePerformancesPage(html: string, eventId: string): Performance[] {
   const performances: Performance[] = [];
 
-  // Match performance date strings like "Thursday, December 11, 2025 - 07:30 PM EST"
-  const dateRegex = /(\w+, \w+ \d+, \d+ - \d+:\d+ [AP]M)/gi;
-  const matches = html.matchAll(dateRegex);
-
-  let perfIndex = 0;
-  for (const match of matches) {
-    const dateStr = match[1];
-    const dateTime = parseThunderTixDate(dateStr);
-
-    if (dateTime) {
-      performances.push({
-        id: `${eventId}-${perfIndex}`,
-        dateTime,
-        dateStr,
-      });
-      perfIndex++;
+  for (const [tag] of html.matchAll(/<time\b[^>]*\bperformance-list-date\b[^>]*>/g)) {
+    const match = tag.match(/datetime="(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/);
+    if (!match) {
+      console.warn(`[NC Stage] Performance with no datetime: ${tag}`);
+      continue;
     }
+
+    performances.push({
+      id: `${eventId}-${performances.length}`,
+      dateTime: parseAsEastern(match[1], `${match[2]}:00`),
+    });
   }
 
   return performances;

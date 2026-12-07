@@ -78,7 +78,7 @@ interface ScraperDef {
 const SCRAPERS: ScraperDef[] = [
   { name: 'AVL Today', fn: scrapeAvlToday, stripTags: true },
   { name: 'Eventbrite', fn: () => scrapeEventbrite(25), stripTags: true },
-  { name: 'Meetup', fn: () => scrapeMeetup(30), stripTags: true },
+  { name: 'Meetup', fn: () => scrapeMeetup(60), stripTags: true },
   { name: "Harrah's", fn: scrapeHarrahs },
   { name: 'Orange Peel', fn: scrapeOrangePeel },
   { name: 'Grey Eagle', fn: scrapeGreyEagle },

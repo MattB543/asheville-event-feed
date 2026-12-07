@@ -12,8 +12,9 @@
  * moves on to another server. --no-vpn runs from the home IP.
  *
  * A Chrome window opens once the two HTTP paths have been refused, and loads
- * one calendar month at a time (2-3 months), each in a fresh session, so expect
- * to click once per month. Each month waits up to 2 minutes for the click and
+ * one calendar month at a time (3-4 months: it looks 90 days ahead), each in
+ * a fresh session, so expect to click once per month. Each month waits up to
+ * 2 minutes for the click and
  * retries twice. Don't close the window; the script closes it.
  *
  * Same as the nightly job otherwise: calls the scrape route handler directly

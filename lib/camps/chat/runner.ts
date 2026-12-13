@@ -166,7 +166,7 @@ export async function runCampChat(options: {
   if (!started) throw new Error('Chat provider returned an empty reply.');
 }
 
-export type ChatProvider = 'azure' | 'openrouter';
+export type ChatProvider = 'claude' | 'openrouter';
 
 /**
  * The SSE body: each provider in turn until one answers, switching only before any answer token

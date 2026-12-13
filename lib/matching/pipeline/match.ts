@@ -1,7 +1,7 @@
 import { db } from '@/lib/db';
 import { matchingTopMatches } from '@/lib/db/schema';
-import { callAzureJson } from '@/lib/matching/pipeline/llm';
-import { getAzureDeploymentName } from '@/lib/ai/provider-clients';
+import { callModelJson } from '@/lib/matching/pipeline/llm';
+import { getClaudeModel } from '@/lib/ai/provider-clients';
 import type { CandidateCard, MatchEntry } from '@/lib/matching/pipeline/types';
 
 const MATCH_PROMPT_VERSION = 'tedx-match-v4';
@@ -158,7 +158,7 @@ async function generateOneMatchSet(
 
   const userPrompt = buildMatchPrompt(target, candidates, repairContext);
 
-  const raw = await callAzureJson<unknown>({
+  const raw = await callModelJson<unknown>({
     systemPrompt,
     userPrompt,
     maxCompletionTokens: 4000,
@@ -222,7 +222,7 @@ export async function generateTopMatches(
     const results = await Promise.allSettled(
       batch.map(async ({ target, candidates }) => {
         const matches = await generateOneMatchSetWithRepair(target, candidates);
-        const model = getAzureDeploymentName();
+        const model = getClaudeModel();
 
         await db
           .insert(matchingTopMatches)

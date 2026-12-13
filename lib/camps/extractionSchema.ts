@@ -1,8 +1,9 @@
 /**
- * The strict JSON schema for Sol's extraction call, mirroring `ProviderExtraction` in contract.ts.
+ * The JSON schema for the extraction call, mirroring `ProviderExtraction` in contract.ts. The
+ * model is shown it and its reply is checked against it (lib/camps/responses.ts).
  *
- * Strict structured output needs every property listed as required, so an optional value is a
- * required, nullable one. `object<T>()` takes exactly the keys of the contract type: a field added
+ * Every property is listed as required (it was written for strict structured output), so an
+ * optional value is a required, nullable one. `object<T>()` takes exactly the keys of the contract type: a field added
  * to or removed from contract.ts without a matching change here is a type error.
  */
 

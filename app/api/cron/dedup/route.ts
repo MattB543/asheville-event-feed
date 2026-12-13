@@ -45,11 +45,11 @@ export async function GET(request: Request) {
     console.log('[Dedup] ════════════════════════════════════════════════');
     console.log('[Dedup] Starting AI deduplication job...');
 
-    // Check if Azure AI is configured
+    // Check if Claude is configured
     if (!isAIDeduplicationAvailable()) {
-      console.log('[Dedup] Azure AI not configured, skipping.');
+      console.log('[Dedup] Claude API not configured, skipping.');
       try {
-        await completeCronJob(runId, { skipped: true, reason: 'Azure AI not configured' });
+        await completeCronJob(runId, { skipped: true, reason: 'Claude API not configured' });
         console.log('[Dedup] Cron job tracker completed (skipped)');
       } catch (trackerErr) {
         console.error(
@@ -60,7 +60,7 @@ export async function GET(request: Request) {
       return NextResponse.json({
         success: true,
         skipped: true,
-        reason: 'Azure AI not configured',
+        reason: 'Claude API not configured',
       });
     }
 

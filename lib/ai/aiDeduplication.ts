@@ -1,5 +1,5 @@
 /**
- * AI-powered event deduplication using Azure OpenAI.
+ * AI-powered event deduplication using Claude.
  *
  * This is a final deduplication step that uses GPT to identify duplicates
  * that rule-based methods might miss, such as:
@@ -8,7 +8,7 @@
  * - Subtle duplicates requiring semantic understanding
  */
 
-import { azureChatCompletion, isAzureAIEnabled, parseJsonFromModel } from './provider-clients';
+import { claudeChatCompletion, isClaudeEnabled, parseJsonFromModel } from './provider-clients';
 import { matchesDefaultFilter } from '../config/defaultFilters';
 import { countSharedTitleWords } from '../utils/deduplication';
 import { getVenueForEvent } from '../utils/venues';
@@ -375,13 +375,15 @@ async function processDayEvents(date: string, events: EventForAIDedup[]): Promis
     }
 
     const aiCallStart = Date.now();
-    const response = await azureChatCompletion(SYSTEM_PROMPT, userPrompt, {
-      maxTokens: 4000, // Enough for detailed JSON response
+    const response = await claudeChatCompletion(SYSTEM_PROMPT, userPrompt, {
+      maxTokens: 16000, // The cap counts thinking too
       jsonMode: true,
+      // A wrong verdict removes a live event
+      effort: 'medium',
     });
 
     if (!response) {
-      const errMsg = `${date}: Azure API returned null (client not available)`;
+      const errMsg = `${date}: Claude API returned null (client not available)`;
       console.error(`[AI Dedup] ${errMsg}`);
       result.error = 'AI client not available';
       return result;
@@ -389,7 +391,7 @@ async function processDayEvents(date: string, events: EventForAIDedup[]): Promis
 
     const aiCallDuration = ((Date.now() - aiCallStart) / 1000).toFixed(1);
     console.log(
-      `[AI Dedup] ${date}: Azure API responded in ${aiCallDuration}s (${response.usage.totalTokens} tokens)`
+      `[AI Dedup] ${date}: Claude API responded in ${aiCallDuration}s (${response.usage.totalTokens} tokens)`
     );
 
     // Save output to file for debugging (if debugDir is set)
@@ -407,6 +409,20 @@ async function processDayEvents(date: string, events: EventForAIDedup[]): Promis
     }
 
     result.tokensUsed = response.usage.totalTokens;
+
+    // A declined or cut-off reply isn't "no duplicates that day": say so
+    if (response.finishReason !== 'end_turn') {
+      result.error = `Claude stopped early (${response.finishReason})`;
+      console.error(`[AI Dedup] ${date}: ${result.error}`);
+      return result;
+    }
+
+    // Nor is a reply that isn't the JSON asked for (parseAIResponse reads that as no groups)
+    if (parseJsonFromModel(response.content, 'object') === null) {
+      result.error = 'Claude reply was not valid JSON';
+      console.error(`[AI Dedup] ${date}: ${result.error}`);
+      return result;
+    }
 
     // Parse response and map indices back to UUIDs
     const groups = parseAIResponse(response.content);
@@ -458,9 +474,9 @@ export async function runAIDeduplication(
   };
 
   // Check if AI is available
-  if (!isAzureAIEnabled()) {
+  if (!isClaudeEnabled()) {
     result.success = false;
-    const errMsg = 'Azure OpenAI not configured';
+    const errMsg = 'Claude API not configured';
     console.error(`[AI Dedup] ${errMsg}`);
     result.errors.push(errMsg);
     return result;
@@ -552,5 +568,5 @@ export async function runAIDeduplication(
  * Check if AI deduplication is available.
  */
 export function isAIDeduplicationAvailable(): boolean {
-  return isAzureAIEnabled();
+  return isClaudeEnabled();
 }

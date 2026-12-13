@@ -13,7 +13,7 @@ import { and, gte, inArray, lt, sql } from 'drizzle-orm';
 import { db } from '../lib/db';
 import { events } from '../lib/db/schema';
 import { liveEvent } from '../lib/db/liveEvent';
-import { azureChatCompletion, parseJsonFromModel } from '../lib/ai/provider-clients';
+import { claudeChatCompletion, parseJsonFromModel } from '../lib/ai/provider-clients';
 import { HOLIDAYS, holidayFirstDay, holidayLastDay } from '../lib/holidays/config';
 import { loadSeasons } from '../lib/db/queries/seasonSettings';
 import { getDayBoundariesEastern, getTodayStringEastern } from '../lib/utils/timezone';
@@ -59,9 +59,9 @@ async function classify(batch: Row[]): Promise<Map<string, boolean>> {
     })
   );
   for (let attempt = 1; attempt <= 3; attempt++) {
-    const response = await azureChatCompletion(SYSTEM_PROMPT, lines.join('\n'), {
+    const response = await claudeChatCompletion(SYSTEM_PROMPT, lines.join('\n'), {
       jsonMode: true,
-      reasoningEffort: 'medium',
+      effort: 'medium',
       maxTokens: 6000,
     });
     const parsed = parseJsonFromModel<{ results?: { n: number; yes: boolean }[] }>(

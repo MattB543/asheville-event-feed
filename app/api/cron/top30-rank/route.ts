@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { env } from '@/lib/config/env';
 import { verifyAuthToken } from '@/lib/utils/auth';
-import { isAzureAIEnabled } from '@/lib/ai/provider-clients';
+import { isClaudeEnabled } from '@/lib/ai/provider-clients';
 import { invalidateEventsCache } from '@/lib/cache/invalidation';
 import { startCronJob, completeCronJob, failCronJob } from '@/lib/cron/jobTracker';
 import { RANKED_CATEGORIES, rankTop30Category, saveTop30Ranking } from '@/lib/top30/headToHead';
@@ -16,8 +16,8 @@ export async function GET(request: Request) {
   if (!verifyAuthToken(request.headers.get('authorization'), env.CRON_SECRET)) {
     return new NextResponse('Unauthorized', { status: 401 });
   }
-  if (!isAzureAIEnabled()) {
-    return NextResponse.json({ success: true, skipped: true, reason: 'Azure AI not configured' });
+  if (!isClaudeEnabled()) {
+    return NextResponse.json({ success: true, skipped: true, reason: 'Claude API not configured' });
   }
 
   let runId: string | null = null;

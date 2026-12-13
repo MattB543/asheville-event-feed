@@ -1,5 +1,5 @@
 /**
- * Test Azure GPT-5.2 vision with bookshelf images.
+ * Test Claude vision with bookshelf images.
  * Resizes images to max 2048px, compresses to JPEG q85, sends both in one call.
  *
  * Run with: npx tsx scripts/test-bookshelf-vision.ts
@@ -9,7 +9,11 @@ import 'dotenv/config';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import sharp from 'sharp';
-import { AzureOpenAI } from 'openai';
+import {
+  claudeVisionChatCompletion,
+  getClaudeModel,
+  isClaudeEnabled,
+} from '../lib/ai/provider-clients';
 
 const MAX_DIMENSION = 2048;
 const JPEG_QUALITY = 85;
@@ -43,23 +47,12 @@ async function compressImage(
 }
 
 async function testBookshelfVision() {
-  // Check Azure config
-  const apiKey =
-    process.env.AZURE_OPENAI_API_KEY || process.env.AZURE_API_KEY || process.env.AZURE_KEY_1;
-  const endpoint = process.env.AZURE_OPENAI_ENDPOINT || process.env.AZURE_ENDPOINT;
-  const deployment = process.env.AZURE_OPENAI_DEPLOYMENT || 'gpt-5-mini';
-  const apiVersion = process.env.AZURE_OPENAI_API_VERSION || '2024-12-01-preview';
-
-  if (!apiKey || !endpoint) {
-    console.error(
-      'Azure OpenAI not configured. Set AZURE_OPENAI_API_KEY and AZURE_OPENAI_ENDPOINT.'
-    );
+  if (!isClaudeEnabled()) {
+    console.error('Claude API not configured. Set CLAUDE_API_KEY.');
     process.exit(1);
   }
 
-  console.log(`Deployment: ${deployment}`);
-  console.log(`Endpoint: ${endpoint}`);
-  console.log(`API Version: ${apiVersion}\n`);
+  console.log(`Model: ${getClaudeModel()}\n`);
 
   // Load and compress images
   const imageDir = join(process.cwd(), 'claude');
@@ -74,14 +67,6 @@ async function testBookshelfVision() {
       `  Image ${i + 1}: ${img.dimensions} | ${img.originalSize} → ${img.compressedSize}`
     );
   }
-
-  // Build the vision request
-  const client = new AzureOpenAI({
-    apiKey,
-    endpoint,
-    apiVersion,
-    deployment,
-  });
 
   const systemPrompt = `You are a book identification assistant. The user will send you photos of bookshelves or book stacks.
 
@@ -105,45 +90,29 @@ Rules:
 - Be precise with titles — use the exact text visible on the spine
 - If you recognize a well-known book, you may fill in the author even if not fully visible`;
 
-  const userContent = [
-    {
-      type: 'text' as const,
-      text: `I'm uploading ${images.length} photos of my books. Please identify all the books you can see across all images.`,
-    },
-    ...images.map((img) => ({
-      type: 'image_url' as const,
-      image_url: {
-        url: `data:image/jpeg;base64,${img.base64}`,
-        detail: 'high' as const,
-      },
-    })),
-  ];
+  const userPrompt = `I'm uploading ${images.length} photos of my books. Please identify all the books you can see across all images.`;
 
-  console.log('\nSending to Azure GPT-5.2 (detail: high)...\n');
+  console.log('\nSending to Claude...\n');
   const startTime = Date.now();
 
   try {
-    const response = await client.chat.completions.create({
-      model: deployment,
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userContent },
-      ],
-      max_completion_tokens: 4000,
-    });
+    const response = await claudeVisionChatCompletion(
+      systemPrompt,
+      userPrompt,
+      images.map((img) => `data:image/jpeg;base64,${img.base64}`),
+      { maxTokens: 12000 }
+    );
+    if (!response) throw new Error('No response');
 
     const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
-    const content = response.choices[0]?.message?.content || '';
-    const usage = response.usage;
 
     console.log(`Response (${elapsed}s):`);
     console.log('─'.repeat(60));
-    console.log(content);
+    console.log(response.content);
     console.log('─'.repeat(60));
     console.log(
-      `\nTokens: ${usage?.prompt_tokens} input, ${usage?.completion_tokens} output, ${usage?.total_tokens} total`
+      `\nTokens: ${response.usage.inputTokens} input, ${response.usage.outputTokens} output, ${response.usage.totalTokens} total`
     );
-    console.log(`Finish reason: ${response.choices[0]?.finish_reason}`);
   } catch (error: unknown) {
     const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
     console.error(`Failed after ${elapsed}s\n`);

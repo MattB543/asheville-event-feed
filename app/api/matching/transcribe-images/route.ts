@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { azureVisionChatCompletion, isAzureAIEnabled } from '@/lib/ai/provider-clients';
+import { claudeVisionChatCompletion, isClaudeEnabled } from '@/lib/ai/provider-clients';
 import { isRateLimited } from '@/lib/utils/rate-limit';
 
 const MAX_IMAGES = 5;
@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!isAzureAIEnabled()) {
+    if (!isClaudeEnabled()) {
       return NextResponse.json({ error: 'AI processing is not available' }, { status: 503 });
     }
 
@@ -101,9 +101,9 @@ export async function POST(request: NextRequest) {
 
     const userPrompt = `I'm uploading ${files.length} photo${files.length > 1 ? 's' : ''} of my books. Please identify all the books you can see across all images.`;
 
-    const result = await azureVisionChatCompletion(systemPrompt, userPrompt, imageDataUrls, {
-      maxTokens: 4000,
-      detail: 'high',
+    const result = await claudeVisionChatCompletion(systemPrompt, userPrompt, imageDataUrls, {
+      // Thinking counts toward the cap
+      maxTokens: 12000,
     });
 
     if (!result) {

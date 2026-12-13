@@ -10,7 +10,7 @@ async function main() {
   const apply = process.argv.includes('--apply');
   if (!isSpotifyEnabled() || !isClassifierEnabled()) {
     throw new Error(
-      'Needs SPOTIFY_CLIENT_ID/SECRET/REFRESH_TOKEN/PLAYLIST_ID and ANTHROPIC_API_KEY or Azure AI in .env'
+      'Needs SPOTIFY_CLIENT_ID/SECRET/REFRESH_TOKEN/PLAYLIST_ID and CLAUDE_API_KEY in .env'
     );
   }
 

@@ -8,12 +8,13 @@ import {
   buildMissingScoreUpdate,
   generateEventScore,
   getFallbackEventScore,
+  ScoringUnavailableError,
   getRecurringEventScore,
 } from '@/lib/ai/scoring';
 import { checkWeeklyRecurring } from '@/lib/ai/recurringDetection';
 import { findSimilarEvents } from '@/lib/db/similaritySearch';
 import { env } from '@/lib/config/env';
-import { isAzureAIEnabled } from '@/lib/ai/provider-clients';
+import { isClaudeEnabled } from '@/lib/ai/provider-clients';
 import { verifyAuthToken } from '@/lib/utils/auth';
 import { invalidateEventsCache } from '@/lib/cache/invalidation';
 import { startCronJob, completeCronJob, failCronJob } from '@/lib/cron/jobTracker';
@@ -78,7 +79,7 @@ function isWithinTop30QuietHours(date: Date): boolean {
 // Schedule: Every 6 hours at :10 (runs 10 minutes after the scrape job)
 //
 // Processing Flow:
-// 1. Combined Pass: Generate tags + summary in one Azure call
+// 1. Combined Pass: Generate tags + summary in one Claude call
 // 2. Embeddings Pass: Generate Gemini embeddings for events with summaries
 // 3. Scoring Pass: Score events using similar events context (daily/weekly skip AI)
 // 4. Images Pass: Set default fallback images
@@ -88,11 +89,11 @@ export async function GET(request: Request) {
     return new NextResponse('Unauthorized', { status: 401 });
   }
 
-  if (!isAzureAIEnabled()) {
+  if (!isClaudeEnabled()) {
     return NextResponse.json(
       {
         success: false,
-        error: 'Azure AI not enabled (AZURE_OPENAI_API_KEY and AZURE_OPENAI_ENDPOINT required)',
+        error: 'Claude API not enabled (CLAUDE_API_KEY required)',
       },
       { status: 400 }
     );
@@ -132,7 +133,7 @@ export async function GET(request: Request) {
     threeMonthsFromNow.setMonth(threeMonthsFromNow.getMonth() + 3);
 
     // ═══════════════════════════════════════════════════════════════
-    // 1. COMBINED PASS: Tags + Summary in one Azure call
+    // 1. COMBINED PASS: Tags + Summary in one Claude call
     // ═══════════════════════════════════════════════════════════════
     console.log('[AI] Finding events needing tags or summaries (next 3 months)...');
     const eventsNeedingProcessing = await db
@@ -528,6 +529,12 @@ export async function GET(request: Request) {
           await new Promise((r) => setTimeout(r, 500));
         } catch (err) {
           stats.scoring.failed++;
+          if (err instanceof ScoringUnavailableError) {
+            // Claude couldn't be reached. A fallback score is permanent, so these events stay
+            // unscored for the next run, and this run stops asking.
+            console.error(`[AI] Scoring stopped, Claude unavailable: ${err.message}`);
+            break;
+          }
           const isContentFilter =
             err instanceof Error &&
             (err.message.includes('content_filter') ||

@@ -18,7 +18,7 @@ import { events } from '../../lib/db/schema';
 import { eq, isNull, and, isNotNull, sql, gte } from 'drizzle-orm';
 import { generateEventSummary } from '../../lib/ai/tagAndSummarize';
 import { generateEmbedding, createEmbeddingText } from '../../lib/ai/embedding';
-import { isAzureAIEnabled } from '../../lib/ai/provider-clients';
+import { isClaudeEnabled } from '../../lib/ai/provider-clients';
 import { isAIEnabled } from '../../lib/ai/provider-clients';
 
 // Parse command line args
@@ -57,17 +57,17 @@ async function backfill() {
   }
 
   // Check AI configuration
-  const azureEnabled = isAzureAIEnabled();
+  const claudeEnabled = isClaudeEnabled();
   const geminiEnabled = isAIEnabled();
 
   console.log('Configuration:');
-  console.log(`  Azure AI (summaries): ${azureEnabled ? 'enabled' : 'disabled'}`);
+  console.log(`  Claude (summaries): ${claudeEnabled ? 'enabled' : 'disabled'}`);
   console.log(`  Gemini AI (embeddings): ${geminiEnabled ? 'enabled' : 'disabled'}`);
   console.log();
 
-  if (!azureEnabled && !embeddingsOnly) {
-    console.error('Azure AI is required for summary generation.');
-    console.error('Set AZURE_OPENAI_API_KEY and AZURE_OPENAI_ENDPOINT, or use --embeddings-only');
+  if (!claudeEnabled && !embeddingsOnly) {
+    console.error('Claude is required for summary generation.');
+    console.error('Set CLAUDE_API_KEY, or use --embeddings-only');
     process.exit(1);
   }
 

@@ -1,8 +1,8 @@
 import { and, desc, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { matchingProfileCards, matchingProfileReports } from '@/lib/db/schema';
-import { callAzureJson } from '@/lib/matching/pipeline/llm';
-import { getAzureDeploymentName } from '@/lib/ai/provider-clients';
+import { callModelJson } from '@/lib/matching/pipeline/llm';
+import { getClaudeModel } from '@/lib/ai/provider-clients';
 import { getEnrichmentSummaryByProfile } from '@/lib/matching/pipeline/enrichment';
 import type {
   CandidateCard,
@@ -212,7 +212,7 @@ ${enrichment.jina.length > 0 ? clipText(enrichment.jina.join('\n\n')) : 'None'}
 Topic text:
 ${enrichment.topics.length > 0 ? clipText(enrichment.topics.join('\n')) : 'None'}`;
 
-  const raw = await callAzureJson<unknown>({
+  const raw = await callModelJson<unknown>({
     systemPrompt,
     userPrompt,
     maxCompletionTokens: 7000,
@@ -290,7 +290,7 @@ ${clipText(JSON.stringify(report, null, 2))}
 Detailed report text:
 ${clipText(report.report_text)}`;
 
-  const raw = await callAzureJson<unknown>({
+  const raw = await callModelJson<unknown>({
     systemPrompt,
     userPrompt,
     maxCompletionTokens: 3000,
@@ -479,7 +479,7 @@ export async function buildProfileCards(
       github: [],
       topics: [],
     };
-    const defaultModel = getAzureDeploymentName();
+    const defaultModel = getClaudeModel();
     const [existingReport] = await db
       .select({
         promptVersion: matchingProfileReports.promptVersion,

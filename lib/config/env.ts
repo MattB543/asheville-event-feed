@@ -91,10 +91,6 @@ export const env = {
   get SPOTIFY_PLAYLIST_ID() {
     return process.env.SPOTIFY_PLAYLIST_ID;
   },
-  // Optional: the playlist classifies with Claude Haiku when set, else Azure
-  get ANTHROPIC_API_KEY() {
-    return process.env.ANTHROPIC_API_KEY;
-  },
   // Optional: lets the playlist mark sold-out Eventbrite shows
   get EVENTBRITE_API_TOKEN() {
     return process.env.EVENTBRITE_API_TOKEN;

@@ -21,7 +21,7 @@ export async function GET(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        error: 'Playlist needs the SPOTIFY_* settings and ANTHROPIC_API_KEY or Azure AI',
+        error: 'Playlist needs the SPOTIFY_* settings and CLAUDE_API_KEY',
       },
       { status: 400 }
     );

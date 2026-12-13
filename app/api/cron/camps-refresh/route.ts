@@ -17,17 +17,17 @@ const FINISH_MS = 120_000;
 
 /**
  * Summer camps refresh (lib/camps/refresh.ts): re-reads the pages of each provider that's due
- * (weekly; daily in January and within 3 days of a registration date), re-extracts with Sol only
+ * (weekly; daily in January and within 3 days of a registration date), re-extracts with the model only
  * the ones whose pages or prompt changed, imports those, and syncs the camps' feed events.
  *
  * Runs daily. Each provider's outcome is in the run's cron_job_runs.result.outcomes. Pages only a
  * browser can read fail here (no browser on Vercel) and keep their facts; the nightly local task
  * (scripts/run-local-events.ts -> scripts/camps/refresh.ts) refreshes them, and the WebTrac catalog.
  *
- * Matt keeps re-extraction on his PC (2026-11-19), and Vercel has no key for the camps model, so
- * here the run only reads and compares: unchanged providers are marked checked, changed ones are
- * 'deferred' and stay due for the local task. Before that it tried to re-extract them, failed each
- * with "AZURE_OPENAI_API_KEY is not set" and still reported success.
+ * Matt keeps re-extraction on his PC (2026-11-19), so here the run only reads and compares:
+ * unchanged providers are marked checked, changed ones are 'deferred' and stay due for the local
+ * task. Before that it tried to re-extract them, failed each for want of a model key and still
+ * reported success.
  */
 export async function GET(request: Request) {
   const authHeader = request.headers.get('authorization');

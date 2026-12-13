@@ -1,84 +1,35 @@
 import {
-  getAzureClient,
-  getAzureDeploymentName,
-  isAzureAIEnabled,
+  claudeChatCompletion,
+  isClaudeEnabled,
   parseJsonFromModel,
-  shouldRetryAzureError,
 } from '@/lib/ai/provider-clients';
-import { withRetry } from '@/lib/utils/retry';
-import { isRecord, isString } from '@/lib/utils/validation';
 
-interface AzureJsonCallOptions {
+interface JsonCallOptions {
   systemPrompt: string;
   userPrompt: string;
+  /** Room for the answer; thinking gets its own allowance on top */
   maxCompletionTokens?: number;
   maxRetries?: number;
 }
 
-function responseContentToString(content: unknown): string {
-  if (typeof content === 'string') {
-    return content;
+/** What the model may spend thinking before the answer, on top of the answer's own cap. */
+const THINKING_ALLOWANCE = 8000;
+
+export async function callModelJson<T>(options: JsonCallOptions): Promise<T> {
+  if (!isClaudeEnabled()) {
+    throw new Error('Claude API is not configured (CLAUDE_API_KEY)');
   }
 
-  if (Array.isArray(content)) {
-    return content.map((part) => responsePartToString(part)).join('');
+  const response = await claudeChatCompletion(options.systemPrompt, options.userPrompt, {
+    maxTokens: (options.maxCompletionTokens ?? 4000) + THINKING_ALLOWANCE,
+    jsonMode: true,
+    maxRetries: options.maxRetries ?? 3,
+  });
+  if (!response?.content.trim()) {
+    throw new Error(`Claude returned empty content (stop_reason=${response?.finishReason})`);
   }
 
-  return '';
-}
-
-function responsePartToString(part: unknown): string {
-  if (typeof part === 'string') {
-    return part;
-  }
-
-  if (isRecord(part) && isString(part.text)) {
-    return part.text;
-  }
-
-  return '';
-}
-
-export async function callAzureJson<T>(options: AzureJsonCallOptions): Promise<T> {
-  if (!isAzureAIEnabled()) {
-    throw new Error(
-      'Azure OpenAI is not configured (AZURE_OPENAI_API_KEY and AZURE_OPENAI_ENDPOINT)'
-    );
-  }
-
-  const client = getAzureClient();
-  if (!client) {
-    throw new Error('Failed to initialize Azure OpenAI client');
-  }
-
-  const responseText = await withRetry(
-    async () => {
-      const response = await client.chat.completions.create({
-        model: getAzureDeploymentName(),
-        messages: [
-          { role: 'system', content: options.systemPrompt },
-          { role: 'user', content: options.userPrompt },
-        ],
-        max_completion_tokens: options.maxCompletionTokens ?? 4000,
-        response_format: { type: 'json_object' } as { type: 'json_object' },
-      });
-
-      const rawContent = response.choices[0]?.message?.content;
-      const text = responseContentToString(rawContent);
-      if (!text.trim()) {
-        throw new Error('Azure returned empty content');
-      }
-      return text;
-    },
-    {
-      maxRetries: options.maxRetries ?? 3,
-      baseDelay: 2000,
-      maxDelay: 20000,
-      shouldRetry: shouldRetryAzureError,
-    }
-  );
-
-  const parsed = parseJsonFromModel<T>(responseText, 'object');
+  const parsed = parseJsonFromModel<T>(response.content, 'object');
   if (parsed === null) {
     throw new Error('No JSON object found in model response');
   }

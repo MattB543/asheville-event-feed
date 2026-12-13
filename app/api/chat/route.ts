@@ -1,5 +1,5 @@
 import type { NextRequest } from 'next/server';
-import { isAzureAIEnabled } from '@/lib/ai/provider-clients';
+import { isClaudeEnabled } from '@/lib/ai/provider-clients';
 import { createChatModel } from '@/lib/ai/chat/model';
 import { runEventChat } from '@/lib/ai/chat/runner';
 import {
@@ -57,8 +57,8 @@ export async function POST(request: NextRequest) {
       { status: 429 }
     );
   }
-  const azureEnabled = isAzureAIEnabled();
-  if (!azureEnabled && !process.env.OPENROUTER_API_KEY) {
+  const claudeEnabled = isClaudeEnabled();
+  if (!claudeEnabled && !process.env.OPENROUTER_API_KEY) {
     return Response.json({ error: 'Chat feature is not configured' }, { status: 503 });
   }
   let value: unknown;
@@ -86,8 +86,8 @@ export async function POST(request: NextRequest) {
           controller.enqueue(encoder.encode(`data: ${JSON.stringify(frame)}\n\n`));
       };
       try {
-        const providers = azureEnabled
-          ? ['azure' as const, ...(process.env.OPENROUTER_API_KEY ? ['openrouter' as const] : [])]
+        const providers = claudeEnabled
+          ? ['claude' as const, ...(process.env.OPENROUTER_API_KEY ? ['openrouter' as const] : [])]
           : ['openrouter' as const];
         let succeeded = false;
         for (const provider of providers) {

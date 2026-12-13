@@ -1,11 +1,17 @@
 /**
- * Combined AI-powered event tagging and summary generation using Azure OpenAI.
+ * Combined AI-powered event tagging and summary generation using Claude.
  *
  * Generates both tags (official + custom) and a structured 1-2 sentence summary
  * in a single API call for efficiency.
  */
 
-import { azureChatCompletion, isAzureAIEnabled, parseJsonFromModel } from './provider-clients';
+import { AnthropicError } from '@anthropic-ai/sdk';
+import {
+  claudeChatCompletion,
+  isClaudeEnabled,
+  parseJsonFromModel,
+  shouldRetryModelError,
+} from './provider-clients';
 import { normalizeTagFromAI, tryExtractOfficialTag } from '@/lib/utils/formatTag';
 import { ALL_KNOWN_TAGS, TAG_CATEGORIES, TAG_GUIDANCE } from '@/lib/config/tagCategories';
 import { HOLIDAYS } from '@/lib/holidays/config';
@@ -63,8 +69,14 @@ function failure(
   return { ok: false, reason, error, ...EMPTY_RESULT };
 }
 
-/** Classify an Azure/network error as worth retrying soon or not. */
+/** Classify a Claude/network error as worth retrying soon or not. */
 function classifyError(error: unknown): TagAndSummaryFailureReason {
+  // An error Claude sends partway through a stream ("Overloaded") has no status and no code in
+  // its message, and neither does a dropped connection or a stream that ends early: all are
+  // worth another try soon.
+  if (error instanceof AnthropicError) {
+    return shouldRetryModelError(error) ? 'transient' : 'permanent';
+  }
   const message = error instanceof Error ? error.message : String(error);
   return /429|408|409|5\d\d|timeout|timed out|ECONNRESET|ETIMEDOUT|ENOTFOUND|fetch failed|rate limit/i.test(
     message
@@ -145,13 +157,13 @@ Return ONLY valid JSON in this format:
 {"official": ["Tag1", "Tag2"], "custom": ["tag1", "tag2"], "summary": "Your summary here.", "onlineOnly": false}`;
 
 /**
- * Generate both tags and summary for an event in a single Azure OpenAI call.
- * Returns empty tags array and null summary if Azure AI is not configured.
+ * Generate both tags and summary for an event in a single Claude call.
+ * Returns empty tags array and null summary if Claude API is not configured.
  */
 export async function generateTagsAndSummary(event: EventData): Promise<TagAndSummaryOutcome> {
-  if (!isAzureAIEnabled()) {
-    console.warn('[AI:Tags] Azure AI not configured, skipping');
-    return failure('permanent', 'Azure AI not configured');
+  if (!isClaudeEnabled()) {
+    console.warn('[AI:Tags] Claude API not configured, skipping');
+    return failure('permanent', 'Claude API not configured');
   }
 
   const eventInfo = [
@@ -165,15 +177,15 @@ export async function generateTagsAndSummary(event: EventData): Promise<TagAndSu
     .join('\n');
 
   try {
-    const result = await azureChatCompletion(
+    const result = await claudeChatCompletion(
       SYSTEM_PROMPT,
       `Analyze this event:\n\n${eventInfo}`,
-      { maxTokens: 20000, jsonMode: true } // High limit for reasoning models
+      { maxTokens: 20000, jsonMode: true } // The cap counts thinking too
     );
 
     if (!result) {
-      console.warn(`[AI:Tags] No response from Azure AI for "${event.title.slice(0, 40)}..."`);
-      return failure('transient', 'No response from Azure AI');
+      console.warn(`[AI:Tags] No response from Claude for "${event.title.slice(0, 40)}..."`);
+      return failure('transient', 'No response from Claude');
     }
 
     const parsed = parseJsonFromModel<TagAndSummaryAIResponse>(result.content);
@@ -183,10 +195,10 @@ export async function generateTagsAndSummary(event: EventData): Promise<TagAndSu
       );
       // A truncated response is a token-budget problem, not bad content:
       // worth one more attempt rather than being treated as poison.
-      const truncated = result.finishReason === 'length';
+      const truncated = result.finishReason === 'max_tokens';
       return failure(
         truncated ? 'transient' : 'permanent',
-        truncated ? 'Response truncated (finish_reason=length)' : 'JSON parse failed'
+        truncated ? 'Response truncated (stop_reason=max_tokens)' : 'JSON parse failed'
       );
     }
 

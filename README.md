@@ -21,7 +21,7 @@ A web app that aggregates events from 10+ sources for the Asheville, NC area, fe
 - **Framework:** Next.js 16 (App Router)
 - **Database:** Supabase PostgreSQL with pgvector
 - **ORM:** Drizzle ORM
-- **AI:** Google Gemini (tagging, images, embeddings) + Azure OpenAI (summaries, chat)
+- **AI:** Claude (tags, summaries, scores, chat) + Google Gemini (embeddings, poster vision)
 - **Auth:** Supabase Auth + Google OAuth
 - **Styling:** Tailwind CSS v4
 - **Deployment:** Vercel (with Fluid Compute)
@@ -98,7 +98,7 @@ Open [http://localhost:3000](http://localhost:3000) and you should see events!
 - Node.js 20+
 - Supabase account (free tier works)
 - Optional: Gemini API key (for AI tagging/images)
-- Optional: Azure OpenAI (for AI summaries/chat)
+- Optional: Claude API key (for AI tags/summaries/chat)
 
 ### Environment Variables
 
@@ -114,9 +114,8 @@ CRON_SECRET=your-random-secret-min-16-chars
 # Optional - AI Features (Google Gemini)
 GEMINI_API_KEY=your-gemini-api-key
 
-# Optional - AI Features (Azure OpenAI)
-AZURE_OPENAI_API_KEY=
-AZURE_OPENAI_ENDPOINT=
+# Optional - AI Features (Claude)
+CLAUDE_API_KEY=
 
 # Optional - Supabase Auth
 NEXT_PUBLIC_SUPABASE_URL=
@@ -258,7 +257,7 @@ asheville-event-feed/
 │   └── page.tsx              # Main page
 ├── components/               # React components
 ├── lib/
-│   ├── ai/                   # AI integrations (Gemini, Azure OpenAI)
+│   ├── ai/                   # AI integrations (Claude, Gemini)
 │   ├── db/                   # Database schema and queries
 │   ├── scrapers/             # Event source scrapers
 │   ├── supabase/             # Supabase client and utilities

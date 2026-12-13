@@ -16,10 +16,10 @@ import {
 } from '../../lib/ai/scoring';
 import { checkWeeklyRecurring } from '../../lib/ai/recurringDetection';
 import { findSimilarEvents } from '../../lib/db/similaritySearch';
-import { isAzureAIEnabled } from '../../lib/ai/provider-clients';
+import { isClaudeEnabled } from '../../lib/ai/provider-clients';
 
 // Configuration - MAX SPEED MODE
-// Azure OpenAI can handle 60-300 RPM depending on tier
+// Claude can handle 60-300 RPM depending on tier
 // Running at max throughput with no delays
 const BATCH_SIZE_COMBINED = 30;
 const BATCH_SIZE_EMBEDDINGS = 30;
@@ -424,8 +424,8 @@ async function getRemainingCounts() {
 }
 
 async function main() {
-  if (!isAzureAIEnabled()) {
-    console.error('Azure AI not enabled (AZURE_OPENAI_API_KEY and AZURE_OPENAI_ENDPOINT required)');
+  if (!isClaudeEnabled()) {
+    console.error('Claude API not enabled (CLAUDE_API_KEY required)');
     process.exit(1);
   }
 

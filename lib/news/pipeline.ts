@@ -11,9 +11,8 @@
  * Everything runs against one absolute deadline: no model call starts after
  * it, and each step stops cleanly where it is. Whatever is left (unenriched
  * articles, unclustered articles, dirty stories) is picked up by the next run.
- * A fatal model error (Azure rejecting the credentials, the deployment or a
- * request parameter) ends the run as a failure before anything is written for
- * the article that hit it.
+ * A fatal model error (Claude rejecting the key or the model) ends the run as
+ * a failure before anything is written for the article that hit it.
  *
  * Called by app/api/cron/news-ai/route.ts and scripts/news/run-local.ts, which
  * both take the lease first (acquireNewsAiLease): the run's own 'news-ai' row
@@ -23,7 +22,7 @@
 import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { cronJobRuns, newsArticles, newsDays, newsStories } from '@/lib/db/schema';
-import { isAIEnabled, isAzureAIEnabled } from '@/lib/ai/provider-clients';
+import { isAIEnabled, isClaudeEnabled } from '@/lib/ai/provider-clients';
 import { startCronJob } from '@/lib/cron/jobTracker';
 import { formatDuration } from '@/lib/utils/cron';
 import { newShortId } from './db';
@@ -1181,13 +1180,13 @@ async function timed(
 export interface RunNewsAiOptions {
   /** Epoch ms. No model call starts after it. Default: now + 660s. */
   deadline?: number;
-  /** Model caller override (tests). Default: the news deployment. */
+  /** Model caller override (tests). Default: callNewsModel. */
   call?: NewsModelCaller;
 }
 
 /** One run. The caller must hold the lease (acquireNewsAiLease). */
 export async function runNewsAi(options: RunNewsAiOptions = {}): Promise<NewsAiResult> {
-  if (!isAzureAIEnabled()) throw new Error('Azure OpenAI is not configured (AZURE_OPENAI_*)');
+  if (!isClaudeEnabled()) throw new Error('Claude API is not configured (CLAUDE_API_KEY)');
   if (!isAIEnabled()) throw new Error('Gemini is not configured (GEMINI_API_KEY)');
 
   const result = emptyResult();

@@ -307,7 +307,7 @@ async function live() {
 
   const providers = process.argv.includes('--openrouter')
     ? ['openrouter' as const]
-    : ['azure' as const];
+    : ['claude' as const];
   for (const provider of providers) {
     const realModel = createChatModel(provider, AbortSignal.timeout(180000));
     const searches: EventFilterParams[] = [];

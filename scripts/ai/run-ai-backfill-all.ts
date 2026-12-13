@@ -11,7 +11,7 @@ import {
 } from '@/lib/ai/scoring';
 import { checkWeeklyRecurring } from '@/lib/ai/recurringDetection';
 import { findSimilarEvents } from '@/lib/db/similaritySearch';
-import { isAzureAIEnabled } from '@/lib/ai/provider-clients';
+import { isClaudeEnabled } from '@/lib/ai/provider-clients';
 
 const BATCH_SIZE_COMBINED = 30;
 const BATCH_SIZE_EMBEDDINGS = 30;
@@ -383,8 +383,8 @@ async function processScoringPass(stats: Stats): Promise<number> {
 }
 
 async function main() {
-  if (!isAzureAIEnabled()) {
-    console.error('Azure AI not enabled (AZURE_OPENAI_API_KEY and AZURE_OPENAI_ENDPOINT required)');
+  if (!isClaudeEnabled()) {
+    console.error('Claude API not enabled (CLAUDE_API_KEY required)');
     process.exit(1);
   }
 

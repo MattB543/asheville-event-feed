@@ -1,5 +1,5 @@
 import type { NextRequest } from 'next/server';
-import { isAzureAIEnabled } from '@/lib/ai/provider-clients';
+import { isClaudeEnabled } from '@/lib/ai/provider-clients';
 import { createChatModel } from '@/lib/ai/chat/model';
 import { directoryContext } from '@/lib/camps/chat/context';
 import { buildCampChatPrompt } from '@/lib/camps/chat/prompt';
@@ -43,8 +43,8 @@ export async function POST(request: NextRequest) {
   if (isRateLimited(`camps-chat-hour:${ip}`, 60, 60 * 60 * 1000)) {
     return Response.json({ error: 'Please try again later.' }, { status: 429 });
   }
-  const azureEnabled = isAzureAIEnabled();
-  if (!azureEnabled && !process.env.OPENROUTER_API_KEY) {
+  const claudeEnabled = isClaudeEnabled();
+  if (!claudeEnabled && !process.env.OPENROUTER_API_KEY) {
     return Response.json({ error: 'Chat feature is not configured' }, { status: 503 });
   }
   const text = await readBody(request);
@@ -66,8 +66,8 @@ export async function POST(request: NextRequest) {
     lastSearch: body.lastSearch,
   });
   const stream = campChatStream({
-    providers: azureEnabled
-      ? ['azure', ...(process.env.OPENROUTER_API_KEY ? (['openrouter'] as const) : [])]
+    providers: claudeEnabled
+      ? ['claude', ...(process.env.OPENROUTER_API_KEY ? (['openrouter'] as const) : [])]
       : ['openrouter'],
     requestSignal: request.signal,
     attempt: (provider, signal, callbacks) =>

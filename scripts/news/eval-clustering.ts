@@ -44,7 +44,7 @@ import {
   type EnrichmentInput,
   type EnrichmentOutcome,
 } from '../../lib/news/ai/enrich';
-import { newsDeployment } from '../../lib/news/ai/model';
+import { getClaudeModel } from '../../lib/ai/provider-clients';
 import type { NewsSourceKind } from '../../lib/news/types';
 
 const EVAL_DIR = path.join(__dirname, '..', '..', 'data', 'news', 'eval');
@@ -107,7 +107,7 @@ const stats = { modelCached: 0, modelNew: 0, embedCached: 0, embedNew: 0 };
 function cachedCaller(salt: string): NewsModelCaller {
   return async (system, user) => {
     const key = sha(
-      JSON.stringify({ model: newsDeployment(), options: NEWS_MODEL_OPTIONS, salt, system, user })
+      JSON.stringify({ model: getClaudeModel(), options: NEWS_MODEL_OPTIONS, salt, system, user })
     );
     const hit = modelCache[key];
     if (hit) {
@@ -375,7 +375,7 @@ async function main() {
   );
 
   console.log(
-    `\n=== News clustering eval (now pinned to ${NOW.toISOString()}, model ${newsDeployment()}${sample ? `, sample ${sample}` : ''}) ===`
+    `\n=== News clustering eval (now pinned to ${NOW.toISOString()}, model ${getClaudeModel()}${sample ? `, sample ${sample}` : ''}) ===`
   );
   console.log(
     `Corpus ${corpus.length}: ${excluded.length} excluded by outlet, ${tooOld.length} too old, ${docs.length} enriched`

@@ -96,7 +96,7 @@ async function main() {
   console.log('── Step 2: AI Deduplication ──────────────────────────────────\n');
 
   if (!isAIDeduplicationAvailable()) {
-    console.log('Azure AI not configured, skipping AI dedup.\n');
+    console.log('Claude API not configured, skipping AI dedup.\n');
   } else {
     // Re-fetch events after rule-based dedup
     const remainingEvents = await db

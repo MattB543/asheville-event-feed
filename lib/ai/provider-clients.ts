@@ -1,5 +1,4 @@
-import { AzureOpenAI } from 'openai';
-import type { ChatCompletionContentPart } from 'openai/resources/chat/completions';
+import Anthropic, { AnthropicError } from '@anthropic-ai/sdk';
 import { GoogleGenerativeAI, type GenerativeModel } from '@google/generative-ai';
 import { env, isAIEnabled as checkAIEnabled } from '../config/env';
 import { withRetry } from '../utils/retry';
@@ -168,89 +167,92 @@ export function isAIEnabled(): boolean {
 }
 
 // ============================================================================
-// AZURE OPENAI CLIENTS
+// CLAUDE (ANTHROPIC) CLIENT
 // ============================================================================
 
-let azureClient: AzureOpenAI | null = null;
+/** Every text call on the site uses this model unless CLAUDE_MODEL names another. */
+export const DEFAULT_CLAUDE_MODEL = 'claude-sonnet-5-5';
+
+export type ClaudeEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 /**
- * Get Azure OpenAI API key from environment.
- * Supports multiple variable names for flexibility.
+ * Sent with every request: when Claude declines one for policy reasons, Anthropic reruns it on
+ * the model it recommends for that case, inside the same call. A model with no such fallback
+ * just runs alone.
  */
-function getAzureApiKey(): string | undefined {
-  return process.env.AZURE_OPENAI_API_KEY || process.env.AZURE_API_KEY || process.env.AZURE_KEY_1;
+export const CLAUDE_REFUSAL_FALLBACK = {
+  betas: ['server-side-fallback-2026-07-01'],
+  fallbacks: 'default',
+} satisfies Pick<Anthropic.Beta.MessageCreateParams, 'betas' | 'fallbacks'>;
+
+let claudeClient: Anthropic | null = null;
+
+function getClaudeApiKey(): string | undefined {
+  return process.env.CLAUDE_API_KEY || process.env.ANTHROPIC_API_KEY;
 }
 
-/**
- * Get Azure OpenAI endpoint from environment.
- * Supports multiple variable names for flexibility.
- */
-function getAzureEndpoint(): string | undefined {
-  return process.env.AZURE_OPENAI_ENDPOINT || process.env.AZURE_ENDPOINT;
+/** Whether the Claude API key is set (CLAUDE_API_KEY, or ANTHROPIC_API_KEY). */
+export function isClaudeEnabled(): boolean {
+  return !!getClaudeApiKey();
 }
 
-/**
- * Get the Azure OpenAI deployment name.
- */
-function getAzureDeployment(): string {
-  return process.env.AZURE_OPENAI_DEPLOYMENT || 'gpt-5-mini';
+/** The shared client, or null without a key. Retries are the caller's: the SDK's are off. */
+export function getClaudeClient(): Anthropic | null {
+  if (claudeClient) return claudeClient;
+  const apiKey = getClaudeApiKey();
+  if (!apiKey) return null;
+  claudeClient = new Anthropic({ apiKey, maxRetries: 0 });
+  return claudeClient;
 }
 
-/**
- * Get the Azure OpenAI API version.
- */
-function getAzureApiVersion(): string {
-  return process.env.AZURE_OPENAI_API_VERSION || '2024-12-01-preview';
+export function getClaudeModel(): string {
+  return process.env.CLAUDE_MODEL || DEFAULT_CLAUDE_MODEL;
 }
 
-/**
- * Check if Azure OpenAI is configured and available.
- */
-export function isAzureAIEnabled(): boolean {
-  const apiKey = getAzureApiKey();
-  const endpoint = getAzureEndpoint();
-  return !!(apiKey && endpoint);
-}
+/** Default cap on thinking plus the answer: thinking can't be turned off and counts toward it. */
+const DEFAULT_MAX_TOKENS = 16000;
 
-/**
- * Get or create the Azure OpenAI client.
- * Returns null if not configured.
- */
-export function getAzureClient(): AzureOpenAI | null {
-  if (azureClient) return azureClient;
-
-  const apiKey = getAzureApiKey();
-  const endpoint = getAzureEndpoint();
-
-  if (!apiKey || !endpoint) {
-    return null;
-  }
-
-  // No pinned `deployment`: the SDK would route every request to it and ignore
-  // the request's `model`. Every call passes `model` instead, so the news
-  // pipeline can use its own deployment on the same client.
-  azureClient = new AzureOpenAI({
-    apiKey,
-    endpoint,
-    apiVersion: getAzureApiVersion(),
-  });
-
-  return azureClient;
-}
-
-/**
- * Get the deployment name for use in API calls.
- */
-export function getAzureDeploymentName(): string {
-  return getAzureDeployment();
-}
-
-/** Default token budget - reasoning models burn a lot before emitting output. */
-const DEFAULT_MAX_COMPLETION_TOKENS = 8000;
-
-/** Default per-request deadline. The SDK's own default is 10 minutes, which
+/** Default per-attempt deadline. The SDK's own default is 10 minutes, which
  *  can swallow an entire cron budget on a single hung call. */
-export const DEFAULT_AZURE_TIMEOUT_MS = 90_000;
+export const DEFAULT_CLAUDE_TIMEOUT_MS = 90_000;
+
+/** A reply that didn't finish inside its deadline. */
+export class ClaudeTimeoutError extends Error {}
+
+/**
+ * Whether a failed call says nothing about what was sent: the key, the bill,
+ * throttling, an outage, a dropped connection or a timeout. Callers that write
+ * a permanent verdict on failure (a fallback score) use it to hold off.
+ */
+export function isModelUnavailableError(error: unknown): boolean {
+  if (error instanceof ClaudeTimeoutError) return true;
+  if (!(error instanceof AnthropicError)) return false;
+  const status = getErrorStatusCode(error);
+  // 400, 413 and 422 are about the request itself
+  return status !== 400 && status !== 413 && status !== 422;
+}
+
+/**
+ * Runs a streamed request under a deadline for the whole reply. The SDK's own
+ * `timeout` only covers the wait for the response headers; once a stream has
+ * opened it can run on for as long as it sends something every 5 minutes.
+ * `outer` is the caller's own signal: its abort passes through untouched.
+ */
+export async function withClaudeDeadline<T>(
+  ms: number,
+  run: (signal: AbortSignal) => Promise<T>,
+  outer?: AbortSignal
+): Promise<T> {
+  const deadline = AbortSignal.timeout(ms);
+  try {
+    return await run(outer ? AbortSignal.any([outer, deadline]) : deadline);
+  } catch (error) {
+    if (deadline.aborted && !outer?.aborted) {
+      throw new ClaudeTimeoutError(`Claude request timed out after ${Math.round(ms / 1000)}s`);
+    }
+    throw error;
+  }
+}
 
 function getErrorStatusCode(error: unknown): number | null {
   if (!error || typeof error !== 'object') return null;
@@ -264,10 +266,10 @@ function getErrorStatusCode(error: unknown): number | null {
 }
 
 /**
- * Retry throttling and transient server-side failures only.
- * 4xx auth/validation errors will not change on a retry.
+ * Retry throttling and transient server-side failures only (529 "overloaded"
+ * included). 4xx auth/validation errors will not change on a retry.
  */
-export function shouldRetryAzureError(error: unknown): boolean {
+export function shouldRetryModelError(error: unknown): boolean {
   const status = getErrorStatusCode(error);
   if (status === null) {
     return true;
@@ -275,227 +277,195 @@ export function shouldRetryAzureError(error: unknown): boolean {
   return status === 408 || status === 409 || status === 429 || status >= 500;
 }
 
-export interface AzureChatCompletionOptions {
-  /** max_completion_tokens (default: 8000) */
+export interface ClaudeChatCompletionOptions {
+  /** max_tokens, thinking included (default: 16000) */
   maxTokens?: number;
-  /** Request `response_format: json_object` from the model */
+  /** Ask for one JSON object and nothing else */
   jsonMode?: boolean;
-  /** Total attempts, including the first (default: 3) */
+  /**
+   * A JSON schema the reply must match (Claude's structured outputs), for a
+   * reply that has to parse every time. Every object in it needs
+   * `additionalProperties: false` and all its properties `required`.
+   */
+  jsonSchema?: Record<string, unknown>;
+  /** Total attempts, including the first and a re-ask for a JSON reply that didn't parse (default: 3) */
   maxRetries?: number;
   /** Per-attempt deadline in ms (default: 90s) */
   timeoutMs?: number;
-  /** Deployment to call (default: AZURE_OPENAI_DEPLOYMENT) */
-  deployment?: string;
-  /** Sent only when set. gpt-6.1-sol accepts low | medium | high | xhigh */
-  reasoningEffort?: 'low' | 'medium' | 'high' | 'xhigh';
+  /** Model to call (default: CLAUDE_MODEL, else claude-sonnet-5-5) */
+  model?: string;
+  /**
+   * How hard the model thinks (default: low, Anthropic's starting point for
+   * classification and extraction). Calls that remove or rank rows pass medium.
+   */
+  effort?: ClaudeEffort;
 }
 
-export interface AzureChatCompletionResult {
+export interface ClaudeChatCompletionResult {
   content: string;
-  /** e.g. 'stop' | 'length' | 'content_filter' - lets callers tell a truncated
-   *  response apart from a genuine parse failure. */
+  /** Claude's stop_reason: 'end_turn' | 'max_tokens' | 'refusal' | ... - lets
+   *  callers tell a truncated or declined response apart from a parse failure. */
   finishReason: string | null;
   usage: {
+    /** Every prompt token, whether read from the cache or not */
     inputTokens: number;
+    /** Thinking included */
     outputTokens: number;
     totalTokens: number;
   };
 }
 
+/** Claude has no JSON mode without a schema; its prompts already describe the object. */
+const JSON_ONLY = 'Respond with one JSON object and nothing else: no prose, no code fences.';
+
+/** The reply's text. Thinking blocks come first and are skipped. */
+export function claudeText(message: Pick<Anthropic.Beta.BetaMessage, 'content'>): string {
+  return message.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
+}
+
+function claudeUsage(usages: Anthropic.Beta.BetaUsage[]): ClaudeChatCompletionResult['usage'] {
+  let inputTokens = 0;
+  let outputTokens = 0;
+  for (const usage of usages) {
+    inputTokens +=
+      usage.input_tokens +
+      (usage.cache_creation_input_tokens ?? 0) +
+      (usage.cache_read_input_tokens ?? 0);
+    outputTokens += usage.output_tokens;
+  }
+  return { inputTokens, outputTokens, totalTokens: inputTokens + outputTokens };
+}
+
+/** A finished reply that was meant to be JSON and doesn't parse: worth asking for once more. */
+class UnparsedJsonReply extends Error {
+  constructor(readonly reply: Anthropic.Beta.BetaMessage) {
+    super('Claude reply was not valid JSON');
+  }
+}
+
 /**
- * Chat completion with Azure OpenAI.
+ * One system prompt and one user message to Claude.
  *
- * Retries throttling/5xx with backoff and enforces its own request deadline;
- * SDK-level retries are disabled so the two don't multiply.
+ * Retries throttling/5xx with backoff and enforces its own deadline on each
+ * attempt; SDK-level retries are disabled so the two don't multiply. The system prompt
+ * is marked for caching: a cron sends the same one for every event, and a
+ * cached read costs a twentieth of a fresh one. Streamed, so a large maxTokens
+ * can't trip the SDK's limit on non-streaming requests.
  */
-export async function azureChatCompletion(
+export async function claudeChatCompletion(
   systemPrompt: string,
-  userPrompt: string,
-  options?: AzureChatCompletionOptions
-): Promise<AzureChatCompletionResult | null> {
-  const client = getAzureClient();
+  userContent: string | Anthropic.Beta.BetaContentBlockParam[],
+  options?: ClaudeChatCompletionOptions
+): Promise<ClaudeChatCompletionResult | null> {
+  const client = getClaudeClient();
   if (!client) {
-    console.warn('[Azure AI] Client not configured');
+    console.warn('[Claude] Client not configured');
     return null;
   }
 
-  const response = await withRetry(
-    () =>
-      client.chat.completions.create(
-        {
-          model: options?.deployment ?? getAzureDeployment(),
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userPrompt },
-          ],
-          max_completion_tokens: options?.maxTokens ?? DEFAULT_MAX_COMPLETION_TOKENS,
-          ...(options?.jsonMode
-            ? { response_format: { type: 'json_object' } as { type: 'json_object' } }
-            : {}),
-          ...(options?.reasoningEffort ? { reasoning_effort: options.reasoningEffort } : {}),
-          // Note: GPT-5-mini doesn't support temperature parameter
-        },
-        {
-          timeout: options?.timeoutMs ?? DEFAULT_AZURE_TIMEOUT_MS,
-          maxRetries: 0, // withRetry owns retries
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_CLAUDE_TIMEOUT_MS;
+  const askOnce = () =>
+    withClaudeDeadline(timeoutMs, (signal) =>
+      client.beta.messages
+        .stream(
+          {
+            model: options?.model ?? getClaudeModel(),
+            max_tokens: options?.maxTokens ?? DEFAULT_MAX_TOKENS,
+            system: [
+              {
+                type: 'text',
+                text: options?.jsonMode ? `${systemPrompt}\n\n${JSON_ONLY}` : systemPrompt,
+                cache_control: { type: 'ephemeral' },
+              },
+            ],
+            messages: [{ role: 'user', content: userContent }],
+            output_config: {
+              effort: options?.effort ?? 'low',
+              ...(options?.jsonSchema
+                ? { format: { type: 'json_schema', schema: options.jsonSchema } }
+                : {}),
+            },
+            ...CLAUDE_REFUSAL_FALLBACK,
+          },
+          { signal, timeout: timeoutMs }
+        )
+        .finalMessage()
+    );
+
+  // Nothing constrains the reply to JSON the way Azure's JSON mode did, and the
+  // model does on occasion mistype it (a stray quote in a long list). Such a reply
+  // is asked for once more, as one of the call's attempts; if that was the last
+  // attempt, or the second reply is no better, the caller gets the reply as it is.
+  const unparsed: Anthropic.Beta.BetaMessage[] = [];
+  let message: Anthropic.Beta.BetaMessage;
+  try {
+    message = await withRetry(
+      async () => {
+        const reply = await askOnce();
+        if (
+          options?.jsonMode &&
+          reply.stop_reason === 'end_turn' &&
+          // 'object': a broken reply can still hold a whole array or string somewhere inside
+          parseJsonFromModel(claudeText(reply), 'object') === null
+        ) {
+          unparsed.push(reply);
+          throw new UnparsedJsonReply(reply);
         }
-      ),
-    {
-      maxRetries: options?.maxRetries ?? 3,
-      baseDelay: 2000,
-      maxDelay: 20000,
-      shouldRetry: shouldRetryAzureError,
-    }
-  );
+        return reply;
+      },
+      {
+        maxRetries: options?.maxRetries ?? 3,
+        baseDelay: 2000,
+        maxDelay: 20000,
+        shouldRetry: (error) =>
+          error instanceof UnparsedJsonReply ? unparsed.length === 1 : shouldRetryModelError(error),
+      }
+    );
+  } catch (error) {
+    if (!(error instanceof UnparsedJsonReply)) throw error;
+    message = error.reply;
+  }
+  const usages = [...new Set([...unparsed, message])].map((reply) => reply.usage);
 
-  const usage = response.usage;
-  const choice = response.choices[0];
-  const content = choice?.message?.content || '';
-  const finishReason = choice?.finish_reason ?? null;
+  // CLAUDE_LOG_USAGE=1 prints each call's tokens, for working out what a job costs
+  if (process.env.CLAUDE_LOG_USAGE) console.log('[Claude usage]', JSON.stringify(usages));
 
-  // Debug log to help troubleshoot empty responses
+  const content = claudeText(message);
   if (!content) {
-    console.warn('[Azure AI] Response details:', {
-      finishReason,
-      promptTokens: usage?.prompt_tokens,
-      completionTokens: usage?.completion_tokens,
-      hasMessage: !!choice?.message,
-      // Check for reasoning model response
-      message: JSON.stringify(choice?.message),
+    console.warn('[Claude] Empty response:', {
+      stopReason: message.stop_reason,
+      stopDetails: message.stop_details,
+      outputTokens: message.usage.output_tokens,
     });
   }
 
-  return {
-    content,
-    finishReason,
-    usage: {
-      inputTokens: usage?.prompt_tokens || 0,
-      outputTokens: usage?.completion_tokens || 0,
-      totalTokens: usage?.total_tokens || 0,
-    },
-  };
+  return { content, finishReason: message.stop_reason, usage: claudeUsage(usages) };
 }
 
-/**
- * Streaming chat completion with Azure OpenAI.
- * Returns an async iterable of content chunks.
- */
-export async function azureChatCompletionStream(
-  messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
-  options?: {
-    maxTokens?: number;
-  }
-): Promise<AsyncIterable<string> | null> {
-  const client = getAzureClient();
-  if (!client) {
-    console.warn('[Azure AI] Client not configured');
-    return null;
-  }
-
-  const stream = await client.chat.completions.create({
-    model: getAzureDeployment(),
-    messages,
-    max_completion_tokens: options?.maxTokens ?? 4000,
-    stream: true,
-  });
-
-  // Return an async generator that yields content chunks
-  return (async function* () {
-    for await (const chunk of stream) {
-      const content = chunk.choices[0]?.delta?.content;
-      if (content) {
-        yield content;
-      }
-    }
-  })();
-}
+const CLAUDE_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'] as const;
+type ClaudeImageType = (typeof CLAUDE_IMAGE_TYPES)[number];
 
 /**
- * Non-streaming chat completion with Azure OpenAI (with multiple messages).
- * Used for simpler requests like date extraction.
- *
- * Note: GPT-5-mini does not support temperature parameter (only default 1).
- */
-export async function azureChatCompletionMessages(
-  messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
-  options?: {
-    maxTokens?: number;
-  }
-): Promise<string | null> {
-  const client = getAzureClient();
-  if (!client) {
-    console.warn('[Azure AI] Client not configured');
-    return null;
-  }
-
-  const response = await client.chat.completions.create({
-    model: getAzureDeployment(),
-    messages,
-    max_completion_tokens: options?.maxTokens ?? 2000,
-  });
-
-  return response.choices[0]?.message?.content || null;
-}
-
-/**
- * Vision chat completion with Azure OpenAI.
- * Sends images as base64 data URLs alongside a text prompt.
+ * A text prompt with images (base64 data URLs) to Claude.
  * Returns the response content and token usage.
  */
-export async function azureVisionChatCompletion(
+export async function claudeVisionChatCompletion(
   systemPrompt: string,
   textPrompt: string,
   imageDataUrls: string[],
-  options?: {
-    maxTokens?: number;
-    detail?: 'low' | 'high' | 'auto';
-  }
-): Promise<{
-  content: string;
-  usage: {
-    inputTokens: number;
-    outputTokens: number;
-    totalTokens: number;
-  };
-} | null> {
-  const client = getAzureClient();
-  if (!client) {
-    console.warn('[Azure AI] Client not configured');
-    return null;
-  }
-
-  const contentParts: ChatCompletionContentPart[] = [
-    { type: 'text', text: textPrompt },
-    ...imageDataUrls.map(
-      (url) =>
-        ({
-          type: 'image_url',
-          image_url: {
-            url,
-            detail: options?.detail ?? 'high',
-          },
-        }) as ChatCompletionContentPart
-    ),
-  ];
-
-  const response = await client.chat.completions.create({
-    model: getAzureDeployment(),
-    messages: [
-      { role: 'system', content: systemPrompt },
-      { role: 'user', content: contentParts },
-    ],
-    max_completion_tokens: options?.maxTokens ?? 4000,
+  options?: { maxTokens?: number }
+): Promise<Pick<ClaudeChatCompletionResult, 'content' | 'usage'> | null> {
+  const images = imageDataUrls.map((url): Anthropic.Beta.BetaImageBlockParam => {
+    const match = /^data:([^;]+);base64,([\s\S]+)$/.exec(url);
+    const mediaType = CLAUDE_IMAGE_TYPES.find((type) => type === match?.[1]);
+    if (!match || !mediaType) throw new Error(`Unsupported image type: ${match?.[1] ?? 'unknown'}`);
+    return {
+      type: 'image',
+      source: { type: 'base64', media_type: mediaType satisfies ClaudeImageType, data: match[2] },
+    };
   });
-
-  const usage = response.usage;
-  const content = response.choices[0]?.message?.content || '';
-
-  return {
-    content,
-    usage: {
-      inputTokens: usage?.prompt_tokens || 0,
-      outputTokens: usage?.completion_tokens || 0,
-      totalTokens: usage?.total_tokens || 0,
-    },
-  };
+  return claudeChatCompletion(systemPrompt, [...images, { type: 'text', text: textPrompt }], {
+    maxTokens: options?.maxTokens,
+    timeoutMs: 180_000,
+  });
 }

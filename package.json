@@ -82,6 +82,7 @@
     ]
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@google/generative-ai": "^0.24.1",
     "@supabase/ssr": "^0.8.0",
     "@supabase/supabase-js": "^2.87.1",

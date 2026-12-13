@@ -1,12 +1,10 @@
 import {
-  azureChatCompletion,
-  isAzureAIEnabled,
+  claudeChatCompletion,
+  isClaudeEnabled,
   parseJsonFromModel,
 } from '@/lib/ai/provider-clients';
-import { env } from '@/lib/config/env';
 import { normalizeName } from '@/lib/utils/venueName';
 import { getTrack, searchTracks, type SpotifyArtist, type SpotifyTrack } from './spotify';
-import { fetchWithRetry } from '@/lib/utils/retry';
 
 // Ported from the avlgo-playlist script, which ran these rules for months; keep
 // them in step with it until that script is retired.
@@ -63,56 +61,25 @@ Skip categories:
 
 Return ONLY a JSON object {"results": [...]} with one entry per input, in the same order, each shaped as either {"artist": "..."} or {"skip": "tribute|non_headliner|non_music|ambiguous", "reason": "short explanation"}.`;
 
-const HAIKU_MODEL = 'claude-haiku-4-5-20251001';
-
-/** The playlist can classify with either; Haiku is what the original script used. */
+/** Whether the playlist's AI calls can run */
 export function isClassifierEnabled(): boolean {
-  return !!env.ANTHROPIC_API_KEY || isAzureAIEnabled();
+  return isClaudeEnabled();
 }
 
-async function haikuCompletion(system: string, user: string): Promise<string> {
-  const response = await fetchWithRetry(
-    'https://api.anthropic.com/v1/messages',
-    {
-      method: 'POST',
-      headers: {
-        'x-api-key': env.ANTHROPIC_API_KEY ?? '',
-        'anthropic-version': '2023-06-01',
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: HAIKU_MODEL,
-        max_tokens: 4000,
-        system,
-        messages: [{ role: 'user', content: user }],
-      }),
-    },
-    // One batched call for every title, so it gets longer than the default per try
-    { timeoutMs: 60_000, maxRetries: 2 }
-  );
-  const data = (await response.json()) as { content?: { type: string; text?: string }[] };
-  return (data.content ?? [])
-    .filter((b) => b.type === 'text')
-    .map((b) => b.text ?? '')
-    .join('');
-}
-
-/** One AI call answered in JSON: Claude Haiku when ANTHROPIC_API_KEY is set, otherwise Azure */
+/** One AI call answered in JSON */
 export async function playlistAiText(system: string, user: string): Promise<string> {
-  if (env.ANTHROPIC_API_KEY) return haikuCompletion(system, user);
-  // The token cap counts the model's reasoning too, so it needs room beyond the answer
-  const reply = await azureChatCompletion(system, user, {
-    maxTokens: 16000,
+  // One batched call for every title, so it gets longer than the default per try
+  const reply = await claudeChatCompletion(system, user, {
     jsonMode: true,
-    reasoningEffort: 'low',
+    effort: 'low',
+    timeoutMs: 120_000,
   });
   return reply?.content ?? '';
 }
 
 /**
- * One batched AI call: Claude Haiku when ANTHROPIC_API_KEY is set, otherwise
- * Azure. Returns null when the call fails or the answer doesn't line up with the
- * input, so the caller can avoid saving a guess.
+ * One batched AI call. Returns null when the call fails or the answer doesn't
+ * line up with the input, so the caller can avoid saving a guess.
  */
 export async function classifyTitles(events: PlaylistEvent[]): Promise<Classification[] | null> {
   if (events.length === 0) return [];

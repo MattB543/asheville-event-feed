@@ -1,5 +1,5 @@
 /**
- * AI-powered event quality scoring using Azure OpenAI.
+ * AI-powered event quality scoring using Claude.
  *
  * Scores events on three dimensions (0-10 each, total 0-30):
  * - Rarity & Urgency: How often does this event happen?
@@ -9,7 +9,19 @@
  * Uses similar events context to assess uniqueness and rarity.
  */
 
-import { azureChatCompletion, isAzureAIEnabled, parseJsonFromModel } from './provider-clients';
+import {
+  claudeChatCompletion,
+  isClaudeEnabled,
+  isModelUnavailableError,
+  parseJsonFromModel,
+} from './provider-clients';
+
+/**
+ * The model couldn't be reached (the key, the bill, throttling, an outage, a timeout). It says
+ * nothing about the event, so it is thrown instead of returned as "no score": the AI cron gives
+ * an event with no score a permanent 5/30.
+ */
+export class ScoringUnavailableError extends Error {}
 
 export interface EventScoreResult {
   score: number; // Total 0-30
@@ -162,15 +174,15 @@ Return ONLY valid JSON:
 {"rarity": N, "unique": N, "magnitude": N, "ashevilleWeird": N, "social": N, "reason": "Short explanation."}`;
 
 /**
- * Generate a quality score for an event using Azure OpenAI.
+ * Generate a quality score for an event using Claude.
  * Uses similar events context to assess rarity and uniqueness.
  */
 export async function generateEventScore(
   event: EventForScoring,
   similarEvents: SimilarEventContext[]
 ): Promise<EventScoreResult | null> {
-  if (!isAzureAIEnabled()) {
-    console.warn('[AI:Score] Azure AI not configured, skipping');
+  if (!isClaudeEnabled()) {
+    console.warn('[AI:Score] Claude API not configured, skipping');
     return null;
   }
 
@@ -216,13 +228,13 @@ Similar upcoming events (by semantic similarity — use dates to determine how o
 ${similarEventsText}`;
 
   try {
-    const result = await azureChatCompletion(SCORING_SYSTEM_PROMPT, userPrompt, {
+    const result = await claudeChatCompletion(SCORING_SYSTEM_PROMPT, userPrompt, {
       maxTokens: 20000,
       jsonMode: true,
     });
 
     if (!result) {
-      console.warn(`[AI:Score] No response from Azure AI for "${event.title.slice(0, 40)}..."`);
+      console.warn(`[AI:Score] No response from Claude for "${event.title.slice(0, 40)}..."`);
       return null;
     }
 
@@ -277,6 +289,9 @@ ${similarEventsText}`;
       `[AI:Score] Error scoring "${event.title.slice(0, 40)}...":`,
       error instanceof Error ? error.message : error
     );
+    if (isModelUnavailableError(error)) {
+      throw new ScoringUnavailableError(error instanceof Error ? error.message : String(error));
+    }
     return null;
   }
 }

@@ -52,7 +52,7 @@ async function main() {
   console.log(`${apply ? 'APPLY' : 'DRY RUN (no model calls, no writes)'}`);
   // This run is the one that re-extracts (Vercel only reads and compares), so it must be able to
   if (apply && !campsModelConfigured())
-    throw new Error('AZURE_OPENAI_API_KEY is not set: this run could not re-extract anything');
+    throw new Error('CLAUDE_API_KEY is not set: this run could not re-extract anything');
   const started = Date.now();
   let runId: string | null = null;
   if (apply) {

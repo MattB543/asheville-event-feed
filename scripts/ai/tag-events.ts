@@ -2,14 +2,14 @@ import { db } from '../../lib/db';
 import { events } from '../../lib/db/schema';
 import { generateEventTags } from '../../lib/ai/tagAndSummarize';
 import { eq } from 'drizzle-orm';
-import { isAzureAIEnabled } from '../../lib/ai/provider-clients';
+import { isClaudeEnabled } from '../../lib/ai/provider-clients';
 
 async function main() {
-  const azureEnabled = isAzureAIEnabled();
+  const claudeEnabled = isClaudeEnabled();
   console.log('Environment check:');
-  console.log(`Azure OpenAI enabled: ${azureEnabled}`);
-  if (!azureEnabled) {
-    console.error('Azure OpenAI is not configured (AZURE_OPENAI_API_KEY/AZURE_OPENAI_ENDPOINT).');
+  console.log(`Claude enabled: ${claudeEnabled}`);
+  if (!claudeEnabled) {
+    console.error('Claude API is not configured (CLAUDE_API_KEY).');
     process.exit(1);
   }
 

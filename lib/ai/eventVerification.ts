@@ -14,7 +14,7 @@ import { db } from '@/lib/db';
 import { events } from '@/lib/db/schema';
 import type { EditedFields } from '@/lib/events/edits';
 import { DEAD_STALE_HOURS, DEAD_STATUSES, isOverDeadCap } from '@/lib/utils/deadLinks';
-import { azureChatCompletion, isAzureAIEnabled, parseJsonFromModel } from './provider-clients';
+import { claudeChatCompletion, isClaudeEnabled, parseJsonFromModel } from './provider-clients';
 
 /**
  * Sources that have useful external event URLs worth verifying.
@@ -212,10 +212,10 @@ class JinaRateLimitError extends Error {}
 
 /**
  * Check if event verification is available. Jina needs no key (see
- * fetchPageContent), so only Azure AI has to be configured.
+ * fetchPageContent), so only Claude has to be configured.
  */
 export function isVerificationEnabled(): boolean {
-  return isAzureAIEnabled();
+  return isClaudeEnabled();
 }
 
 /** Set once Jina refuses JINA_API_KEY, so later fetches go keyless without a wasted request. */
@@ -373,8 +373,8 @@ export async function verifyEventWithAI(
     confidence: 0,
   };
 
-  if (!isAzureAIEnabled()) {
-    result.error = 'Azure AI not configured';
+  if (!isClaudeEnabled()) {
+    result.error = 'Claude API not configured';
     return result;
   }
 
@@ -423,9 +423,11 @@ Analyze the page content and determine if this event is still active and accurat
 
   const aiStart = Date.now();
   try {
-    const aiResponse = await azureChatCompletion(SYSTEM_PROMPT, userPrompt, {
-      maxTokens: 10000, // Reasoning models need plenty of tokens for thinking + output
+    const aiResponse = await claudeChatCompletion(SYSTEM_PROMPT, userPrompt, {
+      maxTokens: 10000, // The cap counts thinking too
       jsonMode: true,
+      // A wrong verdict hides an event or marks it dead
+      effort: 'medium',
       maxRetries: AI_ATTEMPTS,
       timeoutMs: AI_ATTEMPT_TIMEOUT_MS,
     });
@@ -491,6 +493,7 @@ Analyze the page content and determine if this event is still active and accurat
     const isTransient =
       errMsg.includes('timeout') ||
       errMsg.includes('Timeout') ||
+      errMsg.includes('timed out') ||
       errMsg.includes('429') ||
       errMsg.includes('503') ||
       errMsg.includes('ECONNRESET');

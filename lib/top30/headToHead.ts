@@ -19,7 +19,7 @@ import {
   TOP30_CATEGORY_SCORE,
   type RankedTop30Category,
 } from '@/lib/db/queries/events';
-import { azureChatCompletion, parseJsonFromModel } from '@/lib/ai/provider-clients';
+import { claudeChatCompletion, parseJsonFromModel } from '@/lib/ai/provider-clients';
 import {
   getEventOccurrences,
   mergeTop30CategoryEvents,
@@ -40,6 +40,14 @@ const CANDIDATE_ROWS = 400;
 const RANKED = 50;
 // An answer with fewer than this share of the picks asked for is thrown away
 const MIN_RANKED_SHARE = 0.8;
+
+/** The shape of the reply; Claude holds its answer to it */
+const RANKING_SCHEMA = {
+  type: 'object',
+  properties: { ranking: { type: 'array', items: { type: 'integer' } } },
+  required: ['ranking'],
+  additionalProperties: false,
+};
 
 const LIST_BRIEF: Record<RankedTop30Category, string> = {
   social: `THE LIST: "Meet people" - where someone who turns up alone is most likely to end the night having talked with people they did not know.
@@ -220,19 +228,21 @@ export async function rankTop30Category(
     })
   );
 
-  const response = await azureChatCompletion(
+  const response = await claudeChatCompletion(
     systemPrompt(category, count),
     `${entries.length} candidates:\n${lines.join('\n')}`,
     {
-      jsonMode: true,
-      reasoningEffort: 'medium',
+      // A schema, not just the instruction: the 50-number list came back with a stray quote in it
+      jsonSchema: RANKING_SCHEMA,
+      effort: 'high',
       maxTokens: 16000,
       timeoutMs: 180_000,
       maxRetries: 2,
     }
   );
-  if (!response) throw new Error('Azure AI is not configured');
-  if (response.finishReason === 'length') throw new Error(`${category}: the answer was cut off`);
+  if (!response) throw new Error('Claude API is not configured');
+  if (response.finishReason === 'max_tokens')
+    throw new Error(`${category}: the answer was cut off`);
 
   const parsed = parseJsonFromModel<{ ranking?: unknown }>(response.content, 'object');
   const numbers = Array.isArray(parsed?.ranking) ? parsed.ranking : [];

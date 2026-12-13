@@ -742,6 +742,10 @@ calls Azure any more.
   stops scoring for that run and leaves those events unscored, where it used to
   give each a permanent 5/30. Tagging backs off (minutes for a transient error,
   6h to 7d for a rejected key), and a news run stops on a rejected key or bill.
+- **Half an emoji is a 400**: `text.slice(0, 500)` can cut an emoji in two, and
+  Claude rejects a request holding one half ("The request body is not valid
+  JSON"; Azure took it). The client's `fetch` replaces a lone half with U+FFFD in
+  every request body (`wellFormedJsonBody`), so callers can keep slicing.
 - `CLAUDE_LOG_USAGE=1` prints each helper call's token counts.
 - Sonnet 5.5 is $2 per million input tokens ($0.10 read from the cache) and $10
   per million output. Measured 2026-12-13: tagging about $0.002 an event and

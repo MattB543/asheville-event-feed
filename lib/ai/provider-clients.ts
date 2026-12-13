@@ -196,12 +196,45 @@ export function isClaudeEnabled(): boolean {
   return !!getClaudeApiKey();
 }
 
-/** The shared client, or null without a key. Retries are the caller's: the SDK's are off. */
+const HALF_PAIR = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+/**
+ * A JSON request body with every half of a surrogate pair replaced by U+FFFD.
+ * `text.slice(0, 500)` that cuts an emoji in two leaves one half behind, and Claude
+ * answers such a request with 400 "The request body is not valid JSON" (Azure took
+ * it). JSON.stringify writes a lone half as a \udXXX escape and a whole pair as the
+ * characters themselves, so a body without that escape is returned as it came.
+ */
+export function wellFormedJsonBody(body: string): string {
+  if (!/\\ud[89a-f][0-9a-f]{2}/i.test(body)) return body;
+  try {
+    return JSON.stringify(
+      JSON.parse(body, (_key, value: unknown) =>
+        typeof value === 'string' ? value.replace(HALF_PAIR, '\uFFFD') : value
+      )
+    );
+  } catch {
+    return body;
+  }
+}
+
+/**
+ * The shared client, or null without a key. Retries are the caller's: the SDK's are
+ * off. Every request body goes through wellFormedJsonBody.
+ */
 export function getClaudeClient(): Anthropic | null {
   if (claudeClient) return claudeClient;
   const apiKey = getClaudeApiKey();
   if (!apiKey) return null;
-  claudeClient = new Anthropic({ apiKey, maxRetries: 0 });
+  claudeClient = new Anthropic({
+    apiKey,
+    maxRetries: 0,
+    fetch: (input, init) =>
+      fetch(
+        input,
+        typeof init?.body === 'string' ? { ...init, body: wellFormedJsonBody(init.body) } : init
+      ),
+  });
   return claudeClient;
 }
 

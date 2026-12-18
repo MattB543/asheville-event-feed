@@ -5,10 +5,14 @@
  * Filters to only include events from specific target venues.
  *
  * API Endpoint: https://livemusicasheville.com/wp-json/tribe/events/v1/events
+ *
+ * Since December 2026 the site's host (Hostinger) at times answers every request, this API
+ * included, with a 403 "Checking your browser" page. The scraper doesn't try to get past it:
+ * that run fails, and the next one that isn't checked brings the events up to date.
  */
 
 import { type ScrapedEvent } from './types';
-import { fetchWithRetry } from '@/lib/utils/retry';
+import { fetchWithRetry, HttpResponseError } from '@/lib/utils/retry';
 import { decodeHtmlEntities } from '@/lib/utils/parsers';
 import { getTodayStringEastern } from '@/lib/utils/timezone';
 
@@ -302,6 +306,14 @@ export async function scrapeLiveMusicAvl(): Promise<ScrapedEvent[]> {
         await new Promise((r) => setTimeout(r, DELAY_MS));
       }
     } catch (error) {
+      // Nothing was fetched, so fail: an empty list would be recorded as a good run with 0 events
+      if (page === 1) {
+        if (error instanceof HttpResponseError && error.status === 403) {
+          throw new Error('HTTP 403: the site is refusing us (browser check)', { cause: error });
+        }
+        throw error;
+      }
+      // A later page failed: keep the pages already read
       console.error(`[LiveMusicAVL] Error on page ${page}:`, error);
       hasMore = false;
     }

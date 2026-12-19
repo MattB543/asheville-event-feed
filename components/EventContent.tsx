@@ -200,6 +200,8 @@ export default function EventContent({
         return 'Buncombe County';
       case 'BOUNTIFUL_CITIES':
         return 'Bountiful Cities';
+      case 'VENUE_CALENDAR':
+        return event.organizer ?? 'Venue website';
       case 'ASHEVILLE_PARKS_REC':
         return 'Asheville Parks & Rec';
       case 'POSTER':

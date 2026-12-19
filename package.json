@@ -36,6 +36,7 @@
     "test:buncombecounty": "tsx scripts/scrapers/test-buncombecounty.ts",
     "test:parksrec": "tsx scripts/scrapers/test-ashevilleparksrec.ts",
     "test:bountifulcities": "tsx scripts/scrapers/test-bountifulcities.ts",
+    "test:venues": "tsx scripts/scrapers/test-venue-calendars.ts",
     "test:exploreasheville": "tsx lib/scrapers/exploreasheville.ts",
     "test:posters": "tsx scripts/test-poster-extraction.ts",
     "db:check": "tsx scripts/maintenance/count-events.ts",

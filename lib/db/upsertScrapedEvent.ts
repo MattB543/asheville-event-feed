@@ -29,6 +29,10 @@ export async function upsertScrapedEvent(event: ScrapedEvent): Promise<{ inserte
   // A field an admin edited stays as they left it, until a new event takes the URL
   const unlessEdited = (field: LockedField, column: AnyPgColumn, scraped: SQL) =>
     sql`CASE WHEN NOT (${newEvent}) AND ${events.editedFields} -> ${field}::text IS NOT NULL THEN ${column} ELSE ${scraped} END`;
+  // A venue's own calendar takes over a row another source stored for the same page, and keeps it:
+  // the other source's title and time would otherwise replace the venue's whenever a run has only
+  // its copy (the venue's site was down, or the show has started).
+  const venueOwned = event.source === 'VENUE_CALENDAR';
   const [row] = await db
     .insert(events)
     .values({
@@ -51,7 +55,9 @@ export async function upsertScrapedEvent(event: ScrapedEvent): Promise<{ inserte
     })
     .onConflictDoUpdate({
       target: events.url,
+      setWhere: venueOwned ? undefined : sql`${events.source} <> 'VENUE_CALENDAR'`,
       set: {
+        ...(venueOwned && { source: event.source, sourceId: event.sourceId }),
         title: unlessEdited('title', events.title, sql`${event.title}::text`),
         // Keep the longer description — the verify cron fills thin
         // descriptions, so a raw re-scrape must not overwrite that with

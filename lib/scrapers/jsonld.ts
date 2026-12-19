@@ -75,6 +75,8 @@ function collectEventNodes(value: unknown, into: JsonLdNode[]): void {
   }
   if (value && typeof value === 'object') {
     collectEventNodes((value as JsonLdNode)['@graph'], into);
+    // A venue page can be one Place with its events inside (dice.fm)
+    collectEventNodes((value as JsonLdNode).event, into);
   }
 }
 

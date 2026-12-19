@@ -676,7 +676,7 @@ listings and are never touched.
 | HARRAHS             | `harrahs.ts`           | Ticketmaster API + HTML                    | Harrah's Cherokee Center                                                                               |
 | ORANGE_PEEL         | `orangepeel.ts`        | Ticketmaster API + JSON-LD                 | The Orange Peel venue                                                                                  |
 | GREY_EAGLE          | `greyeagle.ts`         | JSON-LD                                    | Grey Eagle Taqueria                                                                                    |
-| LIVE_MUSIC_AVL      | `livemusicavl.ts`      | ICS feeds                                  | Select venues only                                                                                     |
+| LIVE_MUSIC_AVL      | `livemusicavl.ts`      | Tribe REST API                             | Select venues only; runs refused by the host's browser check (403) fail, and a later one catches up    |
 | EXPLORE_ASHEVILLE   | `exploreasheville.ts`  | Public API                                 | Tourism board events                                                                                   |
 | MISFIT_IMPROV       | `misfitimprov.ts`      | Crowdwork API                              | Improv comedy shows                                                                                    |
 | UDHARMA             | `udharma.ts`           | Squarespace API                            | Meditation/yoga events                                                                                 |

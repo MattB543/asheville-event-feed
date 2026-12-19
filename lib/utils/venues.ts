@@ -20,11 +20,23 @@ const KNOWN_VENUES: Map<string, string[]> = new Map([
 
   // Bars/small venues
   ['tbirds', ['t birds', 'tbirds weaverville', 't birds weaverville']],
-  ['vowl bar', ['vowl', 'the vowl bar', 'vowl asheville']],
+  // DSSOLVR runs VOWL next door (63 and 63 1/2 N Lexington), and listings use either name
+  ['vowl bar', ['vowl', 'the vowl bar', 'vowl asheville', 'dssolvr']],
   ['fleetwoods', ['fleetwoods asheville', "fleetwood's"]],
   ['odd', ['odd asheville', 'the odd']],
   ['mothlight', ['the mothlight', 'mothlight asheville']],
   ['static age records', ['static age', 'static age asheville']],
+  ['little jumbo', ['little jumbo bar']],
+  ['eulogy', ['eulogy asheville', 'eulogy at burial']],
+  ['revival', ['revival asheville', 'revival avl']],
+  ['capella on 9', ['capella on 9 asheville', 'capella']],
+  ['antidote', ['antidote cocktail lounge', 'antidote at chemist spirits']],
+  ['barleys taproom', ["barley's", "barley's taproom & pizzeria"]],
+  ['beat church', ['social hall at the jcc']],
+  ['peri social house', []],
+  // Named here because its address, 2 S Pack Square, otherwise reads as Pack Square Park
+  ['asheville art museum', []],
+  ['parkerbinns vineyard', ['parker-binns vineyard and winery']],
 
   // Large venues
   [

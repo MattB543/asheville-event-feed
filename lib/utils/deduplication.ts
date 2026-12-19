@@ -389,6 +389,38 @@ function isMultiSiteLocationConflict(event1: EventForDedup, event2: EventForDedu
   return !isSameLocation(loc1, loc2);
 }
 
+/** "lexington" from "VOWL, 63 1/2 N Lexington Ave, Asheville, NC"; the 9 in "Capella on 9" isn't one */
+function streetName(location: string | null | undefined): string | undefined {
+  return location
+    ?.toLowerCase()
+    .match(/(?:^|,)\s*\d+ (?:\d\/\d )?(?:(?:[nsew]|north|south|east|west)\.? )?([a-z]{2,})/)?.[1];
+}
+
+/**
+ * A venue's own calendar lists each event once, so two of these rows are the same event only when
+ * the venue, title and time are (an act can play an early and a late set). Otherwise every venue's New Year's Eve party becomes one, and the
+ * Art Museum's talk and yoga class merge over the word "art". Another source's row can't match one
+ * on a different street; an unknown street decides nothing, since many sources give only a name.
+ */
+function isVenueCalendarConflict(
+  event1: PreparedEventForDedup,
+  event2: PreparedEventForDedup
+): boolean {
+  const own1 = event1.source === 'VENUE_CALENDAR';
+  const own2 = event2.source === 'VENUE_CALENDAR';
+  if (own1 && own2) {
+    return (
+      event1.normOrganizer !== event2.normOrganizer ||
+      event1.normTitle !== event2.normTitle ||
+      event1.timeKey !== event2.timeKey
+    );
+  }
+  if (!own1 && !own2) return false;
+  const street1 = streetName(event1.location);
+  const street2 = streetName(event2.location);
+  return Boolean(street1 && street2 && street1 !== street2);
+}
+
 /**
  * Normalize organizer name for comparison
  */
@@ -419,6 +451,12 @@ function chooseEventToKeep(event1: EventForDedup, event2: EventForDedup): EventF
   const e1IsPoster = event1.source === 'POSTER';
   const e2IsPoster = event2.source === 'POSTER';
   if (e1IsPoster !== e2IsPoster) return e1IsPoster ? event2 : event1;
+
+  //    The venue's own calendar beats anyone's copy of it: copies have had the wrong
+  //    hour, or a placeholder midnight. mergeFields still takes their price and photo.
+  const e1IsVenue = event1.source === 'VENUE_CALENDAR';
+  const e2IsVenue = event2.source === 'VENUE_CALENDAR';
+  if (e1IsVenue !== e2IsVenue) return e1IsVenue ? event1 : event2;
 
   const e1HasPrice = hasKnownPrice(event1.price);
   const e2HasPrice = hasKnownPrice(event2.price);
@@ -667,7 +705,11 @@ export function findDuplicates(events: EventForDedup[]): DuplicateGroup[] {
         // can't pull two branches into one group.
         if (
           isMultiSiteLocationConflict(event1, event2) ||
-          duplicates.some(({ event }) => isMultiSiteLocationConflict(event, event2))
+          isVenueCalendarConflict(event1, event2) ||
+          duplicates.some(
+            ({ event }) =>
+              isMultiSiteLocationConflict(event, event2) || isVenueCalendarConflict(event, event2)
+          )
         ) {
           continue;
         }
@@ -736,8 +778,12 @@ export function findDuplicates(events: EventForDedup[]): DuplicateGroup[] {
         // Method E: Known venue + Same date + Any title word overlap
         // (New - aggressive matching for known venues on same day)
         if (!matchedMethod && bothKnownVenue && sameDate) {
-          const sharedWords = getSharedTitleWords();
-          if (sharedWords >= 1) {
+          // A word from the venue's own name says nothing: the Art Museum's yoga and talk are both "art"
+          const venueWords = new Set(event1.venueKey!.split(' '));
+          const telling = [...event1.titleWordSet].some(
+            (word) => event2.titleWordSet.has(word) && !venueWords.has(word)
+          );
+          if (telling) {
             matchedMethod = 'E';
           }
         }

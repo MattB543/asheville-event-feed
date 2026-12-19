@@ -34,6 +34,8 @@ export type EventSource =
   | 'BUNCOMBE_COUNTY'
   // Bountiful Cities' public Google Calendar - see lib/scrapers/bountifulcities.ts
   | 'BOUNTIFUL_CITIES'
+  // Venues whose own site has a standard calendar - see lib/scrapers/venueCalendars.ts
+  | 'VENUE_CALENDAR'
   // Not scraped - created from a user-uploaded poster (lib/posters/promoteExtractions.ts)
   | 'POSTER';
 

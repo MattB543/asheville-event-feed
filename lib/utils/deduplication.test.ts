@@ -62,6 +62,96 @@ describe('findDuplicates', () => {
       ])
     ).toHaveLength(1);
   });
+
+  const atVenue = (id: string, organizer: string, street: string, title: string) =>
+    event({
+      id,
+      title,
+      organizer,
+      location: `${organizer}, ${street}`,
+      source: 'VENUE_CALENDAR',
+      price: 'Unknown',
+    });
+
+  it('keeps two venues’ New Year’s Eve parties apart, and one venue’s different events', () => {
+    const revival = atVenue(
+      'a',
+      'Revival',
+      '66 Asheland Ave, Asheville, NC',
+      "New Year's Eve Party"
+    );
+    const capella = atVenue(
+      'b',
+      'Capella on 9',
+      '10 Broadway St, Asheville, NC',
+      "New Year's Eve Party"
+    );
+    const jazz = atVenue('c', 'Revival', '66 Asheland Ave, Asheville, NC', 'Revival Jazz Brunch');
+    const soul = atVenue('d', 'Revival', '66 Asheland Ave, Asheville, NC', 'Revival Soul Night');
+    expect(findDuplicates([revival, capella])).toEqual([]);
+    expect(findDuplicates([jazz, soul])).toEqual([]);
+    // Nor with another source's party on a different street
+    const inn = {
+      ...capella,
+      id: 'e',
+      source: 'FACEBOOK',
+      location: '290 Macon Ave, Asheville, NC',
+    };
+    expect(findDuplicates([revival, inn])).toEqual([]);
+  });
+
+  it('keeps an early and a late set, and the museum apart from Pack Square Park', () => {
+    const early = atVenue('a', 'Revival', '66 Asheland Ave, Asheville, NC', 'Angela Autumn');
+    const late = { ...early, id: 'b', startDate: new Date(early.startDate.getTime() + 9000000) };
+    expect(findDuplicates([early, late])).toEqual([]);
+
+    const museum = atVenue(
+      'c',
+      'Asheville Art Museum',
+      'Asheville Art Museum, 2 S Pack Square, Asheville, NC',
+      'The Art of Wellbeing'
+    );
+    const park = {
+      ...museum,
+      id: 'd',
+      source: 'FACEBOOK',
+      organizer: 'Art in the Park',
+      location: 'Pack Square Park, Asheville, NC',
+      title: 'Asheville Art in the Park',
+      startDate: new Date(museum.startDate.getTime() + 7200000),
+    };
+    expect(findDuplicates([museum, park])).toEqual([]);
+
+    const talk = {
+      ...museum,
+      id: 'e',
+      source: 'AVL_TODAY',
+      title: 'Art Break | Kimberly English',
+      startDate: new Date(museum.startDate.getTime() + 14400000),
+    };
+    expect(findDuplicates([museum, talk])).toEqual([]);
+  });
+
+  it('keeps the venue’s own listing over a copy of it, filling its gaps', () => {
+    const own = atVenue(
+      'own',
+      'Little Jumbo',
+      '241 Broadway St, Asheville, NC',
+      'Tim Fischer Quartet'
+    );
+    const copy = event({
+      id: 'copy',
+      title: 'Tim Fischer Quartet',
+      organizer: 'Little Jumbo Bar',
+      location: 'Little Jumbo Bar, 241 Broadway St., Asheville',
+      source: 'AVL_TODAY',
+      startDate: new Date('2026-11-06T05:00:00Z'), // midnight that day, for "no time given"
+      price: 'Free',
+    });
+    const [group] = findDuplicates([copy, own]);
+    expect(group.keep.id).toBe('own');
+    expect(group.fieldUpdates?.price).toBe('Free');
+  });
 });
 
 describe('mergeFields', () => {

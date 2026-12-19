@@ -14,6 +14,7 @@ import { scrapeRevolve } from '@/lib/scrapers/revolve';
 import { scrapeBMCMuseum } from '@/lib/scrapers/bmcmuseum';
 import { scrapeAshevilleOnBikes } from '@/lib/scrapers/ashevilleonbikes';
 import { scrapeBountifulCities } from '@/lib/scrapers/bountifulcities';
+import { VENUES, scrapeVenueCalendar } from '@/lib/scrapers/venueCalendars';
 import { scrapeExploreAsheville } from '@/lib/scrapers/exploreasheville';
 import { scrapeMisfitImprov } from '@/lib/scrapers/misfitimprov';
 import { scrapeUDharma } from '@/lib/scrapers/udharma';
@@ -115,6 +116,9 @@ const SCRAPERS: ScraperDef[] = [
   { name: 'City of Asheville', fn: scrapeCityOfAsheville },
   { name: 'Buncombe County', fn: scrapeBuncombeCounty },
   { name: 'Bountiful Cities', fn: scrapeBountifulCities },
+  // One entry per venue, so a venue that breaks is named in result.scrapers and fails alone.
+  // After AVL Today, which links to some of the same event pages (the later write wins).
+  ...VENUES.map((venue) => ({ name: venue.name, fn: () => scrapeVenueCalendar(venue) })),
   // City Parks & Rec's WebTrac site is behind Cloudflare: Node's fetch is 403'd
   // and only the fetchAsChrome dispatcher gets in, so assume the same Vercel
   // egress block as Mountain Xpress and NC Stage. Untested from Vercel.
@@ -350,12 +354,17 @@ export async function GET(request: Request) {
       skippedSources.push('Facebook');
     }
 
+    // Two sources can list one URL (AVL Today links to venues' own event pages). Writing both
+    // would flip the row between their titles and times on every run, and the upsert reads a new
+    // title as a new event, dropping its AI work and admin edits. Keep the later source's copy.
+    const eventsToSave = [...new Map(allEvents.map((event) => [event.url, event])).values()];
+
     // Upsert phase
-    console.log(`[Scrape] Upserting ${allEvents.length} events to database...`);
+    console.log(`[Scrape] Upserting ${eventsToSave.length} events to database...`);
 
     // Batch upserts (chunks of 10)
     const upsertStartTime = Date.now();
-    const upsertBatches = chunk(allEvents, 10);
+    const upsertBatches = chunk(eventsToSave, 10);
 
     for (const batch of upsertBatches) {
       await Promise.all(

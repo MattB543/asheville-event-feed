@@ -94,6 +94,23 @@ describe('saving a scraped event', () => {
     expect((await stored()).imageUrl).toBe(fb);
   });
 
+  it('gives a page to the venue whose own calendar lists it, for good', async () => {
+    await upsertScrapedEvent(scraped());
+    const own = {
+      source: 'VENUE_CALENDAR',
+      sourceId: 'jack-1',
+      title: 'Bluegrass Jam | Early Set',
+    };
+    expect(await upsertScrapedEvent(scraped(own as Partial<ScrapedEvent>))).toEqual({
+      inserted: false,
+    });
+    expect(await stored()).toMatchObject(own);
+
+    await db.update(events).set({ aiSummary: 'A jam.' }).where(eq(events.url, URL));
+    expect(await upsertScrapedEvent(scraped())).toEqual({ inserted: false });
+    expect(await stored()).toMatchObject({ ...own, aiSummary: 'A jam.' });
+  });
+
   it('lets a rescheduled duplicate be judged again', async () => {
     await upsertScrapedEvent(scraped());
     await db.update(events).set({ dedupedAt: new Date() }).where(eq(events.url, URL));

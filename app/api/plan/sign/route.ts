@@ -11,7 +11,7 @@ import {
   upsertSignature,
   type SignatureInput,
 } from '@/lib/db/queries/letterSignatures';
-import { isSigningOpen, NAME_MAX, NEIGHBORHOOD_MAX, ROLE_MAX } from '@/lib/letter/outagePlan';
+import { NAME_MAX, NEIGHBORHOOD_MAX, ROLE_MAX } from '@/lib/letter/outagePlan';
 import { sendLetterSignatureNotification } from '@/lib/notifications/slack';
 import { isRateLimited } from '@/lib/utils/rate-limit';
 import { isRecord, isString } from '@/lib/utils/validation';
@@ -43,9 +43,6 @@ function optionalText(value: unknown, max: number): string | null | false {
 export async function POST(request: NextRequest) {
   const user = await getSignedInUser();
   if (!user) return NextResponse.json({ error: 'Sign in to sign the letter' }, { status: 401 });
-  if (!isSigningOpen()) {
-    return NextResponse.json({ error: 'Signing has closed' }, { status: 403 });
-  }
   if (isRateLimited(`plan-sign:${user.id}`, 20)) {
     return NextResponse.json({ error: 'Too many changes, try again later' }, { status: 429 });
   }

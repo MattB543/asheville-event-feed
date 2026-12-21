@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import Link from 'next/link';
 import SourceRef from '@/components/plan/SourceRef';
 import { LETTER_SOURCES, sourceDomain } from '@/lib/plan/letterSources';
 
@@ -72,7 +71,7 @@ export default function LetterBody() {
         support; cybersecurity, electric grid, water supply attacks are at a greater risk now more
         than ever.
       </p>
-      <p>We ask our leaders, and everyone running to lead, to commit to forming a plan.</p>
+      <p>We ask our leaders to commit to forming a plan.</p>
 
       <LetterHeading>Experts warn of new risks we&apos;re not ready for</LetterHeading>
       <Bullets>
@@ -83,13 +82,13 @@ export default function LetterBody() {
           <SourceRef n={1} />
         </li>
         <li>
-          <Lead>AI is making attacks cheaper.</Lead> Federal agencies warned in August of
+          <Lead>AI is making attacks cheaper.</Lead> Federal agencies warned in August 2026 of
           “AI-generated exploitation scripts” aimed at water and power controls.
           <SourceRef n={2} /> OpenAI rates its newest model “Critical” for cyber risk.
           <SourceRef n={3} />
         </li>
         <li>
-          <Lead>Attacks on many targets at once have begun.</Lead> In July, water utilities in
+          <Lead>Attacks on many targets at once have begun.</Lead> In July 2026, water utilities in
           several states reported intrusions within days of each other.
           <SourceRef n={4} /> Most attacks still exploit weak passwords; AI makes those cheap to
           find at scale.
@@ -152,26 +151,6 @@ export default function LetterBody() {
           little outside help?
         </li>
       </Numbered>
-
-      <LetterHeading>Go on the record by 5 PM Monday, November 2</LetterHeading>
-      <p>
-        We are sending this letter to every sitting official and every candidate for Mayor and City
-        Council asking them each to reply to{' '}
-        <a href="mailto:plan@avlgo.com" className={LINK_CLASS}>
-          plan@avlgo.com
-        </a>{' '}
-        with:
-      </p>
-      <p className="border-l-4 border-brand-200 pl-4 dark:border-brand-800">
-        Yes or no on each of the six commitments below, with an optional comment or statement
-      </p>
-      <p>
-        Every response, and every non-response, will be published unedited at{' '}
-        <Link href="/plan" className={LINK_CLASS}>
-          AVLGO.com/plan
-        </Link>
-        .
-      </p>
 
       <LetterHeading>The six commitments</LetterHeading>
       <Numbered>

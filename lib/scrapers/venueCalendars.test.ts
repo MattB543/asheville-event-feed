@@ -195,6 +195,10 @@ describe('toScrapedEvents', () => {
       'Cancelled: Yoga',
       'Cancelled: No Trivia on New Years Day',
     ]);
+    // Written once when the title already says so
+    expect(titles('artmuseum', raw('Cancelled: Yoga', { cancelled: true }))).toEqual([
+      'Cancelled: Yoga',
+    ]);
   });
 
   it('stores no guessed price, so a real one can fill it', () => {
@@ -212,6 +216,20 @@ describe('toScrapedEvents', () => {
     expect(titles('silverspoon', raw('Winter Classic Horse Show'), raw('Line Dancing'))).toEqual([
       'Line Dancing',
     ]);
+    expect(titles('copperpenny', raw('Prime Rib Night'), raw('Silas Gray'))).toEqual([
+      'Silas Gray',
+    ]);
+  });
+
+  it('splits one feed between a brewery’s taprooms', () => {
+    const list = [
+      raw('Tiki Luau', { labels: ['Hi-Wire South Slope'] }),
+      raw('Vinyl Swap', { labels: ['Hi-Wire RAD Beer Garden'] }),
+      raw('South Slope Benefit', { labels: ['Hi-Wire Biltmore Village'] }),
+      raw('$5 Pints', { labels: ['Hi-Wire South Slope', 'Specials'] }),
+    ];
+    expect(titles('hiwiresouthslope', ...list)).toEqual(['Tiki Luau']);
+    expect(titles('hiwirerad', ...list)).toEqual(['Vinyl Swap']);
   });
 
   it('names the venue when the title says nothing without it', () => {

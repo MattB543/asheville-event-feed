@@ -393,14 +393,18 @@ function isMultiSiteLocationConflict(event1: EventForDedup, event2: EventForDedu
 function streetName(location: string | null | undefined): string | undefined {
   return location
     ?.toLowerCase()
-    .match(/(?:^|,)\s*\d+ (?:\d\/\d )?(?:(?:[nsew]|north|south|east|west)\.? )?([a-z]{2,})/)?.[1];
+    .match(
+      /(?:^|,)\s*\d+[a-z]? (?:\d\/\d )?(?:(?:[nsew]|north|south|east|west)\.? )?(\d*[a-z]{2,})/
+    )?.[1];
 }
 
 /**
  * A venue's own calendar lists each event once, so two of these rows are the same event only when
- * the venue, title and time are (an act can play an early and a late set). Otherwise every venue's New Year's Eve party becomes one, and the
- * Art Museum's talk and yoga class merge over the word "art". Another source's row can't match one
- * on a different street; an unknown street decides nothing, since many sources give only a name.
+ * the venue, title and time are (an act can play an early and a late set). Otherwise every venue's
+ * New Year's Eve party becomes one, and the Art Museum's talk and yoga class merge over the word
+ * "art". Another source's row can't match one on a different street; an unknown street decides
+ * nothing, since many sources give only a name. Nor can it match on the venue's own name alone, or
+ * over an hour away on a single other word: the 5 PM comedy workshop isn't the 7 PM comedy show.
  */
 function isVenueCalendarConflict(
   event1: PreparedEventForDedup,
@@ -416,6 +420,16 @@ function isVenueCalendarConflict(
     );
   }
   if (!own1 && !own2) return false;
+  if (event1.normTitle !== event2.normTitle) {
+    // Both rows' names for the venue: "RAD Brewing Co" is also "River Arts District Brewing"
+    const [own, copy] = own1 ? [event1, event2] : [event2, event1];
+    const venueWords = extractWords(`${own.organizer} ${copy.location ?? ''}`);
+    const shared = [...event1.titleWordSet].filter(
+      (word) => event2.titleWordSet.has(word) && !venueWords.has(word)
+    ).length;
+    const apart = Math.abs(event1.startDate.getTime() - event2.startDate.getTime());
+    if (shared < (apart > 60 * 60 * 1000 ? 2 : 1)) return true;
+  }
   const street1 = streetName(event1.location);
   const street2 = streetName(event2.location);
   return Boolean(street1 && street2 && street1 !== street2);
@@ -634,7 +648,12 @@ export function findDuplicates(events: EventForDedup[]): DuplicateGroup[] {
   const processed = new Set<string>();
   // Camp events (lib/camps/feedEvents.ts) are one per camp by construction and never take part:
   // method E would merge two camps at one venue on one shared word ("camp")
-  const preparedEvents = prepareEvents(events.filter((event) => event.source !== 'CAMPS'));
+  // Venues' own rows go first: each collects its copies before two copies of different shows can
+  // merge with each other, which the looser rules below allow.
+  const isOwn = (event: EventForDedup) => Number(event.source === 'VENUE_CALENDAR');
+  const preparedEvents = prepareEvents(
+    events.filter((event) => event.source !== 'CAMPS').sort((a, b) => isOwn(b) - isOwn(a))
+  );
   const eventById = new Map(preparedEvents.map((event) => [event.id, event]));
   const eventsByDate = new Map<string, PreparedEventForDedup[]>();
 

@@ -7,9 +7,6 @@
 /** The `letter` column value, so a later letter can share the table */
 export const LETTER = 'outage-plan';
 
-/** Signing (and editing a signature) closes at the end of this day, Eastern */
-export const SIGNING_CLOSES_AT = new Date('2027-01-01T05:00:00Z');
-
 export const NAME_MAX = 80;
 export const NEIGHBORHOOD_MAX = 80;
 export const ROLE_MAX = 80;
@@ -77,8 +74,4 @@ export interface SignRequest {
   /** Must be true: "I live in the Asheville metro area" */
   resident: boolean;
   wantsUpdates: boolean;
-}
-
-export function isSigningOpen(now: Date = new Date()): boolean {
-  return now < SIGNING_CLOSES_AT;
 }

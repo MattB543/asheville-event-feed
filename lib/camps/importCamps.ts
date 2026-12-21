@@ -14,9 +14,10 @@
  *   2026-11-19: one extraction that left a program out, or misspelled it, retired a real camp).
  *   The refresh re-extracts a provider with such a camp at its next check, changed pages or not,
  *   so the second look comes within a week. Importing the same extraction again changes nothing.
- * - Only a miss the extraction gives a reason for (the program is in its `excluded`) retires a camp.
- *   One it says nothing about stays, marked missed again, however often that happens: the model
- *   sometimes stops early and leaves out most of a provider's programs (askAboutMissing). The
+ * - Only a miss the extraction confirms (`dropped`) retires a camp. Any other stays, however often
+ *   that happens, missed_at still saying when it was first missed: the model sometimes stops early and leaves out most of a
+ *   provider's programs, so the refresh asks it about each one (askAboutMissing). A file from
+ *   scripts/camps/extract.ts, which doesn't ask, never retires one. The
  *   WebTrac catalog is read without a model, so there a program that's gone is gone.
  * - A new card whose name is one typo away from a program the extraction otherwise lacks
  *   ("Brevvard Distance Runners Camp") takes that program's name, and so its key, slug and saves:
@@ -48,7 +49,7 @@ import {
   type Provider,
   type Site,
 } from './contract';
-import { leftOut, type SavedExtraction } from './extract';
+import type { SavedExtraction } from './extract';
 import {
   ROUTE_BATCH,
   driveMinutesFromDowntown,
@@ -90,8 +91,8 @@ export interface ImportOptions {
 export interface ImportSummary {
   providers: { new: number; changed: number; unchanged: number };
   /**
-   * `retired`: live until now, missing from their provider's new extraction a second time, with a
-   * reason; `kept`: missing for the first time, or without a reason, so still live; `renamed`: new cards given
+   * `retired`: live until now, missing from their provider's new extraction a second time and
+   * confirmed gone; `kept`: missing for the first time, or not confirmed, so still live; `renamed`: new cards given
    * the name of the program they misspell.
    */
   camps: {
@@ -329,10 +330,10 @@ export async function importCamps(options: ImportOptions): Promise<ImportSummary
     restamp: [] as Array<{ campKey: string; providerKey: string; at: Date }>,
     duplicates: [] as string[],
     renamed: [] as string[],
-    /** Live until now, missing a second time, and the extraction says why: retired. */
+    /** Live until now, missing a second time and confirmed gone: retired. */
     retired: [] as CampRow[],
-    /** Live and missing for the first time or without a reason: stamped, with missed_at. */
-    kept: [] as Array<{ campKey: string; providerKey: string; at: Date }>,
+    /** Live and missing for the first time or not confirmed gone: stamped, with missed_at. */
+    kept: [] as Array<{ campKey: string; providerKey: string; at: Date; missedAt: Date }>,
   };
   /** Every camp as it will stand after the import, for sites and the review count. */
   const after = new Map<string, CampAfter>(existing.camps.map((row) => [row.campKey, row]));
@@ -417,20 +418,24 @@ export async function importCamps(options: ImportOptions): Promise<ImportSummary
       }
     }
     // Live camps this extraction lacks: kept for one more round, retired when an earlier
-    // extraction lacked them too and this one says why. The same extraction imported twice is one
-    // miss, not two.
+    // extraction lacked them too and this one confirms it. The same extraction imported twice is
+    // one miss, not two.
     const wasExtractedAt = existingProvider.get(provider.key)?.extractedAt ?? null;
     for (const row of ownCamps) {
       if (seen.has(row.campKey) || !inLatestExtraction(row, wasExtractedAt)) continue;
-      const again = row.missedAt?.getTime() === extractedAt.getTime();
-      const explained =
-        file.response === null || leftOut([row.card.name], file.extraction).length === 0;
-      if (row.missedAt && !again && explained) {
+      if (row.missedAt && wasExtractedAt?.getTime() === extractedAt.getTime()) continue;
+      const gone = file.response === null || file.dropped?.includes(row.card.name);
+      if (row.missedAt && gone) {
         campPlan.retired.push(row);
         continue;
       }
-      if (!again)
-        campPlan.kept.push({ campKey: row.campKey, providerKey: provider.key, at: extractedAt });
+      const missedAt = row.missedAt ?? extractedAt;
+      campPlan.kept.push({
+        campKey: row.campKey,
+        providerKey: provider.key,
+        at: extractedAt,
+        missedAt,
+      });
       after.set(row.campKey, { ...row, lastExtractedAt: extractedAt });
     }
   }
@@ -591,13 +596,13 @@ export async function importCamps(options: ImportOptions): Promise<ImportSummary
   for (const line of campPlan.renamed) console.log(`  = ${line} (a near-identical name)`);
   if (campPlan.kept.length) {
     console.log(
-      `  ${campPlan.kept.length} live camps missing from their provider's new extraction, for the first time or without a reason: still shown:`
+      `  ${campPlan.kept.length} live camps missing from their provider's new extraction, for the first time or not confirmed gone: still shown:`
     );
     for (const row of campPlan.kept) console.log(`  ? ${row.campKey}`);
   }
   if (campPlan.retired.length) {
     console.log(
-      `  ${campPlan.retired.length} retired (kept, not shown): missing from two extractions in a row, the last with a reason:`
+      `  ${campPlan.retired.length} retired (kept, not shown): missing from two extractions in a row and confirmed gone:`
     );
     for (const row of campPlan.retired)
       console.log(`  - ${row.campKey}${row.hidden ? ' (hidden)' : ''}`);
@@ -805,18 +810,25 @@ export async function importCamps(options: ImportOptions): Promise<ImportSummary
         });
     // Unchanged camps: only the stamp that keeps them live (their card and updated_at stand).
     // Missing camps that stay live get the stamp too, and missed_at.
-    const stamp = async (rows: typeof restamp, missed: boolean) => {
-      const byAt = new Map<number, string[]>();
-      for (const { campKey, at } of rows)
-        byAt.set(at.getTime(), [...(byAt.get(at.getTime()) ?? []), campKey]);
-      for (const [at, campKeys] of byAt)
+    const stamp = async (rows: Array<{ campKey: string; at: Date; missedAt: Date | null }>) => {
+      const groups = new Map<string, typeof rows>();
+      for (const row of rows) {
+        const key = `${row.at.getTime()} ${row.missedAt?.getTime()}`;
+        groups.set(key, [...(groups.get(key) ?? []), row]);
+      }
+      for (const group of groups.values())
         await tx
           .update(camps)
-          .set({ lastExtractedAt: new Date(at), missedAt: missed ? new Date(at) : null })
-          .where(inArray(camps.campKey, campKeys));
+          .set({ lastExtractedAt: group[0].at, missedAt: group[0].missedAt })
+          .where(
+            inArray(
+              camps.campKey,
+              group.map((row) => row.campKey)
+            )
+          );
     };
-    await stamp(restamp, false);
-    await stamp(kept, true);
+    await stamp(restamp.map((row) => ({ ...row, missedAt: null })));
+    await stamp(kept);
   });
 
   summary.wrote = {

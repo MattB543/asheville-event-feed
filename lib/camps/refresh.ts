@@ -30,9 +30,10 @@
  * this is the second look).
  *
  * Asking again. When a new extraction has no card for one of the provider's live programs, the model
- * is asked once more about those by name (askAboutMissing), with EXTRACT_TIMEOUT_MS of its own and
+ * is asked once more about those by name (askAboutMissing), with ASK_AGAIN_TIMEOUT_MS of its own and
  * only while the run has that long left. A program the second reply neither has nor excludes stays
- * listed, however often that happens; the outcome names it (`unexplained`).
+ * listed, however often that happens, and is asked about again whenever the pages change; the
+ * outcome names it (`unexplained`).
  *
  * A failed check: none of the provider's own pages (its seeds) could be read. It keeps every fact
  * and the baseline, records check_error and doesn't advance checked_at; `npm run cron:health` lists
@@ -73,7 +74,6 @@ import {
   askAboutMissing,
   buildSourceBundle,
   extractProvider,
-  leftOut,
   withoutCard,
   type SavedExtraction,
   type SourceBundle,
@@ -95,6 +95,8 @@ const CONCURRENCY = 6;
 const READ_TIMEOUT_MS = 150_000;
 // Sol with web search took up to 183s on one attempt (bulk extraction, 2026-10-29)
 const EXTRACT_TIMEOUT_MS = 300_000;
+// The second look at missing programs took up to 259s (30 programs at medium effort, 2026-12-21)
+const ASK_AGAIN_TIMEOUT_MS = 400_000;
 // Past endBy, the import's time to place new sites; callers keep ~2 min after endBy in all
 const PLACE_AFTER_END_MS = 60_000;
 // Reading the WebTrac catalog took ~4.5 min (pilot)
@@ -537,8 +539,10 @@ interface StoredCamp {
   hidden: boolean;
   /** In the provider's newest extraction. */
   current: boolean;
-  /** Missing from that extraction, and kept for one more (importCamps). */
+  /** Missing from that extraction, and still live (importCamps). */
   missed: boolean;
+  /** Missing from it for the first time: the provider is due a second look. */
+  secondLook: boolean;
 }
 
 /**
@@ -555,6 +559,7 @@ async function storedCards(
       override: camps.override,
       hidden: camps.hidden,
       missedAt: camps.missedAt,
+      secondLook: sql<boolean>`coalesce(${camps.missedAt} = ${campProviders.extractedAt}, false)`,
       current: sql<boolean>`${camps.lastExtractedAt} = ${campProviders.extractedAt}`,
     })
     .from(camps)
@@ -571,6 +576,7 @@ async function storedCards(
           hidden: row.hidden,
           current: row.current,
           missed: row.missedAt !== null,
+          secondLook: row.secondLook,
         },
       ])
     ),
@@ -644,8 +650,9 @@ async function checkProvider(
     const standing = [
       !baseline && 'no page lines stored yet',
       row.extractionFingerprint !== EXTRACTION_FINGERPRINT && 'prompt changed',
-      // The second look that settles whether a program left out once is really gone
-      [...stored.camps.values()].some((camp) => camp.current && camp.missed) &&
+      // The second look at a program left out once. One look: a program that couldn't be settled
+      // then waits for the pages to change, or its provider would be re-extracted at every check
+      [...stored.camps.values()].some((camp) => camp.current && camp.secondLook && !camp.hidden) &&
         'a program was missing from the last extraction',
     ].filter((reason): reason is string => !!reason);
 
@@ -704,19 +711,18 @@ async function checkProvider(
     let run = await extractProvider(provider, today, { ...request, signal });
     stopTimer();
     const live = [...stored.camps.values()]
-      .filter((camp) => camp.current)
+      .filter((camp) => camp.current && !camp.hidden)
       .map((camp) => camp.card.name);
-    const timeToAsk = Date.now() + EXTRACT_TIMEOUT_MS <= options.endBy;
-    const askedAgain = timeToAsk ? withoutCard(live, run.extraction) : [];
-    // A time limit of its own: running out of it must not lose the first reply
-    run = await askAboutMissing(
-      run,
-      live,
-      provider,
-      today,
-      timeToAsk ? { ...request, signal: AbortSignal.timeout(EXTRACT_TIMEOUT_MS) } : null
-    );
-    const unexplained = leftOut(live, run.extraction);
+    const missing = withoutCard(live, run.extraction);
+    const askedAgain = missing.length > 0 && Date.now() + ASK_AGAIN_TIMEOUT_MS <= options.endBy;
+    if (askedAgain)
+      // A time limit of its own: running out of it must not lose the first reply
+      run = await askAboutMissing(run, missing, provider, today, {
+        ...request,
+        signal: AbortSignal.timeout(ASK_AGAIN_TIMEOUT_MS),
+      });
+    const { dropped = [] } = run;
+    const unexplained = withoutCard(live, run.extraction).filter((name) => !dropped.includes(name));
     // A registration date whose page went unread this time isn't dropped on the model's silence
     const unreadUrls = new Set(second.failed);
     const cards = run.extraction.cards.map((card) =>
@@ -725,7 +731,7 @@ async function checkProvider(
 
     // Store the lines of what the next check will read: the registration pages of the cards as
     // they'll stand after the import (the first of two with one name; Matt's fixes applied; hidden
-    // ones left out; a program missing for the first time, or without a reason, stays), so a page Sol
+    // ones left out; a program missing for the first time, or not confirmed gone, stays), so a page Sol
     // newly cites isn't taken for a change next time.
     const after = new Map<string, StoredCamp>();
     for (const card of cards) {
@@ -738,15 +744,17 @@ async function checkProvider(
         hidden: was?.hidden ?? false,
         current: true,
         missed: false,
+        secondLook: false,
       });
     }
     for (const [campKey, camp] of stored.camps)
       if (
         camp.current &&
         !after.has(campKey) &&
-        (!camp.missed || unexplained.includes(camp.card.name))
+        (!camp.missed || !dropped.includes(camp.card.name))
       )
         after.set(campKey, camp);
+    stopTimer = abortAfter(controller, READ_TIMEOUT_MS, 'reading the pages for the baseline');
     const next = await buildSourceBundle(
       provider,
       fetcher,
@@ -765,6 +773,7 @@ async function checkProvider(
       response: run.response,
       bundle: run.bundle,
       extraction: { ...run.extraction, cards },
+      ...(dropped.length > 0 && { dropped }),
     };
     extractions.push(saved);
     await options.onExtracted?.(saved);
@@ -772,7 +781,7 @@ async function checkProvider(
       outcome: 're-extracted',
       reason,
       cards: cards.length,
-      ...(askedAgain.length > 0 && { askedAgain }),
+      ...(askedAgain && { askedAgain: missing }),
       ...(unexplained.length > 0 && { unexplained }),
     });
   } catch (error) {

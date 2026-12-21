@@ -39,12 +39,7 @@ const card = (name: string): CampCard =>
   }) as unknown as CampCard;
 
 /** Imports one extraction made on `day` of January 2027. */
-async function round(
-  day: number,
-  cards: string[],
-  excluded: string[] = [],
-  response: unknown = {}
-) {
+async function round(day: number, cards: string[], dropped: string[] = [], response: unknown = {}) {
   const saved = {
     provider,
     extractedAt: new Date(Date.UTC(2027, 0, day)).toISOString(),
@@ -57,9 +52,11 @@ async function round(
       provider_name: 'SOAR',
       website_url: null,
       notes: null,
-      excluded: excluded.map((name) => ({ name, reason: 'no longer offered' })),
+      // Excluded without being confirmed isn't enough
+      excluded: [{ name: 'Kayak Camp', reason: 'Not on the page' }],
       cards: cards.map(card),
     },
+    dropped,
   } as SavedExtraction;
   return importCamps({
     source: 'test',
@@ -92,7 +89,7 @@ describe('a camp missing from new extractions', () => {
     await round(1, ['Hiking Camp', 'Kayak Camp']);
   });
 
-  it('stays, however often, while no extraction says why', async () => {
+  it('stays, however often, while no extraction confirms it', async () => {
     for (const day of [8, 15, 22]) {
       const { camps: counts } = await round(day, ['Hiking Camp']);
       expect(counts).toMatchObject({ kept: 1, retired: 0 });
@@ -100,12 +97,16 @@ describe('a camp missing from new extractions', () => {
         names: ['Hiking Camp', 'Kayak Camp'],
         missed: ['Kayak Camp'],
       });
+      // Still the first miss: the refresh gives it one second look, not one at every check
+      const rows = await db.select().from(camps);
+      const kayak = rows.find((row) => row.name === 'Kayak Camp');
+      expect(kayak?.missedAt).toEqual(new Date(Date.UTC(2027, 0, 8)));
     }
     await round(29, ['Hiking Camp', 'Kayak Camp']);
     expect((await live()).missed).toEqual([]);
   });
 
-  it('is retired by the second miss when it has a reason', async () => {
+  it('is retired by the second miss when it is confirmed', async () => {
     await round(8, ['Hiking Camp'], ['Kayak Camp']);
     expect((await live()).names).toEqual(['Hiking Camp', 'Kayak Camp']);
     const { camps: counts } = await round(15, ['Hiking Camp'], ['Kayak Camp']);
@@ -120,7 +121,7 @@ describe('a camp missing from new extractions', () => {
     expect((await live()).names).toEqual(['Hiking Camp', 'Kayak Camp']);
   });
 
-  it("needs no reason from the WebTrac catalog, which isn't read by a model", async () => {
+  it("needs no confirmation from the WebTrac catalog, which isn't read by a model", async () => {
     await round(8, ['Hiking Camp'], [], null);
     await round(15, ['Hiking Camp'], [], null);
     expect((await live()).names).toEqual(['Hiking Camp']);

@@ -4,7 +4,7 @@ import {
   askAboutMissing,
   combineRuns,
   extractionInput,
-  leftOut,
+  withoutCard,
   type ExtractionRun,
   type SourceBundle,
 } from './extract';
@@ -52,14 +52,14 @@ const run = (value: ProviderExtraction): ExtractionRun => ({
 });
 const names = (value: ExtractionRun) => value.extraction.cards.map((c) => c.name);
 
-describe('leftOut', () => {
-  it('lists the programs with neither a card nor a reason', () => {
+describe('withoutCard', () => {
+  it('compares names the way camp keys do, whatever is excluded', () => {
     expect(
-      leftOut(
+      withoutCard(
         ['Adventure Camp', 'Art & Clay', 'Kayak Camp'],
-        extraction(['Art and Clay'], ['Kayak camp'])
+        extraction(['Art and Clay'], ['Kayak Camp'])
       )
-    ).toEqual(['Adventure Camp']);
+    ).toEqual(['Adventure Camp', 'Kayak Camp']);
   });
 });
 
@@ -73,23 +73,32 @@ describe('extractionInput', () => {
 });
 
 describe('combineRuns', () => {
-  it('takes a known program from whichever reply has it', () => {
+  it('takes a known program from whichever reply has it, the second first', () => {
     const combined = combineRuns(
       run(extraction(['A', 'B', 'C'], [], 'first')),
       run(extraction(['C', 'D'], [], 'second')),
       ['A', 'B', 'C', 'D']
     );
-    expect(names(combined)).toEqual(['A', 'B', 'C', 'D']);
-    expect(combined.extraction.cards[2].description).toBe('first');
+    expect(names(combined)).toEqual(['C', 'D', 'A', 'B']);
+    expect(combined.extraction.cards[0].description).toBe('second');
   });
 
-  it("doesn't mix the two replies' new programs, which may be one under two names", () => {
+  it('takes no new program from the first reply alone: it may be a known one misnamed', () => {
     const combined = combineRuns(
-      run(extraction(['A', 'Robot Camp'])),
-      run(extraction(['A', 'B', 'Robotics Camp'])),
-      ['A', 'B']
+      run(extraction(['A', 'Summer Kayak Camp', 'Brevvard Camp'])),
+      run(extraction(['Kayak Camp', 'Brevard Camp', 'Pottery Camp'])),
+      ['A', 'Kayak Camp', 'Brevard Camp']
     );
-    expect(names(combined)).toEqual(['A', 'B', 'Robotics Camp']);
+    expect(names(combined)).toEqual(['Kayak Camp', 'Brevard Camp', 'Pottery Camp', 'A']);
+  });
+
+  it('keeps the whole first reply when the second has no cards', () => {
+    const combined = combineRuns(run(extraction(['A', 'New Camp'])), run(extraction([], ['B'])), [
+      'A',
+      'B',
+    ]);
+    expect(names(combined)).toEqual(['A', 'New Camp']);
+    expect(combined.extraction.excluded.map((entry) => entry.name)).toEqual(['B']);
   });
 
   it('keeps a program one reply has and the other excludes, and both replies reasons', () => {
@@ -99,7 +108,7 @@ describe('combineRuns', () => {
       ['A', 'B', 'C', 'D']
     );
     expect(names(combined)).toEqual(['A', 'B']);
-    expect(combined.extraction.excluded.map((entry) => entry.name)).toEqual(['C', 'D']);
+    expect(combined.extraction.excluded.map((entry) => entry.name)).toEqual(['D', 'C']);
   });
 
   it('adds up what the two calls used', () => {
@@ -112,17 +121,11 @@ describe('combineRuns', () => {
 describe('askAboutMissing', () => {
   const bundle: SourceBundle = { pages: [], log: [], lines: [] };
   const options = { fetcher: {} as PageTextFetcher, bundle };
-  const ask = (first: ExtractionRun, programs: string[], how: typeof options | null = options) =>
-    askAboutMissing(first, programs, provider, '2026-12-21', how);
+  const ask = (first: ExtractionRun, missing: string[]) =>
+    askAboutMissing(first, missing, provider, '2026-12-21', options);
   beforeEach(() => {
     model.mockReset();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-  });
-
-  it('asks nothing when every program has a card', async () => {
-    const first = run(extraction(['A', 'B'], ['Swim lessons']));
-    expect(await ask(first, ['A', 'B'])).toBe(first);
-    expect(model).not.toHaveBeenCalled();
   });
 
   it('asks once, by name, and fills in what the first reply missed', async () => {
@@ -131,28 +134,34 @@ describe('askAboutMissing', () => {
     expect(model).toHaveBeenCalledTimes(1);
     expect(model.mock.calls[0][0].input).toContain('- D');
     expect(names(combined)).toEqual(['A', 'B']);
-    expect(leftOut(['A', 'B', 'C', 'D'], combined.extraction)).toEqual(['D']);
+    expect(combined.dropped).toEqual(['C']);
   });
 
-  it('counts an exclusion only when the second reply repeats it', async () => {
-    model.mockResolvedValue(response(JSON.stringify(extraction(['A'], ['B']))));
-    const first = run(extraction(['A'], ['B', 'C', 'Swim lessons']));
-    const combined = await ask(first, ['A', 'B', 'C']);
-    expect(leftOut(['A', 'B', 'C'], combined.extraction)).toEqual(['C']);
-    expect(combined.extraction.excluded.map((entry) => entry.name).sort()).toEqual([
-      'B',
-      'Swim lessons',
-    ]);
+  it('drops only what the second reply excludes with a reason', async () => {
+    const again = extraction(['A'], ['B', 'C', 'D']);
+    again.excluded[1].reason = 'Not found: searched for it by name.';
+    again.excluded[2].reason = ' ';
+    model.mockResolvedValue(response(JSON.stringify(again)));
+    const first = run(extraction(['A'], ['E']));
+    expect((await ask(first, ['B', 'C', 'D', 'E'])).dropped).toEqual(['B']);
   });
 
-  it('keeps the first cards, without their exclusions, when it cannot ask', async () => {
-    const first = run(extraction(['A'], ['B', 'Swim lessons']));
+  it('keeps a retired program that came back in the first reply', async () => {
+    model.mockResolvedValue(response(JSON.stringify(extraction(['A', 'B']))));
+    const combined = await askAboutMissing(
+      run(extraction(['A', 'Retired Camp'])),
+      ['B'],
+      provider,
+      '2026-12-21',
+      { ...options, existingPrograms: ['A', 'B', 'Retired Camp'] }
+    );
+    expect(names(combined)).toEqual(['A', 'B', 'Retired Camp']);
+  });
+
+  it('leaves the first reply as it is, nothing dropped, when the second call fails', async () => {
     model.mockRejectedValue(new Error('timed out'));
-    for (const how of [options, null]) {
-      const result = await ask(first, ['A', 'B'], how);
-      expect(names(result)).toEqual(['A']);
-      expect(result.extraction.excluded.map((entry) => entry.name)).toEqual(['Swim lessons']);
-    }
-    expect(model).toHaveBeenCalledTimes(1);
+    const first = run(extraction(['A'], ['B']));
+    expect(await ask(first, ['B'])).toBe(first);
+    expect(first.dropped).toBeUndefined();
   });
 });

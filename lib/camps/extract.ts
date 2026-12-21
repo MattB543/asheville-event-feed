@@ -49,6 +49,8 @@ export interface SourceBundle {
 
 export interface ExtractionRun {
   extraction: ProviderExtraction;
+  /** Live programs the model confirmed don't belong when asked about them (askAboutMissing). */
+  dropped?: string[];
   response: Omit<ResponsesResult, 'text' | 'citations'> & { attempts: number };
   bundle: BundleLogEntry[];
   /** The bundle's lines as a baseline (writeBaseline), for a first extraction to store. */
@@ -68,6 +70,8 @@ export interface SavedExtraction {
   response: ExtractionRun['response'] | null;
   bundle: BundleLogEntry[] | null;
   extraction: ProviderExtraction;
+  /** ExtractionRun's: the only missing programs importCamps retires. Absent when none was asked about. */
+  dropped?: string[];
 }
 
 // YMCA's four program pages are its seeds; with three, Explorer Camp was seen only via search.
@@ -371,32 +375,34 @@ export function extractionInput(
     lines.push(
       `ASKED AGAIN. An earlier reply to this request had no card for these existing programs:
 ${missing.map((name) => `- ${name}`).join('\n')}
-Give the whole answer again: every program's card, not only these. Look for each program above, by name, on the pages and in a web search, and use exactly the name given here:
+Give the whole answer again: every program's card, not only these. Search the web for each program above by name, one search each when the pages don't show it, before deciding. Then account for every one of them, using exactly the name given here, in one of these ways:
 - It still belongs in the directory: return its card. Its 2026 facts are enough when nothing about 2027 is posted, and missing dates or prices are no reason to leave it out.
 - You know it doesn't belong: list it in "excluded" with what you know: the provider ended it or left it out of its 2027 list, it is the same program as another card (say which), or a rule for what counts as a camp rules it out.
-- You can't tell (you didn't find it, or a page couldn't be read): leave it out of both "cards" and "excluded", and say so in "notes". Not finding a program is never a reason in "excluded".`
+- You searched and still can't tell: list it in "excluded" with a reason that begins "Not found:".`
     );
   }
   return lines.join('\n');
 }
 
+interface ExtractOptions {
+  fetcher: PageTextFetcher;
+  existingPrograms?: string[];
+  /** Extra pages for the bundle (buildSourceBundle). */
+  evidence?: string[];
+  /** The bundle, when the caller has already read it (a refresh has, to compare it). */
+  bundle?: SourceBundle;
+  /** Lines new on the pages since the last extraction, pointed out to the model. */
+  changed?: string[];
+  /** Existing programs an earlier reply had no card for (askAboutMissing). */
+  missing?: string[];
+  /** Stops the model calls and their retries (the fetcher takes its own). */
+  signal?: AbortSignal;
+}
+
 export async function extractProvider(
   provider: Provider,
   today: string,
-  options: {
-    fetcher: PageTextFetcher;
-    existingPrograms?: string[];
-    /** Extra pages for the bundle (buildSourceBundle). */
-    evidence?: string[];
-    /** The bundle, when the caller has already read it (a refresh has, to compare it). */
-    bundle?: SourceBundle;
-    /** Lines new on the pages since the last extraction, pointed out to the model. */
-    changed?: string[];
-    /** Existing programs an earlier reply had no card for (askAboutMissing). */
-    missing?: string[];
-    /** Stops the model calls and their retries (the fetcher takes its own). */
-    signal?: AbortSignal;
-  }
+  options: ExtractOptions
 ): Promise<ExtractionRun> {
   const bundle =
     options.bundle ?? (await buildSourceBundle(provider, options.fetcher, options.evidence));
@@ -414,7 +420,7 @@ export async function extractProvider(
       instructions: extractionInstructions(today),
       input,
       webSearch: true,
-      effort: 'low',
+      effort: options.missing ? 'medium' : 'low',
       jsonSchema: { name: 'camp_extraction', schema: EXTRACTION_SCHEMA },
       maxOutputTokens: 50000,
       signal: options.signal,
@@ -442,79 +448,69 @@ export async function extractProvider(
   throw lastError;
 }
 
-/** The programs an extraction neither has a card for nor lists in `excluded`. */
-export function leftOut(programs: string[], extraction: ProviderExtraction): string[] {
-  return missingFrom(programs, [...extraction.cards, ...extraction.excluded]);
-}
+/** How the model says it couldn't settle a program it was asked about: no ground to drop it. */
+const NOT_FOUND = /^\W*not found\b/i;
 
 /** The programs an extraction has no card for, whatever it says about them. */
 export function withoutCard(programs: string[], extraction: ProviderExtraction): string[] {
-  return missingFrom(programs, extraction.cards);
-}
-
-function missingFrom(programs: string[], entries: Array<{ name: string }>): string[] {
-  const names = new Set(entries.map((entry) => slugPart(entry.name)));
-  return programs.filter((name) => !names.has(slugPart(name)));
+  const carded = new Set(extraction.cards.map((card) => slugPart(card.name)));
+  return programs.filter((name) => !carded.has(slugPart(name)));
 }
 
 /**
- * Settles `programs` (the provider's live ones) that `run` has no card for by asking once more about
- * them by name. Claude sometimes stops early and returns a few of a provider's programs, or none,
- * from the same pages that gave it all of them a minute before (2026-12-19: 109 live camps of 41
+ * Settles the live programs `run` has no card for (`missing`) by asking once more about them by
+ * name. Claude sometimes stops early and returns a few of a provider's programs, or none, from
+ * the same pages that gave it all of them a minute before (2026-12-19: 109 live camps of 41
  * providers left out in one night), or excludes one only because it didn't come across it. So a
- * program is excluded only when the second reply says so; one that neither reply has a card for and
- * the second doesn't exclude is in neither list, and importCamps keeps it.
+ * program counts as `dropped` only when the second reply excludes it, saying why. Medium effort:
+ * on 8 providers low brought back 37 of 84 missing programs, medium 66 (2026-12-21).
  *
- * With `options` null (no time left), or when the second call fails or times out, the first reply's
- * cards stand and none of its exclusions of these programs do.
+ * A second call that fails or times out changes nothing: the first reply stands, nothing dropped.
  */
 export async function askAboutMissing(
   run: ExtractionRun,
-  programs: string[],
+  missing: string[],
   provider: Provider,
   today: string,
-  options: Omit<Parameters<typeof extractProvider>[2], 'missing'> | null
+  options: Omit<ExtractOptions, 'missing'>
 ): Promise<ExtractionRun> {
-  const missing = withoutCard(programs, run.extraction);
-  if (missing.length === 0) return run;
-  const confirmed = {
-    ...run,
-    extraction: {
-      ...run.extraction,
-      excluded: run.extraction.excluded.filter(
-        (entry) => missingFrom(missing, [entry]).length === missing.length
-      ),
-    },
-  };
-  if (!options) return confirmed;
   try {
     const again = await extractProvider(provider, today, { ...options, missing });
-    return combineRuns(confirmed, again, programs);
+    const combined = combineRuns(run, again, [...missing, ...(options.existingPrograms ?? [])]);
+    const excluded = new Set(
+      again.extraction.excluded
+        .filter((entry) => entry.reason.trim() && !NOT_FOUND.test(entry.reason))
+        .map((entry) => slugPart(entry.name))
+    );
+    return {
+      ...combined,
+      dropped: withoutCard(missing, combined.extraction).filter((name) =>
+        excluded.has(slugPart(name))
+      ),
+    };
   } catch (error) {
     console.warn(
       `[Camps] ${provider.key}: asking again about ${missing.length} programs failed: ${
         error instanceof Error ? error.message : String(error)
       }`
     );
-    return confirmed;
+    return run;
   }
 }
 
 /**
- * Two replies about the same pages as one: the one with more cards (the second when they tie), plus
- * the other's cards for `programs` it lacks. A known program either reply has a card for is kept,
- * even when the other excludes it. New programs come from the first of the two only, since the
- * replies may name the same new program differently.
+ * Two replies about the same pages as one: the second, plus the first's cards for `programs` we know
+ * that the second lacks. A known program either reply has a card for is kept, even when the second
+ * excludes it. A new program counts only when the second has it too: one that only the first has is
+ * often a known program under a slightly different name, which would be listed twice. A second reply
+ * with no cards at all adds only its exclusions.
  */
 export function combineRuns(
   first: ExtractionRun,
   second: ExtractionRun,
   programs: string[]
 ): ExtractionRun {
-  const [base, other] =
-    first.extraction.cards.length > second.extraction.cards.length
-      ? [first, second]
-      : [second, first];
+  const [base, other] = second.extraction.cards.length === 0 ? [first, second] : [second, first];
   const known = new Set(programs.map(slugPart));
   const carded = new Set(base.extraction.cards.map((card) => slugPart(card.name)));
   const cards = [

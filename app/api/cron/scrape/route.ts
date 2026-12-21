@@ -118,7 +118,11 @@ const SCRAPERS: ScraperDef[] = [
   { name: 'Bountiful Cities', fn: scrapeBountifulCities },
   // One entry per venue, so a venue that breaks is named in result.scrapers and fails alone.
   // After AVL Today, which links to some of the same event pages (the later write wins).
-  ...VENUES.map((venue) => ({ name: venue.name, fn: () => scrapeVenueCalendar(venue) })),
+  ...VENUES.map((venue) => ({
+    name: venue.name,
+    fn: () => scrapeVenueCalendar(venue),
+    localOnly: venue.localOnly,
+  })),
   // City Parks & Rec's WebTrac site is behind Cloudflare: Node's fetch is 403'd
   // and only the fetchAsChrome dispatcher gets in, so assume the same Vercel
   // egress block as Mountain Xpress and NC Stage. Untested from Vercel.

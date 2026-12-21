@@ -32,6 +32,7 @@ export interface TMEvent {
       localTime?: string;
       dateTime?: string;
     };
+    status?: { code?: string }; // 'onsale', 'cancelled', 'postponed', ...
   };
   priceRanges?: Array<{
     min: number;
@@ -85,7 +86,7 @@ export interface TicketmasterVenueConfig {
   /** Log label prefix (e.g. 'Harrahs-TM') */
   logLabel: string;
   /** Optional title cleaner applied to event.name */
-  cleanTitle?: (name: string) => string;
+  cleanTitle?: (name: string, event: TMEvent) => string;
 }
 
 /**
@@ -151,7 +152,7 @@ function formatTMEvent(event: TMEvent, config: TicketmasterVenueConfig): Scraped
     event._embedded?.attractions?.[0]?.description ||
     undefined;
 
-  const title = config.cleanTitle ? config.cleanTitle(event.name) : event.name;
+  const title = config.cleanTitle ? config.cleanTitle(event.name, event) : event.name;
 
   return {
     sourceId: `${config.sourceIdPrefix}${event.id}`,

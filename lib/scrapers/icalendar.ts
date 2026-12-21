@@ -13,6 +13,7 @@ export interface CalendarEntry {
   description?: string;
   location?: string;
   url?: string | { val?: string };
+  attach?: string | { val?: string };
   status?: string;
   start?: Date & { dateOnly?: boolean };
   recurrenceid?: Date;

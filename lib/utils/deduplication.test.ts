@@ -90,7 +90,12 @@ describe('findDuplicates', () => {
     const soul = atVenue('d', 'Revival', '66 Asheland Ave, Asheville, NC', 'Revival Soul Night');
     expect(findDuplicates([revival, capella])).toEqual([]);
     expect(findDuplicates([jazz, soul])).toEqual([]);
-    // Nor with another source's party on a different street
+    // Nor with another source's party on a different street, whatever the street is called
+    const hiwire = atVenue('f', 'Hi-Wire', '2A Huntsman Pl, Asheville, NC', 'Quiz Extravaganza');
+    const pub = { ...hiwire, id: 'g', source: 'FACEBOOK', organizer: 'Westville Pub' };
+    expect(findDuplicates([hiwire, { ...pub, location: '147 1st Ave E, Asheville, NC' }])).toEqual(
+      []
+    );
     const inn = {
       ...capella,
       id: 'e',
@@ -130,6 +135,40 @@ describe('findDuplicates', () => {
       startDate: new Date(museum.startDate.getTime() + 14400000),
     };
     expect(findDuplicates([museum, talk])).toEqual([]);
+  });
+
+  it('needs more than one shared word when the times are over an hour apart', () => {
+    const workshop = atVenue(
+      'a',
+      'RAD Brewing Co',
+      '13 Mystery St, Asheville, NC',
+      'Comedy Workshop'
+    );
+    const copy = (title: string, hours: number) => ({
+      ...workshop,
+      id: 'b',
+      source: 'EVENTBRITE',
+      organizer: 'Modelface Comedy',
+      title,
+      startDate: new Date(workshop.startDate.getTime() + hours * 3600000),
+    });
+    expect(findDuplicates([workshop, copy('Big Dog Comedy', 2)])).toEqual([]);
+    expect(findDuplicates([workshop, copy('Big Dog Comedy', 0)])).toHaveLength(1);
+    expect(findDuplicates([workshop, copy('Free Comedy Workshop', 2)])).toHaveLength(1);
+
+    // The venue's own name doesn't count
+    const mic = { ...workshop, title: 'Open Mic at RAD Brewing Co' };
+    expect(findDuplicates([mic, copy('Jazz at RAD Brewing Co', 0)])).toEqual([]);
+
+    // Whatever the order, a copy of the workshop doesn't take the show with it
+    const copied = { ...copy('Comedy Workshop', 0), id: 'c' };
+    const show = copy('Big Dog Comedy', 2);
+    for (const rows of [
+      [copied, show, workshop],
+      [workshop, show, copied],
+    ]) {
+      expect(findDuplicates(rows).flatMap((group) => group.remove.map((r) => r.id))).toEqual(['c']);
+    }
   });
 
   it('keeps the venue’s own listing over a copy of it, filling its gaps', () => {

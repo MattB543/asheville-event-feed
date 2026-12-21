@@ -37,8 +37,25 @@ const KNOWN_VENUES: Map<string, string[]> = new Map([
   // Named here because its address, 2 S Pack Square, otherwise reads as Pack Square Park
   ['asheville art museum', []],
   ['parkerbinns vineyard', ['parker-binns vineyard and winery']],
+  ['jack of the wood', ['jack of the wood pub']],
+  // Before the downtown one, whose shorter name is inside this one
+  ['one world brewing west', ['one world west']],
+  ['one world brewing', ['one world brewing downtown']],
+  ['white horse black mountain', []],
+  ['hotel eve', ['hotel eve jazz club', 'hotel eve jazz & cocktail lounge']],
+  ['cork keg', ['cork & keg bar', 'cork and keg', 'the weinhaus']],
+  ['ayurprana listening room', ['ayurprana llc', 'ayurprana']],
+  ['edas hideaway', []],
+  ['whale outpost', []],
+  ['mule at devils foot', []],
+  ['ymi cultural center', []],
 
   // Large venues
+  // The casino, an hour from the arena below, whose "harrahs" is inside its name
+  [
+    'harrahs cherokee event center',
+    ['harrahs cherokee casino', 'harrahs cherokee casino resort', 'harrahs cherokee resort'],
+  ],
   [
     'harrahs cherokee center',
     [
@@ -58,6 +75,23 @@ const KNOWN_VENUES: Map<string, string[]> = new Map([
   ],
 
   // Breweries with events
+  ['french broad river brewery', ['french broad brewing', 'french broad brewery']],
+  ['gingers revenge', []],
+  [
+    'rad brewing',
+    [
+      'rad brewing co',
+      'river arts district brewing',
+      'river arts district brewing company',
+      'river arts district brewery',
+    ],
+  ],
+  ['turgua brewing', []],
+  ['lookout brewing', []],
+  ['oklawaha brewing', []],
+  ['hiwire biltmore village', ['hi-wire brewing biltmore village']],
+  ['hiwire rad beer garden', ['hi-wire brewing rad beer garden', 'hi-wire river arts district']],
+  ['hiwire south slope', ['hi-wire brewing south slope']],
   ['highland brewing', ['highland brewing company', 'highland brewery', 'highland asheville']],
   ['burial beer', ['burial beer co', 'burial brewing', 'burial asheville']],
   ['new belgium', ['new belgium brewing', 'new belgium asheville']],
@@ -74,7 +108,11 @@ const KNOWN_VENUES: Map<string, string[]> = new Map([
     'asheville community theatre',
     ['act', 'asheville community theater', 'the asheville community theatre'],
   ],
-  ['diana wortham', ['diana wortham theatre', 'diana wortham theater', 'wortham theatre']],
+  [
+    'diana wortham',
+    ['diana wortham theatre', 'diana wortham theater', 'wortham theatre', 'wortham center'],
+  ],
+  ['warren wilson college', []],
   ['pack square park', ['pack square', 'pack square asheville']],
   ['pritchard park', ['pritchard park asheville']],
   ['grove arcade', ['the grove arcade', 'grove arcade asheville']],

@@ -1014,3 +1014,32 @@ export const campCalendars = pgTable('camp_calendars', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   lastFetchedAt: timestamp('last_fetched_at', { withTimezone: true }), // Last calendar-app poll
 });
+
+// Dated food truck stops for /food-trucks, one row per truck, date and place as one source lists
+// it (drizzle/0032). Trucks and places are in data/food-trucks/*.json.
+export const foodTruckStops = pgTable(
+  'food_truck_stops',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    source: text('source').notNull(), // StopSource.key
+    truckKey: text('truck_key'), // Null when the name matched no truck in trucks.json
+    truckName: text('truck_name').notNull(), // As the source writes it
+    stopDate: date('stop_date', { mode: 'string' }).notNull(), // Eastern date
+    startTime: text('start_time'), // Eastern 'HH:MM'; null when the source gives no time
+    endTime: text('end_time'),
+    placeKey: text('place_key'), // Null when the place matched none in places.json
+    placeName: text('place_name').notNull(),
+    address: text('address'),
+    lat: doublePrecision('lat'),
+    lng: doublePrecision('lng'),
+    url: text('url'),
+    checkedAt: timestamp('checked_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => ({
+    foodTruckStopsDateIdx: index('food_truck_stops_date_idx').on(table.stopDate),
+    foodTruckStopsSourceDateIdx: index('food_truck_stops_source_date_idx').on(
+      table.source,
+      table.stopDate
+    ),
+  })
+);

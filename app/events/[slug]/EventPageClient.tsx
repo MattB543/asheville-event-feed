@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
+import posthog from 'posthog-js';
 import { ArrowLeft } from 'lucide-react';
 import IntentLink from '@/components/IntentLink';
 import Header from '@/components/Header';
@@ -14,6 +15,7 @@ import { useFavorites } from '@/lib/hooks/useFavorites';
 import { useFavoritesSync } from '@/lib/hooks/usePreferenceSync';
 import type { ScoreOverride } from '@/lib/utils/scoreCalculation';
 import type { LockedField } from '@/lib/events/edits';
+import type { EventPageState } from '@/lib/events/pageState';
 
 // Lazy load modal to reduce initial JS bundle
 const EventDetailModal = dynamic(() => import('@/components/EventDetailModal'), { ssr: false });
@@ -64,6 +66,7 @@ interface EventPageClientProps {
     scoreOverride: ScoreOverride | null;
   };
   eventPageUrl: string;
+  pageState: EventPageState;
   similarEvents?: SimilarEvent[];
   canViewScores?: boolean;
   canEditScores?: boolean;
@@ -74,12 +77,20 @@ interface EventPageClientProps {
 export default function EventPageClient({
   event,
   eventPageUrl,
+  pageState,
   similarEvents = [],
   canViewScores = false,
   canEditScores = false,
   admin,
 }: EventPageClientProps) {
   useFavoritesSync();
+
+  // A page view alone can't tell this page from the event preview, nor an event that's over
+  useEffect(() => {
+    if (!posthog.__loaded) return;
+    posthog.capture('event_page_shown', { event_id: event.id, state: pageState });
+  }, [event.id, pageState]);
+
   const { favoriteIds, toggleFavorite } = useFavorites();
   const isFavorited = favoriteIds.includes(event.id);
   const [favoriteCount, setFavoriteCount] = useState(event.favoriteCount);

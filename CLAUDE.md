@@ -1080,6 +1080,10 @@ A failed Drizzle query's message carries the values it was run with (a signed-in
 
 Both need `NEXT_PUBLIC_POSTHOG_KEY` and do nothing without it (local setups). No source maps are uploaded, so stack traces show built file names (`.next/server/chunks/...`).
 
+### Page views (PostHog)
+
+`capture_pageview: 'history_change'` in `instrumentation-client.ts` counts clicks between our own pages as well as full page loads. Until it shipped (December 2026) only full loads counted, so earlier page views, time on page and bounce rates can't be compared with later ones. Opening an event's preview from a list changes the address, so it counts as a view of that event; `event_page_shown` (sent only by the full event page, with `state`: `upcoming` | `past` | `inactive`) tells the two apart.
+
 ### Dark Mode
 
 - `next-themes` for theme management

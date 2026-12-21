@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { generateEventSlug } from '@/lib/utils/slugify';
 import EventPageClient from './EventPageClient';
 import { getEventBySlug, getSimilarEvents, serializeEvent } from '@/lib/events/getEvent';
+import { eventPageState } from '@/lib/events/pageState';
 import { createClient } from '@/lib/supabase/server';
 import { isAdmin } from '@/lib/utils/admin';
 import { editedList } from '@/lib/events/edits';
@@ -139,6 +140,7 @@ export default async function EventPage({ params }: PageProps) {
       <EventPageClient
         event={serializeEvent(event)}
         eventPageUrl={eventUrl}
+        pageState={eventPageState(event)}
         similarEvents={similarEvents}
         canViewScores={canViewScores}
         canEditScores={canEditScores}

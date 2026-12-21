@@ -1,6 +1,15 @@
 import { Facebook, Instagram } from 'lucide-react';
 import type { FoodTruck } from '@/lib/food-trucks/types';
 
+export const hasLinks = (truck: FoodTruck) =>
+  !!(
+    truck.menuUrl ||
+    truck.orderUrl ||
+    truck.websiteUrl ||
+    truck.instagramUrl ||
+    truck.facebookUrl
+  );
+
 /** Menu, order, website, Instagram and Facebook, whichever the truck has */
 export default function TruckLinks({ truck }: { truck: FoodTruck }) {
   const text = [
@@ -12,7 +21,7 @@ export default function TruckLinks({ truck }: { truck: FoodTruck }) {
     { label: 'Instagram', href: truck.instagramUrl, Icon: Instagram },
     { label: 'Facebook', href: truck.facebookUrl, Icon: Facebook },
   ];
-  if (![...text, ...icons].some(({ href }) => href)) return null;
+  if (!hasLinks(truck)) return null;
 
   return (
     <ul className="flex flex-wrap items-center gap-x-3 text-sm">

@@ -54,7 +54,7 @@ export interface FoodTruck {
   /** Other spellings calendars use, as written there */
   aliases: string[];
   category: TruckCategory;
-  /** What it serves, a few words: "Smash burgers and loaded fries" */
+  /** What it serves, short enough for one line: "Smash burgers and loaded fries" */
   serves: string | null;
   menuUrl: string | null;
   websiteUrl: string | null;
@@ -62,9 +62,9 @@ export interface FoodTruck {
   facebookUrl: string | null;
   orderUrl: string | null;
   usualSpot: UsualSpot | null;
-  /** Set when it isn't in Asheville every week: why, as visitors read it ("Usually in Waynesville and Dillsboro") */
+  /** Set when it isn't in Asheville every week: why, in one short line ("Often in Waynesville") */
   rare?: string;
-  /** A caveat worth showing: "Mostly private catering", "Closed until March" */
+  /** A caveat worth showing, on one line: "Mostly private catering", "Closed until March" */
   note: string | null;
 }
 

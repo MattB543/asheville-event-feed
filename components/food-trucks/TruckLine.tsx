@@ -4,13 +4,10 @@ import type { FoodTruck } from '@/lib/food-trucks/types';
 import { addressLine, directionsUrl } from './format';
 import TruckLinks from './TruckLinks';
 
-export function RareTag({ reason }: { reason: string }) {
-  return (
-    <p className="text-sm text-gray-700 dark:text-gray-300">
-      <span className="truck-rare-tag">Not here every week</span> {reason}
-    </p>
-  );
-}
+export const RARE_LABEL = 'Not always in AVL';
+
+/** Sits at the right of a rare truck's name */
+export const RareTag = () => <span className="truck-rare-tag">{RARE_LABEL}</span>;
 
 /** Where a place is, opening Google Maps directions; `name` when that isn't above already */
 export function DirectionsLink({
@@ -58,10 +55,23 @@ export function TruckLine({
   rare?: boolean;
   children?: ReactNode;
 }) {
+  const reason = rare ? truck?.rare : null;
+  const nameText = <span className="font-semibold text-gray-900 dark:text-gray-100">{name}</span>;
   return (
     <>
+      {/* The tag takes the hours' corner, and they move down beside the reason */}
+      {reason && (
+        <p className="flex items-start justify-between gap-2">
+          {nameText}
+          <RareTag />
+        </p>
+      )}
       <p className="flex items-baseline gap-2">
-        <span className="font-semibold text-gray-900 dark:text-gray-100">{name}</span>
+        {reason ? (
+          <span className="text-sm text-gray-700 dark:text-gray-300">{reason}</span>
+        ) : (
+          nameText
+        )}
         <span aria-hidden="true" className="truck-leader text-gray-400 dark:text-gray-600" />
         <span
           className={`shrink-0 text-right text-sm ${
@@ -73,7 +83,6 @@ export function TruckLine({
           {hours ?? 'Time not listed'}
         </span>
       </p>
-      {rare && truck?.rare && <RareTag reason={truck.rare} />}
       {(open || over || truck?.serves) && (
         <p className="text-sm text-gray-700 dark:text-gray-300">
           {open && (
@@ -82,10 +91,10 @@ export function TruckLine({
                 aria-hidden="true"
                 className="mr-1.5 inline-block size-2 rounded-full bg-current align-[1px]"
               />
-              Open now
+              Open
             </span>
           )}
-          {over && <span className="font-medium">Done for today</span>}
+          {over && <span className="font-medium">Done</span>}
           {(open || over) && truck?.serves && ' · '}
           {truck?.serves}
         </p>

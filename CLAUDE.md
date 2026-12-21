@@ -1071,7 +1071,10 @@ links here (a rotating tab, see Group Directory's header note).
   within 15 miles of Pack Square, and drops one with more than 3 such days in the next 30
   (`components/food-trucks/rare.ts`). The phrases were set by hand from visits since late September
   (regulars had about 9 or more days, these 7 or fewer), most counts being minimums. Trucks parked at a
-  usual spot come last and don't count in the day buttons.
+  usual spot come last. The day buttons count them too, except on holidays; "roaming" is the trucks
+  with a stop that day.
+- **Small text under a truck stays on one line** (Matt, 2026-12-21): `rare`, `note` and `serves` have
+  length limits, checked in `lib/food-trucks/directory.test.ts`.
 - **Not read**: Highland Brewing answers 403 and fails every run, so its stops come only from trucks that
   list them (that is where Taste of Tampa and most rare visitors go); StreetFoodFinder's terms ban
   scraping. Don't work around either.

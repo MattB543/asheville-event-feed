@@ -18,7 +18,8 @@ import { dayParts, formatDay, formatHours, setUrlParams, stopId } from './format
 import { isRareVisit, nextVisits, rareTrucks, type RareTrucks } from './rare';
 import RareBoard from './RareBoard';
 import TruckDirectory from './TruckDirectory';
-import { DirectionsLink, TruckLine } from './TruckLine';
+import { DirectionsLink, RARE_LABEL, TruckLine } from './TruckLine';
+import { hasLinks } from './TruckLinks';
 import type { MapPoint } from './TruckMap';
 import './food-trucks.css';
 
@@ -31,8 +32,8 @@ const TruckMap = dynamic(() => import('./TruckMap'), {
   ),
 });
 
-/** Days with a button of their own: two weeks, two rows of seven on a wide screen */
-const STRIP_DAYS = 14;
+/** Days with a button of their own. The rest are under "Later days". */
+const STRIP_DAYS = 7;
 /** Usual spots shown before "See all N" */
 const SPOTS_SHOWN = 3;
 /** A tab away for longer than this gets the stops again when it's back */
@@ -99,7 +100,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
 
   const today = now.date;
   useFreshStops(today, initialNow.date);
-  // The strip's two weeks, then any later day somebody has a stop
+  // The strip's week, then any later day somebody has a stop
   const { strip, later } = useMemo(() => {
     const days = Array.from({ length: STRIP_DAYS }, (_, index) => addDays(today, index));
     const beyond = new Set(
@@ -132,9 +133,6 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
   const spots = plan.spots
     .map((entry) => ({ ...entry, status: spotStatus(entry, plan, now) }))
     .sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
-  const openCount =
-    spots.filter(({ status }) => status === 'open').length +
-    places.flatMap(({ stops }) => stops).filter((stop) => isStopOpenNow(stop, now)).length;
 
   function pickDay(day: string) {
     setPicked(day);
@@ -184,7 +182,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
                 key={option.date}
                 date={option.date}
                 name={index === 0 ? 'Today' : index === 1 ? 'Tomorrow' : null}
-                count={option.stopCount}
+                count={option.truckCount}
                 active={option.date === date}
                 onPick={() => pickDay(option.date)}
               />
@@ -203,7 +201,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
                 </option>
                 {later.map((option) => (
                   <option key={option.date} value={option.date}>
-                    {formatDay(option.date)} ({plural(option.stopCount)})
+                    {formatDay(option.date)} ({plural(option.truckCount)})
                   </option>
                 ))}
               </select>
@@ -224,18 +222,10 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
               {formatDay(date)}
             </h2>
             <p aria-live="polite" className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+              {plan.truckCount > 0 && plural(plan.truckCount)}
               {plan.stopCount > 0 &&
-                `${plural(plan.stopCount)} making ${plan.stopCount === 1 ? 'a stop' : 'stops'}`}
-              {plan.stopCount > 0 && spots.length > 0 && !holiday && ', '}
-              {spots.length > 0 &&
-                !holiday &&
-                `${plan.stopCount > 0 ? spots.length : plural(spots.length)} at their usual spot`}
-              {openCount > 0 && (
-                <span className="font-medium text-emerald-700 dark:text-emerald-400">
-                  {' '}
-                  · {openCount} open now
-                </span>
-              )}
+                plan.stopCount < plan.truckCount &&
+                ` (${plan.stopCount} roaming)`}
             </p>
 
             <div className="mt-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8">
@@ -270,7 +260,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
                         onClick={() => goTo(nextDay.date)}
                         className="mt-2 min-h-9 cursor-pointer text-left truck-link"
                       >
-                        See {formatDay(nextDay.date)} ({plural(nextDay.stopCount)})
+                        See {formatDay(nextDay.date)} ({plural(nextDay.truckCount)})
                       </button>
                     )}
                   </div>
@@ -414,7 +404,7 @@ function DayMap({ points }: { points: MapPoint[] }) {
           {points.some((point) => point.rare) && (
             <span className="inline-flex items-center gap-1.5">
               <span aria-hidden="true" className="size-3 rounded-full bg-[#ffc94d]" />
-              Not here every week
+              {RARE_LABEL}
             </span>
           )}
           {points.some((point) => !point.hasStop) && (
@@ -461,22 +451,25 @@ function PlaceEntry({
                 over={isOver(stop, now)}
                 rare={isRareVisit(rare, stop)}
               />
-              <p className="text-xs text-gray-600 dark:text-gray-400">
-                Listed by{' '}
-                {stop.sources.map((source, index) => (
-                  <span key={source.name}>
-                    {index > 0 && (index === stop.sources.length - 1 ? ' and ' : ', ')}
-                    <a
-                      href={source.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="truck-link"
-                    >
-                      {source.name}
-                    </a>
-                  </span>
-                ))}
-              </p>
+              {/* A truck with no links of its own still gets one, to who listed it */}
+              {!(truck && hasLinks(truck)) && (
+                <p className="text-xs text-gray-600 dark:text-gray-400">
+                  Listed by{' '}
+                  {stop.sources.map((source, index) => (
+                    <span key={source.name}>
+                      {index > 0 && (index === stop.sources.length - 1 ? ' and ' : ', ')}
+                      <a
+                        href={source.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="truck-link"
+                      >
+                        {source.name}
+                      </a>
+                    </span>
+                  ))}
+                </p>
+              )}
             </li>
           );
         })}

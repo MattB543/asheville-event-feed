@@ -1,4 +1,4 @@
-import { spotHoursOn } from '@/lib/food-trucks/hours';
+import { isHoliday, spotHoursOn } from '@/lib/food-trucks/hours';
 import type {
   FoodTruck,
   FoodTrucksData,
@@ -27,8 +27,9 @@ export interface DayPlan {
   places: PlaceStops[];
   /** Trucks open where they always park, earliest first */
   spots: SpotTruck[];
-  /** Trucks with a stop, and trucks in all */
+  /** Trucks with a stop */
   stopCount: number;
+  /** Trucks in all. On a holiday only those with a stop: the usual hours may not hold. */
   truckCount: number;
 }
 
@@ -73,7 +74,7 @@ export function planDay({ trucks, stops }: FoodTrucksData, date: string): DayPla
     places: [...places.values()],
     spots,
     stopCount: stopsOfTruck.size,
-    truckCount: stopsOfTruck.size + spots.length - alsoAtSpot,
+    truckCount: stopsOfTruck.size + (isHoliday(date) ? 0 : spots.length - alsoAtSpot),
   };
 }
 

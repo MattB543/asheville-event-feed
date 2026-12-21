@@ -1,1 +1,782 @@
-[]
+[
+  {
+    "key": "highland-brewing",
+    "name": "Highland Brewing",
+    "aliases": ["Highland", "Highland Brewery", "Highland Brewing Company", "Highland Brewing Co"],
+    "address": "12 Old Charlotte Hwy, Asheville, NC 28803",
+    "town": "Asheville",
+    "lat": 35.57184,
+    "lng": -82.49902,
+    "url": "https://highlandbrewing.com/"
+  },
+  {
+    "key": "new-belgium",
+    "name": "New Belgium Brewing",
+    "aliases": [
+      "New Belgium",
+      "New Belgium Brewing Company",
+      "New Belgium Brewing Co",
+      "New Belgium Brewery",
+      "New Belgium Asheville"
+    ],
+    "address": "21 Craven St, Asheville, NC 28806",
+    "town": "Asheville",
+    "lat": 35.5867,
+    "lng": -82.57064,
+    "url": "https://www.newbelgium.com/visit/asheville/"
+  },
+  {
+    "key": "hi-wire-rad",
+    "name": "Hi-Wire RAD Beer Garden",
+    "aliases": [
+      "Hi-Wire Brewing RAD Beer Garden",
+      "Hi-Wire RAD",
+      "HiWire RAD",
+      "Hi-Wire River Arts District",
+      "Hi Wire-RAD Location",
+      "Hi-Wire Brewing RAD Beer Garden & Distribution Center"
+    ],
+    "address": "284 Lyman St, Asheville, NC 28801",
+    "town": "Asheville",
+    "lat": 35.58277,
+    "lng": -82.56575,
+    "url": "https://hiwirebrewing.com/rad-beer-garden-asheville/"
+  },
+  {
+    "key": "hi-wire-biltmore-village",
+    "name": "Hi-Wire Biltmore Village",
+    "aliases": [
+      "Hi-Wire Brewing Biltmore Village",
+      "Hi-Wire Brewing Biltmore Village Taproom",
+      "Hi-Wire Big Top",
+      "Hi-Wire Brewing Big Top"
+    ],
+    "address": "2A Huntsman Pl, Asheville, NC 28803",
+    "town": "Asheville",
+    "lat": 35.57013,
+    "lng": -82.54563,
+    "url": "https://hiwirebrewing.com/biltmore-village/"
+  },
+  {
+    "key": "blue-ridge-beer-garden",
+    "name": "Blue Ridge Beer Garden",
+    "aliases": [],
+    "address": "402 S Church St, Hendersonville, NC 28792",
+    "town": "Hendersonville",
+    "lat": 35.31111,
+    "lng": -82.45994,
+    "url": "https://www.blueridgebeergarden.com/"
+  },
+  {
+    "key": "dry-falls",
+    "name": "Dry Falls Brewing",
+    "aliases": [
+      "Dry Falls",
+      "Dry Falls Brewery",
+      "Dry Falls Brewing Company",
+      "Dry Falls Brewing Co"
+    ],
+    "address": "425 Kanuga Rd, Hendersonville, NC 28739",
+    "town": "Hendersonville",
+    "lat": 35.31019,
+    "lng": -82.46264,
+    "url": "https://www.dryfallsbrewing.com/"
+  },
+  {
+    "key": "whistle-hop",
+    "name": "Whistle Hop Brewing",
+    "aliases": [
+      "Whistle Hop",
+      "Whistle Hop Brewery",
+      "Whistle Hop Brewing Company",
+      "Whistle Hop Brewing Co",
+      "Whistlehop"
+    ],
+    "address": "1290 Charlotte Hwy, Fairview, NC 28730",
+    "town": "Fairview",
+    "lat": 35.52325,
+    "lng": -82.41752,
+    "url": "https://whistlehop.com/"
+  },
+  {
+    "key": "southern-appalachian",
+    "name": "Southern Appalachian Brewery",
+    "aliases": ["Southern Appalachian Brewing", "Southern Appalachian", "Sab Brewery"],
+    "address": "822 Locust St, Hendersonville, NC 28792",
+    "town": "Hendersonville",
+    "lat": 35.3223,
+    "lng": -82.4592,
+    "url": "https://www.sabrewery.com/"
+  },
+  {
+    "key": "souther-williams",
+    "name": "Souther Williams Vineyard",
+    "aliases": ["Souther Williams", "Souther Williams Vineyards", "Souther Williams Winery"],
+    "address": "655 Hoopers Creek Rd, Fletcher, NC 28732",
+    "town": "Fletcher",
+    "lat": 35.44177,
+    "lng": -82.43917,
+    "url": "https://southerwilliams.com/"
+  },
+  {
+    "key": "turgua",
+    "name": "Turgua Brewing",
+    "aliases": ["Turgua", "Turgua on the Creek", "Turgua Brewery", "Turgua Brewing Company"],
+    "address": "3131 Cane Creek Rd, Fairview, NC 28730",
+    "town": "Fairview",
+    "lat": 35.51298,
+    "lng": -82.40952,
+    "url": "https://turguabrewing.com/"
+  },
+  {
+    "key": "sideways",
+    "name": "Sideways Farm & Brewery",
+    "aliases": [
+      "Sideways",
+      "Sideways Farm",
+      "Sideways Brewery",
+      "Sideways & Farm Brewery",
+      "Sideways Farm Brewery"
+    ],
+    "address": "62 Eade Rd, Etowah, NC 28729",
+    "town": "Etowah",
+    "lat": 35.30891,
+    "lng": -82.60858,
+    "url": "https://www.sidewaysfarm.com/"
+  },
+  {
+    "key": "lookout",
+    "name": "Lookout Brewing",
+    "aliases": ["Lookout", "Lookout Brewery", "Lookout Brewing Company", "Lookout Brewing Co"],
+    "address": "103 S Ridgeway Ave, Black Mountain, NC 28711",
+    "town": "Black Mountain",
+    "lat": 35.61932,
+    "lng": -82.31788,
+    "url": "https://lookoutbrewing.com/"
+  },
+  {
+    "key": "burning-blush",
+    "name": "Burning Blush Brewery",
+    "aliases": ["Burning Blush", "Burning Blush Brewing"],
+    "address": "4891 Boylston Hwy, Mills River, NC 28759",
+    "town": "Mills River",
+    "lat": 35.38338,
+    "lng": -82.56948,
+    "url": "https://burningblush.com/"
+  },
+  {
+    "key": "diatribe",
+    "name": "Diatribe Brewing",
+    "aliases": ["Diatribe", "Diatribe Brewery", "Diatribe Brewing Company", "Diatribe Brewing Co"],
+    "address": "1042 Haywood Rd, Asheville, NC 28806",
+    "town": "Asheville",
+    "lat": 35.58181,
+    "lng": -82.60441,
+    "url": "https://diatribebrewing.com/"
+  },
+  {
+    "key": "haywood-community-college",
+    "name": "Haywood Community College",
+    "aliases": ["Haywood CC"],
+    "address": "185 Freedlander Dr, Clyde, NC 28721",
+    "town": "Clyde",
+    "lat": 35.52539,
+    "lng": -82.92831,
+    "url": "https://www.haywood.edu/"
+  },
+  {
+    "key": "trailside",
+    "name": "Trailside Brewing",
+    "aliases": [
+      "Trailside",
+      "Trailside Brewery",
+      "Trailside Brewing Company",
+      "Trailside Brewing Co"
+    ],
+    "address": "873 Lennox Park Dr, Hendersonville, NC 28739",
+    "town": "Hendersonville",
+    "lat": 35.30871,
+    "lng": -82.46965,
+    "url": null
+  },
+  {
+    "key": "185-king-street",
+    "name": "185 King Street",
+    "aliases": ["Noblebrau", "Noblebrau Brewing", "Noblebräu Brewing", "185 King St"],
+    "address": "185 King St, Brevard, NC 28712",
+    "town": "Brevard",
+    "lat": 35.23785,
+    "lng": -82.73628,
+    "url": "https://185kingst.com/"
+  },
+  {
+    "key": "village-food-truck-park",
+    "name": "Village Food Truck Park",
+    "aliases": ["The Village Food Truck Park", "Fletcher Village Food Truck Park"],
+    "address": "25 Fletcher Commercial Dr, Fletcher, NC 28732",
+    "town": "Fletcher",
+    "lat": 35.43667,
+    "lng": -82.49378,
+    "url": "https://www.villagefoodtruckpark.com/"
+  },
+  {
+    "key": "wedge-studios",
+    "name": "Wedge Brewing at Wedge Studios",
+    "aliases": ["Wedge Studios", "Wedge Brewing Studios"],
+    "address": "37 Paynes Way, Asheville, NC 28801",
+    "town": "Asheville",
+    "lat": 35.58631,
+    "lng": -82.56641,
+    "url": "https://wedgebrewing.com/"
+  },
+  {
+    "key": "wedge-foundation",
+    "name": "Wedge at Foundation",
+    "aliases": ["Wedge Foundation", "Wedge Brewing at Foundation"],
+    "address": "5 Foundy St, Asheville, NC 28801",
+    "town": "Asheville",
+    "lat": 35.57751,
+    "lng": -82.56604,
+    "url": "https://wedgebrewing.com/"
+  },
+  {
+    "key": "oskar-blues",
+    "name": "Oskar Blues Brewery",
+    "aliases": ["Oskar Blues", "Oskar Blues Brevard", "Oskar Blues Brewery Brevard"],
+    "address": "342 Mountain Industrial Dr, Brevard, NC 28712",
+    "town": "Brevard",
+    "lat": 35.25338,
+    "lng": -82.70711,
+    "url": "https://www.oskarblues.com/"
+  },
+  {
+    "key": "orange-peel",
+    "name": "The Orange Peel",
+    "aliases": ["Orange Peel"],
+    "address": "101 Biltmore Ave, Asheville, NC 28801",
+    "town": "Asheville",
+    "lat": 35.59142,
+    "lng": -82.55113,
+    "url": "https://theorangepeel.net/"
+  },
+  {
+    "key": "hellbender",
+    "name": "Hellbender",
+    "aliases": ["Hellbender AVL", "Hellbender Asheville", "Hellbender by The Orange Peel"],
+    "address": "155 Thompson St, Asheville, NC 28803",
+    "town": "Asheville",
+    "lat": 35.57598,
+    "lng": -82.52487,
+    "url": "https://hellbenderavl.com/"
+  },
+  {
+    "key": "zillicoah",
+    "name": "Zillicoah Beer Company",
+    "aliases": ["Zillicoah", "Zillicoah Beer Co", "Zillicoah Brewery", "Zillicoah Brewing"],
+    "address": "870 Riverside Dr, Woodfin, NC 28804",
+    "town": "Woodfin",
+    "lat": 35.61722,
+    "lng": -82.57635,
+    "url": "https://zillicoahbeer.com/"
+  },
+  {
+    "key": "riverside-rhapsody",
+    "name": "Riverside Rhapsody Beer Company",
+    "aliases": ["Riverside Rhapsody", "Riverside Rhapsody Beer Co", "Riverside Rhapsody Brewery"],
+    "address": "995 Riverside Dr, Woodfin, NC 28804",
+    "town": "Woodfin",
+    "lat": 35.62542,
+    "lng": -82.57959,
+    "url": "https://riversiderhapsody.com/"
+  },
+  {
+    "key": "wicked-weed-west",
+    "name": "Wicked Weed West",
+    "aliases": ["Wicked Weed Brewing West"],
+    "address": "145 Jacob Holm Way, Candler, NC 28715",
+    "town": "Candler",
+    "lat": 35.54538,
+    "lng": -82.6406,
+    "url": "https://www.wickedweedbrewing.com/"
+  },
+  {
+    "key": "old-haywood-filling-station",
+    "name": "Old Haywood Filling Station",
+    "aliases": ["The Old Haywood Filling Station"],
+    "address": "5664 Old Haywood Rd, Mills River, NC 28759",
+    "town": "Mills River",
+    "lat": 35.42755,
+    "lng": -82.57414,
+    "url": "https://www.oldhaywoodfillingstation.com/"
+  },
+  {
+    "key": "ballcrank-arcade",
+    "name": "BallCrank Arcade",
+    "aliases": ["Ball Crank Arcade", "BallCrank"],
+    "address": "115 Reems Creek Rd, Weaverville, NC 28787",
+    "town": "Weaverville",
+    "lat": 35.68785,
+    "lng": -82.56067,
+    "url": "https://ballcrankarcade.com/"
+  },
+  {
+    "key": "wagbar",
+    "name": "Wagbar",
+    "aliases": ["Wagbar Asheville", "Wagbar Weaverville", "Wag Bar"],
+    "address": "320 Merrimon Ave, Weaverville, NC 28787",
+    "town": "Weaverville",
+    "lat": 35.67805,
+    "lng": -82.57458,
+    "url": "https://www.wagbar.com/"
+  },
+  {
+    "key": "packas-place",
+    "name": "Packa's Place",
+    "aliases": ["Packas"],
+    "address": "4210 Brevard Rd, Horse Shoe, NC 28742",
+    "town": "Horse Shoe",
+    "lat": 35.34301,
+    "lng": -82.55473,
+    "url": "https://www.packasplace.com/"
+  },
+  {
+    "key": "pisgah-brewing",
+    "name": "Pisgah Brewing",
+    "aliases": ["Pisgah Brewery", "Pisgah Brewing Company", "Pisgah Brewing Co"],
+    "address": "2948 US Hwy 70, Black Mountain, NC 28711",
+    "town": "Black Mountain",
+    "lat": 35.6068,
+    "lng": -82.35679,
+    "url": "https://www.pisgahbrewing.com/"
+  },
+  {
+    "key": "cellarest",
+    "name": "Cellarest Beer Project",
+    "aliases": ["Cellarest", "Cellarest Brewing"],
+    "address": "395 Haywood Rd, Asheville, NC 28806",
+    "town": "Asheville",
+    "lat": 35.57797,
+    "lng": -82.57941,
+    "url": "https://cellarestbeer.com/"
+  },
+  {
+    "key": "spruce-pint",
+    "name": "Spruce Pint Tap Room",
+    "aliases": ["Spruce Pint", "Spruce Pint Taproom"],
+    "address": "388 Oak Ave, Spruce Pine, NC 28777",
+    "town": "Spruce Pine",
+    "lat": 35.91504,
+    "lng": -82.067,
+    "url": null
+  },
+  {
+    "key": "homeplace",
+    "name": "Homeplace Beer Company",
+    "aliases": ["Homeplace", "Homeplace Beer Co", "Homeplace Brewery", "Homeplace Beer"],
+    "address": "321 W Main St, Burnsville, NC 28714",
+    "town": "Burnsville",
+    "lat": 35.91656,
+    "lng": -82.30341,
+    "url": "https://homeplacebeer.com/"
+  },
+  {
+    "key": "carriage-house-sundries",
+    "name": "Carriage House Sundries",
+    "aliases": [],
+    "address": "7 S Main St, Burnsville, NC 28714",
+    "town": "Burnsville",
+    "lat": 35.91631,
+    "lng": -82.29952,
+    "url": "https://www.carriagehousesundries.com/"
+  },
+  {
+    "key": "birdfoot",
+    "name": "Birdfoot",
+    "aliases": ["Birdfoot Burnsville"],
+    "address": "10 Orchard Dr, Burnsville, NC 28714",
+    "town": "Burnsville",
+    "lat": 35.91685,
+    "lng": -82.30472,
+    "url": null
+  },
+  {
+    "key": "whaley-farm",
+    "name": "Whaley Farm Brewery",
+    "aliases": ["Whaley Farm", "Whaley Farm & Brewery", "Whaley Farm Brewing"],
+    "address": "178 Catawba Ave, Old Fort, NC 28762",
+    "town": "Old Fort",
+    "lat": 35.62633,
+    "lng": -82.1814,
+    "url": "https://www.whaleyfarmbrewery.com/"
+  },
+  {
+    "key": "mica-town-nebo",
+    "name": "Mica Town Brewing Nebo",
+    "aliases": ["Mica Town Nebo", "Mica Town Brewing Nebo Location"],
+    "address": "311 NC 126, Nebo, NC 28761",
+    "town": "Nebo",
+    "lat": 35.71503,
+    "lng": -81.93098,
+    "url": "https://www.micatownbrewing.com/"
+  },
+  {
+    "key": "home-on-the-at",
+    "name": "Home on the AT",
+    "aliases": [],
+    "address": "158 Lance Ave, Hot Springs, NC 28743",
+    "town": "Hot Springs",
+    "lat": 35.89086,
+    "lng": -82.83118,
+    "url": null
+  },
+  {
+    "key": "innovation-station",
+    "name": "Innovation Station",
+    "aliases": ["Innovation Brewing Dillsboro", "Innovation Station Dillsboro"],
+    "address": "40 Depot St, Dillsboro, NC 28725",
+    "town": "Dillsboro",
+    "lat": 35.36902,
+    "lng": -83.24976,
+    "url": "https://www.innovationbrewingnc.com/"
+  },
+  {
+    "key": "currahee-brewing",
+    "name": "Currahee Brewing",
+    "aliases": ["Currahee", "Currahee Brewing Company"],
+    "address": "100 Lakeside Dr, Franklin, NC 28734",
+    "town": "Franklin",
+    "lat": 35.18752,
+    "lng": -83.3731,
+    "url": null
+  },
+  {
+    "key": "haywood-regional",
+    "name": "Haywood Regional Medical Center",
+    "aliases": ["Haywood Regional", "Haywood Regional Hospital"],
+    "address": "262 Leroy George Dr, Clyde, NC 28721",
+    "town": "Clyde",
+    "lat": 35.52587,
+    "lng": -82.94332,
+    "url": null
+  },
+  {
+    "key": "barber-orchards",
+    "name": "Barber Orchards",
+    "aliases": ["Barber's Orchard", "Barber Orchard"],
+    "address": "2855 Old Balsam Rd, Waynesville, NC 28786",
+    "town": "Waynesville",
+    "lat": 35.45185,
+    "lng": -83.05517,
+    "url": null
+  },
+  {
+    "key": "lowes-waynesville",
+    "name": "Lowe's Waynesville",
+    "aliases": ["Lowes of Waynesville"],
+    "address": "100 Liner Cove Rd, Waynesville, NC 28786",
+    "town": "Waynesville",
+    "lat": 35.52066,
+    "lng": -82.95702,
+    "url": null
+  },
+  {
+    "key": "griffon-and-sphinx",
+    "name": "Griffon & Sphynx",
+    "aliases": ["The Griffon & Sphinx"],
+    "address": "212 King St, Brevard, NC 28712",
+    "town": "Brevard",
+    "lat": 35.23815,
+    "lng": -82.73591,
+    "url": "https://griffonandsphynx.com/"
+  },
+  {
+    "key": "devils-foot",
+    "name": "Devil's Foot Beverage",
+    "aliases": ["The Mule", "Devil's Foot", "The Mule at Devil's Foot", "Devil's Foot Brewing"],
+    "address": "131 Sweeten Creek Rd, Asheville, NC 28803",
+    "town": "Asheville",
+    "lat": 35.55914,
+    "lng": -82.52179,
+    "url": "https://devilsfootbrew.com/"
+  },
+  {
+    "key": "hub-and-pisgah-tavern",
+    "name": "The Hub & Pisgah Tavern",
+    "aliases": ["Pisgah Tavern"],
+    "address": "11 Mama's Pl, Pisgah Forest, NC 28768",
+    "town": "Pisgah Forest",
+    "lat": 35.27435,
+    "lng": -82.7054,
+    "url": "https://www.thehubpisgah.com/"
+  },
+  {
+    "key": "nc-arboretum",
+    "name": "The North Carolina Arboretum",
+    "aliases": ["NC Arboretum", "The NC Arboretum"],
+    "address": "20 Frederick Law Olmsted Way, Asheville, NC 28806",
+    "town": "Asheville",
+    "lat": 35.50173,
+    "lng": -82.59891,
+    "url": "https://www.ncarboretum.org/"
+  },
+  {
+    "key": "wnc-ag-center",
+    "name": "WNC Agricultural Center",
+    "aliases": ["WNC Ag Center", "Western North Carolina Agricultural Center"],
+    "address": "1301 Fanning Bridge Rd, Fletcher, NC 28732",
+    "town": "Fletcher",
+    "lat": 35.43013,
+    "lng": -82.53295,
+    "url": "https://www.wncagcenter.org/"
+  },
+  {
+    "key": "tryon-international",
+    "name": "Tryon International Equestrian Center",
+    "aliases": ["Tryon International", "TIEC", "Tryon Equestrian Center"],
+    "address": "95 International Blvd, Mill Spring, NC 28782",
+    "town": "Mill Spring",
+    "lat": 35.28442,
+    "lng": -82.07074,
+    "url": "https://tryon.com/"
+  },
+  {
+    "key": "peri-social-house",
+    "name": "Peri Social House",
+    "aliases": [],
+    "address": "406 W State St, Black Mountain, NC 28711",
+    "town": "Black Mountain",
+    "lat": 35.61483,
+    "lng": -82.32471,
+    "url": "https://www.perisocialhouse.com/"
+  },
+  {
+    "key": "west-asheville-tailgate-market",
+    "name": "West Asheville Tailgate Market",
+    "aliases": [],
+    "address": "718 Haywood Rd, Asheville, NC 28806",
+    "town": "Asheville",
+    "lat": 35.57754,
+    "lng": -82.59233,
+    "url": null
+  },
+  {
+    "key": "brevard-music-center",
+    "name": "Brevard Music Center",
+    "aliases": [],
+    "address": "365 Andante Ln, Brevard, NC 28712",
+    "town": "Brevard",
+    "lat": 35.24211,
+    "lng": -82.75223,
+    "url": "https://www.brevardmusic.org/"
+  },
+  {
+    "key": "va-medical-center",
+    "name": "Charles George VA Medical Center",
+    "aliases": ["Asheville VA", "VA Hospital", "VA Medical Center"],
+    "address": "1100 Tunnel Rd, Asheville, NC 28805",
+    "town": "Asheville",
+    "lat": 35.58853,
+    "lng": -82.4833,
+    "url": null
+  },
+  {
+    "key": "mars-hill-first-fridays",
+    "name": "Mars Hill First Fridays",
+    "aliases": ["Mars Hill First Friday"],
+    "address": "44 College St, Mars Hill, NC 28754",
+    "town": "Mars Hill",
+    "lat": 35.82726,
+    "lng": -82.5494,
+    "url": null
+  },
+  {
+    "key": "ashe-apartments",
+    "name": "The Ashe",
+    "aliases": ["Ashe Apartments", "The Ashe Apartments"],
+    "address": "110 Christopher Ct, Arden, NC 28704",
+    "town": "Arden",
+    "lat": 35.44161,
+    "lng": -82.57453,
+    "url": "https://livetheashe.com/"
+  },
+  {
+    "key": "villas-at-avery-creek",
+    "name": "The Villas at Avery Creek",
+    "aliases": ["The Vilas @ Avery Creek", "Villas @ Avery Creek", "The Vilas at Avery Creek"],
+    "address": "260 Amethyst Cir, Arden, NC 28704",
+    "town": "Arden",
+    "lat": 35.4722,
+    "lng": -82.57748,
+    "url": null
+  },
+  {
+    "key": "river-stone",
+    "name": "River Stone Community",
+    "aliases": ["River Stone", "Riverstone", "Riverstone Community"],
+    "address": "80 W Swift Creek Rd, Fletcher, NC 28732",
+    "town": "Fletcher",
+    "lat": 35.40263,
+    "lng": -82.52694,
+    "url": null
+  },
+  {
+    "key": "riverstone-long-shoals",
+    "name": "Riverstone at Long Shoals",
+    "aliases": ["Riverstone at Long Shoals Apartments"],
+    "address": "14 Wooster St, Arden, NC 28704",
+    "town": "Arden",
+    "lat": 35.47621,
+    "lng": -82.57202,
+    "url": null
+  },
+  {
+    "key": "cantrell-hills",
+    "name": "Cantrell Hills",
+    "aliases": ["Cantrell Hills Apartments"],
+    "address": "708 Fox Cove Rd, Hendersonville, NC 28792",
+    "town": "Hendersonville",
+    "lat": 35.35277,
+    "lng": -82.45797,
+    "url": null
+  },
+  {
+    "key": "hawthorne-southside",
+    "name": "Hawthorne at Southside",
+    "aliases": ["Hawthorne Southside", "Hawthorne at Southside Apartments"],
+    "address": "99 Turtle Creek Dr, Asheville, NC 28803",
+    "town": "Asheville",
+    "lat": 35.50736,
+    "lng": -82.52234,
+    "url": "https://hawthorneatsouthsideapts.com/"
+  },
+  {
+    "key": "hawthorne-haywood",
+    "name": "Hawthorne at Haywood",
+    "aliases": ["Hawthorne at Haywood Apartments"],
+    "address": "125 River Birch Grove Rd, Asheville, NC 28806",
+    "town": "Asheville",
+    "lat": 35.56394,
+    "lng": -82.6354,
+    "url": "https://hawthorneathaywood.com/"
+  },
+  {
+    "key": "hawthorne-mills-gap",
+    "name": "Hawthorne at Mills Gap",
+    "aliases": ["Hawthorne at Mills Gap Apartments"],
+    "address": "60 Mills Gap Rd, Asheville, NC 28803",
+    "town": "Asheville",
+    "lat": 35.49861,
+    "lng": -82.51559,
+    "url": "https://hawthorneatmillsgap.com/"
+  },
+  {
+    "key": "dream-asheville-exchange",
+    "name": "Dream Asheville Exchange",
+    "aliases": ["Dream Asheville Exchange Apartments"],
+    "address": "105 Exchange Cir, Asheville, NC 28806",
+    "town": "Asheville",
+    "lat": 35.529,
+    "lng": -82.60873,
+    "url": "https://dreamashevilleexchange.com/"
+  },
+  {
+    "key": "rockberry-apartments",
+    "name": "Rockberry Apartments",
+    "aliases": ["Rockberry"],
+    "address": "120 Rockberry Way, Arden, NC 28704",
+    "town": "Arden",
+    "lat": 35.45427,
+    "lng": -82.54097,
+    "url": "https://rockberryapartments.com/"
+  },
+  {
+    "key": "palisades-apartments",
+    "name": "Palisades of Asheville",
+    "aliases": ["Palisades", "Palisades Apartments"],
+    "address": "1100 Palisades Cir, Asheville, NC 28803",
+    "town": "Asheville",
+    "lat": 35.49978,
+    "lng": -82.52022,
+    "url": null
+  },
+  {
+    "key": "ballantyne-commons",
+    "name": "Ballantyne Commons",
+    "aliases": ["Ballantyne Commons Apartments"],
+    "address": "824 Half Moon Trl, Hendersonville, NC 28792",
+    "town": "Hendersonville",
+    "lat": 35.35048,
+    "lng": -82.42759,
+    "url": null
+  },
+  {
+    "key": "southridge",
+    "name": "Southridge",
+    "aliases": ["Southridge Apartments"],
+    "address": "160 Thoroughbred Cir, Arden, NC 28704",
+    "town": "Arden",
+    "lat": 35.45003,
+    "lng": -82.52149,
+    "url": null
+  },
+  {
+    "key": "seasons-at-cane-creek",
+    "name": "Seasons at Cane Creek",
+    "aliases": ["The Seasons at Cane Creek", "Seasons at Cane Creek Apartments"],
+    "address": "24 Seasons Cir, Fletcher, NC 28732",
+    "town": "Fletcher",
+    "lat": 35.43841,
+    "lng": -82.5025,
+    "url": null
+  },
+  {
+    "key": "universal-at-lakewood",
+    "name": "Universal at Lakewood",
+    "aliases": ["Universal at Lakewood Apartments"],
+    "address": "25 Universal Ln, Hendersonville, NC 28792",
+    "town": "Hendersonville",
+    "lat": 35.35027,
+    "lng": -82.44372,
+    "url": null
+  },
+  {
+    "key": "audubon-place",
+    "name": "Audubon Place",
+    "aliases": ["Audubon Place Apartments"],
+    "address": "1000 Flycatcher Way, Arden, NC 28704",
+    "town": "Arden",
+    "lat": 35.45249,
+    "lng": -82.53884,
+    "url": "https://audubonplaceapartments.com/"
+  },
+  {
+    "key": "sly-grog",
+    "name": "Sly Grog Lounge",
+    "aliases": ["Sly Grog"],
+    "address": "271 Haywood St, Asheville, NC 28801",
+    "town": "Asheville",
+    "lat": 35.59416,
+    "lng": -82.56278,
+    "url": "https://slygrog.wordpress.com/"
+  },
+  {
+    "key": "woodfin-tavern",
+    "name": "Woodfin Tavern",
+    "aliases": [],
+    "address": "235 Weaverville Rd Suite E, Woodfin, NC 28804",
+    "town": "Woodfin",
+    "lat": 35.65442,
+    "lng": -82.58003,
+    "url": "https://directory.woodfinbusinessassociation.com/woodfin-tavern/"
+  },
+  {
+    "key": "across-from-waynesville-tire",
+    "name": "Across from Waynesville Tire",
+    "aliases": ["Home Base (Across from Waynesville Tire)"],
+    "address": "1564 Asheville Rd, Waynesville, NC 28786",
+    "town": "Waynesville",
+    "lat": 35.49858,
+    "lng": -82.96716,
+    "url": null
+  }
+]

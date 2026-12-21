@@ -197,8 +197,9 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
             <p aria-live="polite" className="mt-1 text-sm text-gray-600 dark:text-gray-400">
               {plan.stopCount > 0 &&
                 `${plural(plan.stopCount)} making ${plan.stopCount === 1 ? 'a stop' : 'stops'}`}
-              {plan.stopCount > 0 && spots.length > 0 && ', '}
+              {plan.stopCount > 0 && spots.length > 0 && !holiday && ', '}
               {spots.length > 0 &&
+                !holiday &&
                 `${plan.stopCount > 0 ? spots.length : plural(spots.length)} at their usual spot`}
               {openCount > 0 && (
                 <span className="font-medium text-emerald-700 dark:text-emerald-400">
@@ -229,7 +230,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
                 ) : (
                   <div className="rounded-lg bg-gray-50 p-5 text-sm text-gray-700 dark:bg-gray-800/60 dark:text-gray-300">
                     <p>
-                      {spots.length > 0
+                      {spots.length > 0 && !holiday
                         ? `No stops listed for ${formatDay(date)}, but the trucks below should be at their usual spot.`
                         : `Nothing listed for ${formatDay(date)}. Many trucks only post a few days ahead.`}
                     </p>
@@ -252,12 +253,13 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
                     >
                       At their usual spot
                     </h3>
-                    <p className="text-sm text-gray-600 dark:text-gray-400">
-                      These trucks stay put and keep regular hours.
-                    </p>
-                    {holiday && (
-                      <p className="mt-1 text-sm font-medium text-amber-800 dark:text-amber-300">
-                        It’s a holiday, so many will be closed. Check with the truck first.
+                    {holiday ? (
+                      <p className="text-sm font-medium text-amber-800 dark:text-amber-300">
+                        These are normal hours. Many trucks close for the holiday, so check first.
+                      </p>
+                    ) : (
+                      <p className="text-sm text-gray-600 dark:text-gray-400">
+                        These trucks stay put and keep regular hours.
                       </p>
                     )}
                     <ul className="mt-3 grid gap-x-8 sm:grid-cols-2 lg:grid-cols-1">
@@ -272,7 +274,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
                             hours={periodsText(entry.periods)}
                             open={spotOpen(entry)}
                           >
-                            <DirectionsLink place={entry.spot}>{entry.spot.name}</DirectionsLink>
+                            <DirectionsLink place={entry.spot} name={entry.spot.name} />
                           </TruckLine>
                         </li>
                       ))}
@@ -390,15 +392,17 @@ function DayMap({ points }: { points: ReturnType<typeof mapPoints> }) {
   );
 }
 
-/** Where a place is, opening Google Maps directions; `children` is its name when that isn't above already */
+/** Where a place is, opening Google Maps directions; `name` when that isn't above already */
 function DirectionsLink({
   place,
-  children,
+  name,
 }: {
   place: Parameters<typeof directionsUrl>[0];
-  children?: ReactNode;
+  name?: string;
 }) {
   const address = addressLine(place);
+  // Some usual spots are named by their street address
+  const label = name && address?.startsWith(name) ? undefined : name;
   return (
     <a
       href={directionsUrl(place)}
@@ -409,9 +413,7 @@ function DirectionsLink({
       <MapPin size={14} aria-hidden="true" className="mt-[3px] shrink-0" />
       <span className="min-w-0 underline decoration-gray-400/50 underline-offset-2 group-hover/place:decoration-current">
         <span className="sr-only">Directions to </span>
-        {children}
-        {children && address && ', '}
-        {address ?? (children ? null : 'Directions')}
+        {[label, address].filter(Boolean).join(', ') || 'Directions'}
       </span>
     </a>
   );
@@ -515,7 +517,7 @@ function TruckLine({
           {truck?.serves}
         </p>
       )}
-      {truck?.note && <p className="text-sm text-amber-800 dark:text-amber-300">{truck.note}</p>}
+      {truck?.note && <p className="text-sm text-gray-600 dark:text-gray-400">{truck.note}</p>}
       {children}
       {truck && <TruckLinks truck={truck} />}
     </>

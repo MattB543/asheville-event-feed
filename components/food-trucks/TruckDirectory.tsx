@@ -256,9 +256,7 @@ function TruckCard({
     <li className="flex min-w-0 flex-col rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
       <h3 className="font-semibold text-gray-900 dark:text-gray-100">{truck.name}</h3>
       <p className="text-sm text-gray-600 dark:text-gray-400">{truck.serves ?? truck.category}</p>
-      {truck.note && (
-        <p className="mt-1 text-sm text-amber-800 dark:text-amber-300">{truck.note}</p>
-      )}
+      {truck.note && <p className="mt-1 text-sm text-gray-700 dark:text-gray-300">{truck.note}</p>}
 
       {stops.length > 0 && (
         <ul className="mt-3 space-y-2 text-sm">{stops.slice(0, STOPS_SHOWN).map(stopItem)}</ul>

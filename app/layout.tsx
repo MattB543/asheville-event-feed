@@ -117,10 +117,10 @@ const themeScript = `
   })();
 `;
 
-// Rolls which of the header's three rotating pages gets the tab on this page load (ROTATING in
-// components/EventTabSwitcher.tsx). All three are in the HTML and globals.css hides the two
+// Rolls which of the header's four rotating pages gets the tab on this page load (ROTATING in
+// components/EventTabSwitcher.tsx). All four are in the HTML and globals.css hides the three
 // that lost, so this must run before first paint or the tab would visibly swap.
-const navPickScript = `document.documentElement.dataset.navPick = Math.floor(Math.random() * 3);`;
+const navPickScript = `document.documentElement.dataset.navPick = Math.floor(Math.random() * 4);`;
 
 export default async function RootLayout({
   children,

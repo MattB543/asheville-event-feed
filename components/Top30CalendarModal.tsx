@@ -48,7 +48,8 @@ export default function Top30CalendarModal({ isOpen, onClose }: Top30CalendarMod
           Sync to Your Calendar
         </h2>
         <p className="text-gray-600 dark:text-gray-400 text-center mb-6">
-          Add the Top 30 events directly to your calendar. Events update automatically.
+          Add the Top 30 events directly to your calendar. They update automatically, and some
+          calendars will remind you a day and an hour before each one.
         </p>
 
         <div className="space-y-3">

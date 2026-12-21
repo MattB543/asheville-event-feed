@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { eventPageState } from './pageState';
+import { eventPageNotice, eventPageState } from './pageState';
 
 const TODAY = '2026-12-21';
 const event = (startDate: string, more: { recurringEndDate?: string; deadAt?: string } = {}) => ({
@@ -34,5 +34,19 @@ describe('eventPageState', () => {
     const dead = { deadAt: '2026-12-10T00:00:00Z' };
     expect(eventPageState(event('2026-12-30T17:00:00Z', dead), TODAY)).toBe('inactive');
     expect(eventPageState(event('2026-12-01T17:00:00Z', dead), TODAY)).toBe('inactive');
+  });
+});
+
+describe('eventPageNotice', () => {
+  it('says nothing for an event still ahead', () => {
+    expect(eventPageNotice(event('2026-12-30T17:00:00Z'), 'upcoming')).toBeNull();
+  });
+
+  it('names the listed Eastern date, or the last day of a run', () => {
+    expect(eventPageNotice(event('2026-12-13T01:00:00Z'), 'past')).toBe(
+      'This event was listed for Saturday, December 12, 2026. That date has passed.'
+    );
+    const run = event('2026-12-01T17:00:00Z', { recurringEndDate: '2026-12-13T17:00:00Z' });
+    expect(eventPageNotice(run, 'past')).toContain('listed through Sunday, December 13, 2026.');
   });
 });

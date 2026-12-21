@@ -24,6 +24,7 @@ import { cleanAshevilleFromSummary } from '@/lib/utils/parsers';
 import { generateCalendarUrlForEvent } from '@/lib/utils/googleCalendar';
 import { downloadEventAsICS } from '@/lib/utils/icsGenerator';
 import { useToast } from '@/components/ui/Toast';
+import { SITE_URL } from '@/lib/seo/site';
 import { generateEventSlug } from '@/lib/utils/slugify';
 import { OFFICIAL_TAGS_SET } from '@/lib/config/tagCategories';
 import { getMatchingProgramsForEvent } from '@/lib/matching/programs';
@@ -258,12 +259,15 @@ export default function EventCard({
   useDismiss(moreMenuOpen, () => setMoreMenuOpen(false), [moreMenuRef]);
 
   const handleAddToAppleCalendar = () => {
-    downloadEventAsICS(event);
+    downloadEventAsICS({ ...event, pageUrl: `${SITE_URL}${eventUrl}` });
     setCalendarMenuOpen(false);
   };
 
   const handleAddToGoogleCalendar = () => {
-    window.open(generateCalendarUrlForEvent(event), '_blank');
+    window.open(
+      generateCalendarUrlForEvent({ ...event, pageUrl: `${SITE_URL}${eventUrl}` }),
+      '_blank'
+    );
     setCalendarMenuOpen(false);
   };
 

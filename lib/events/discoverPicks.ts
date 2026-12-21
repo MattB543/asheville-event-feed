@@ -1,0 +1,111 @@
+import type { SimilarEvent } from '@/lib/events/getEvent';
+import { hasLoadableEventImage } from '@/lib/utils/eventImages';
+import { generateEventSlug } from '@/lib/utils/slugify';
+import { formatDateEastern } from '@/lib/utils/timezone';
+import { getEventOccurrences, type Top30Candidate } from '@/lib/utils/top30Ranking';
+import { venueLine } from '@/lib/utils/venueName';
+
+/** One event suggested on the page of an event whose date has passed. */
+export interface DiscoverPick {
+  id: string;
+  /** Why it's here, shown above its title */
+  reason: string;
+  title: string;
+  /** "Sat, Dec 26" */
+  date: string;
+  venue: string;
+  /** Null when there is no picture of its own that loads here */
+  imageUrl: string | null;
+  href: string;
+}
+
+type SimilarCandidate = Pick<
+  SimilarEvent,
+  'id' | 'title' | 'startDate' | 'location' | 'organizer' | 'imageUrl' | 'score' | 'similarity'
+>;
+
+const MAX_PICKS = 3;
+/** How many of the closest titles count as similar enough to swap for a better-rated one */
+const SIMILAR_TITLES = 25;
+const SOON_MS = 30 * 24 * 60 * 60 * 1000;
+
+const titleKey = (title: string) => title.toLowerCase().replace(/\s+/g, ' ').trim();
+
+function toPick(
+  reason: string,
+  event: Pick<Top30Candidate, 'id' | 'title' | 'location' | 'organizer' | 'imageUrl'>,
+  startDate: Date
+): DiscoverPick {
+  return {
+    id: event.id,
+    reason,
+    title: event.title,
+    date: formatDateEastern(startDate, { weekday: 'short', month: 'short', day: 'numeric' }),
+    venue: venueLine(event),
+    imageUrl: hasLoadableEventImage(event.imageUrl) ? event.imageUrl : null,
+    href: `/events/${generateEventSlug(event.title, startDate, event.id)}`,
+  };
+}
+
+/** A weekly event is one candidate per title: as similar as its closest date, on its soonest one. */
+function soonestPerTitle(similar: SimilarCandidate[]): SimilarCandidate[] {
+  const byTitle = new Map<string, SimilarCandidate>();
+  for (const event of [...similar].sort((a, b) => a.startDate.localeCompare(b.startDate))) {
+    const soonest = byTitle.get(titleKey(event.title));
+    if (!soonest) byTitle.set(titleKey(event.title), { ...event });
+    else soonest.similarity = Math.max(soonest.similarity, event.similarity);
+  }
+  return [...byTitle.values()].sort((a, b) => b.similarity - a.similarity);
+}
+
+/**
+ * Up to three events for someone who came for one that's over: the most similar one, a similar
+ * one we rate higher in the next 30 days, and the best of the next 30 days. When nothing similar fits one of the
+ * first two, the Top 30 fills the space.
+ */
+export function pickDiscoverEvents({
+  eventId,
+  similar,
+  top30,
+  now = new Date(),
+}: {
+  eventId: string;
+  /** Upcoming events only */
+  similar: SimilarCandidate[];
+  /** In rank order */
+  top30: Top30Candidate[];
+  now?: Date;
+}): DiscoverPick[] {
+  const picks: DiscoverPick[] = [];
+  const candidates = soonestPerTitle(similar.filter((event) => event.id !== eventId));
+
+  const closest = candidates[0];
+  if (closest) picks.push(toPick('Most like this one', closest, new Date(closest.startDate)));
+
+  const better = candidates
+    .slice(1, SIMILAR_TITLES)
+    .filter(
+      (event) =>
+        (event.score ?? 0) > (closest.score ?? 0) &&
+        // The best-rated match is often a festival months away, no use to someone looking now
+        new Date(event.startDate).getTime() - now.getTime() <= SOON_MS
+    )
+    // Stable, so the more similar of two equal scores wins
+    .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))[0];
+  if (better) picks.push(toPick('Similar, but rated higher', better, new Date(better.startDate)));
+
+  for (const [index, event] of top30.entries()) {
+    if (picks.length >= MAX_PICKS) break;
+    const dates = getEventOccurrences(event);
+    if (dates.some(({ id }) => id === eventId || picks.some((pick) => pick.id === id))) continue;
+    if (picks.some((pick) => titleKey(pick.title) === titleKey(event.title))) continue;
+    // The list runs from the start of today, so its first dates may have begun
+    const next = dates.find(({ startDate, timeUnknown }) => timeUnknown || startDate >= now);
+    if (!next) continue;
+    picks.push(
+      toPick(`#${index + 1} in the next 30 days`, { ...event, id: next.id }, next.startDate)
+    );
+  }
+
+  return picks;
+}

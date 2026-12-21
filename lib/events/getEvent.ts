@@ -23,6 +23,7 @@ export interface SimilarEvent {
   timeUnknown: boolean;
   recurringType: string | null;
   favoriteCount: number;
+  score: number | null;
   similarity: number;
 }
 
@@ -109,11 +110,11 @@ export async function getEventBySlug(
 /**
  * Fetch similar events for a given event ID
  */
-export async function getSimilarEvents(eventId: string): Promise<SimilarEvent[]> {
+export async function getSimilarEvents(eventId: string, limit = 50): Promise<SimilarEvent[]> {
   try {
     // Fetch extra events to allow for recurring event deduplication on client
     const similar = await findSimilarEvents(eventId, {
-      limit: 50,
+      limit,
       futureOnly: true,
       orderBy: 'similarity',
     });
@@ -134,6 +135,7 @@ export async function getSimilarEvents(eventId: string): Promise<SimilarEvent[]>
       timeUnknown: e.timeUnknown || false,
       recurringType: e.recurringType,
       favoriteCount: e.favoriteCount || 0,
+      score: e.score,
       similarity: e.similarity,
     }));
   } catch {

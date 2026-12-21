@@ -7,6 +7,8 @@
  * @see https://calendar.google.com/calendar/r/eventedit
  */
 
+import { calendarDetails } from '@/lib/utils/calendarDetails';
+
 interface GoogleCalendarEventParams {
   title: string;
   startDate: Date;
@@ -15,6 +17,8 @@ interface GoogleCalendarEventParams {
   location?: string | null;
   timezone?: string;
   isAllDay?: boolean;
+  /** The event's page on AVL GO, linked from the entry */
+  pageUrl?: string;
 }
 
 /**
@@ -110,9 +114,9 @@ export function generateGoogleCalendarUrl(params: GoogleCalendarEventParams): st
     urlParams.set('ctz', params.timezone || 'America/New_York');
   }
 
-  // Optional: Description (truncate to 500 chars for best compatibility)
-  if (params.description) {
-    urlParams.set('details', params.description.slice(0, 500));
+  const details = calendarDetails(params.description, params.pageUrl);
+  if (details) {
+    urlParams.set('details', details);
   }
 
   // Optional: Location
@@ -132,6 +136,7 @@ export function generateCalendarUrlForEvent(event: {
   startDate: Date;
   description?: string | null;
   location?: string | null;
+  pageUrl?: string;
 }): string {
   return generateGoogleCalendarUrl({
     title: event.title,
@@ -139,5 +144,6 @@ export function generateCalendarUrlForEvent(event: {
     description: event.description,
     location: event.location,
     timezone: 'America/New_York', // Asheville timezone
+    pageUrl: event.pageUrl,
   });
 }

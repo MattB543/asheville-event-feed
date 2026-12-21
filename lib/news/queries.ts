@@ -9,13 +9,12 @@
  */
 
 import { cache } from 'react';
-import { unstable_cache } from 'next/cache';
 import { and, asc, desc, eq, exists, inArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { newsArticles, newsDays, newsSources, newsStories } from '@/lib/db/schema';
-import { queryTop30CategoryEvents } from '@/lib/db/queries/events';
+import { getRankedTop30 } from '@/lib/events/top30';
 import { liveStories, type NewsStoryRow } from '@/lib/news/db';
-import { getEventOccurrences, mergeTop30CategoryEvents } from '@/lib/utils/top30Ranking';
+import { getEventOccurrences } from '@/lib/utils/top30Ranking';
 import { getDayBoundariesEastern, getTodayStringEastern } from '@/lib/utils/timezone';
 
 /** One article a story links out to. */
@@ -360,16 +359,7 @@ export async function queryNewsSourceGroups(): Promise<NewsSourceGroups> {
 
 // ===== End cap: the Top 30 events in the next 7 days =====
 
-/** Same depth the Top 30 page ranks from, so the ranks match it. */
-const TOP30_CANDIDATE_LIMIT = 50;
-const TOP30_VISIBLE_LIMIT = 30;
 const END_CAP_DAYS = 7;
-
-const getTop30OverallCandidates = unstable_cache(
-  async () => queryTop30CategoryEvents('overall', TOP30_CANDIDATE_LIMIT),
-  ['news-end-cap-top30-overall'],
-  { tags: ['events'], revalidate: 3600 }
-);
 
 export interface EndCapEvent {
   id: string;
@@ -405,10 +395,7 @@ function addDays(day: string, days: number): string {
  * (today included). Ranks keep their Top 30 numbers, gaps and all.
  */
 export async function queryEndCapEvents(): Promise<EndCapEvent[]> {
-  const ranked = mergeTop30CategoryEvents(await getTop30OverallCandidates()).slice(
-    0,
-    TOP30_VISIBLE_LIMIT
-  );
+  const ranked = await getRankedTop30();
 
   const today = getTodayStringEastern();
   const windowStart = getDayBoundariesEastern(today).start.getTime();

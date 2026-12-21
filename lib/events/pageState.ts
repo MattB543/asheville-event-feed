@@ -1,4 +1,8 @@
-import { getDateStringEastern, getTodayStringEastern } from '@/lib/utils/timezone';
+import {
+  formatDateEastern,
+  getDateStringEastern,
+  getTodayStringEastern,
+} from '@/lib/utils/timezone';
 
 /** What an event's own page has to tell a visitor about it. */
 export type EventPageState = 'upcoming' | 'past' | 'inactive';
@@ -25,4 +29,20 @@ export function lastListedDate(event: Pick<DatedEvent, 'startDate' | 'recurringE
 export function eventPageState(event: DatedEvent, today = getTodayStringEastern()): EventPageState {
   if (event.deadAt) return 'inactive';
   return getDateStringEastern(lastListedDate(event)) < today ? 'past' : 'upcoming';
+}
+
+/** What the page says above an event that isn't coming up; null when it is. */
+export function eventPageNotice(event: DatedEvent, state: EventPageState): string | null {
+  if (state === 'upcoming') return null;
+  if (state === 'inactive') {
+    return 'This listing is no longer active on AVL GO. Check with the organizer before making plans.';
+  }
+  const last = lastListedDate(event);
+  const date = formatDateEastern(last, {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  });
+  return `This event was listed ${last === event.startDate ? 'for' : 'through'} ${date}. That date has passed.`;
 }

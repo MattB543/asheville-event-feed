@@ -34,6 +34,52 @@
     repeat-x;
 }
 
+/* Links. Named here because the page has hundreds, and the utilities spelled out on each one added
+   130 KB of HTML. */
+.truck-link {
+  color: var(--color-brand-700);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentcolor 35%, transparent);
+  text-underline-offset: 2px;
+}
+
+.truck-social {
+  display: flex;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-gray-600);
+}
+
+.truck-link,
+.truck-social {
+  border-radius: 4px;
+}
+
+.truck-link:focus-visible,
+.truck-social:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+}
+
+.truck-link:hover {
+  text-decoration-color: currentcolor;
+}
+
+.truck-social:hover {
+  color: var(--color-brand-700);
+}
+
+.dark .truck-social {
+  color: var(--color-gray-400);
+}
+
+.dark .truck-link,
+.dark .truck-social:hover {
+  color: var(--color-brand-300);
+}
+
 /* Map. The .truck-map prefix outranks leaflet.css, which loads later with the map */
 .truck-map .leaflet-container {
   font: inherit;
@@ -101,6 +147,12 @@
 
 .truck-map .leaflet-popup-content li {
   margin-top: 4px;
+}
+
+.truck-map .leaflet-popup-content small {
+  display: block;
+  font-size: 13px;
+  opacity: 0.8;
 }
 
 .dark .truck-map .leaflet-popup-content-wrapper,

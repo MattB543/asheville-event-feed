@@ -4,6 +4,7 @@ import { foodTruckStops } from '@/lib/db/schema';
 import { getDateStringEastern } from '@/lib/utils/timezone';
 import { addDays } from './hours';
 import { normalizeName, placeMatcher, truckMatcher } from './match';
+import { isRealDate } from './sources/parse';
 import type { FoodTruck, Place, RawStop, StopSource } from './types';
 
 /**
@@ -100,7 +101,7 @@ export async function refreshFoodTrucks({
     const rows = raw.flatMap((stop): StopRow[] => {
       const truckName = stop.truckName.trim();
       const placeName = venue?.name ?? (stop.placeName?.trim() || stop.address?.trim());
-      if (!truckName || !placeName || !isDate(stop.date)) return [];
+      if (!truckName || !placeName || !isRealDate(stop.date)) return [];
       if (stop.date < today || stop.date > until) return [];
 
       const truckKey = source.truckKey ?? matchTruck(truckName)?.key ?? null;
@@ -189,19 +190,11 @@ async function withTimeout<T>(ms: number, read: (signal: AbortSignal) => Promise
   }
 }
 
-/** A real calendar date: "2026-02-30" would come back as March 2 */
-function isDate(date: string): boolean {
-  return (
-    /^\d{4}-\d{2}-\d{2}$/.test(date) &&
-    !Number.isNaN(Date.parse(date)) &&
-    new Date(date).toISOString().startsWith(date)
-  );
-}
-
 function stopTimes({ start, end }: RawStop): { startTime: string | null; endTime: string | null } {
   const time = (value: string | null) =>
     value && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : null;
-  return { startTime: time(start), endTime: time(end) };
+  // Calendars write an end that nobody set as the start again
+  return { startTime: time(start), endTime: end === start ? null : time(end) };
 }
 
 /** One truck, date and place, whoever lists it */

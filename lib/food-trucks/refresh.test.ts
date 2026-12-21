@@ -194,6 +194,7 @@ describe('refreshFoodTrucks', () => {
           raw({ date: '2027-02-19' }),
           raw({ date: '2026-12-23', start: '5pm', end: '25:00' }),
           raw({ truckName: ' ' }),
+          raw({ date: '2026-12-24', start: '16:00', end: '16:00' }), // An end nobody set
         ]),
       ],
       store
@@ -202,6 +203,7 @@ describe('refreshFoodTrucks', () => {
       ['2026-12-21', '11:00', '14:00'],
       ['2026-12-21', '17:00', '20:00'],
       ['2026-12-23', null, null],
+      ['2026-12-24', '16:00', null],
     ]);
   });
 });

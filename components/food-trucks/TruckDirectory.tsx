@@ -10,9 +10,10 @@ import {
   type TruckCategory,
   type TruckStop,
 } from '@/lib/food-trucks/types';
+import { reopensOn } from '@/lib/food-trucks/hours';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 import { directionsUrl, formatDay, formatHours, setUrlParams, weekHours } from './format';
-import TruckLinks, { LINK_CLASS } from './TruckLinks';
+import TruckLinks from './TruckLinks';
 
 /** Stops on a card before "N more stops" */
 const STOPS_SHOWN = 2;
@@ -85,7 +86,7 @@ export default function TruckDirectory({ data, today, onPickDay }: TruckDirector
             truck.serves,
             truck.usualSpot?.name,
             truck.usualSpot?.town,
-            ...stops.map((stop) => stop.place.name),
+            ...stops.flatMap(({ place }) => [place.name, place.town ?? place.address]),
           ].join(' ')
         );
         return { truck, stops, text };
@@ -109,7 +110,13 @@ export default function TruckDirectory({ data, today, onPickDay }: TruckDirector
   const grid = (list: typeof shown) => (
     <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {list.map(({ truck, stops }) => (
-        <TruckCard key={truck.key} truck={truck} stops={stops} onPickDay={onPickDay} />
+        <TruckCard
+          key={truck.key}
+          truck={truck}
+          stops={stops}
+          today={today}
+          onPickDay={onPickDay}
+        />
       ))}
     </ul>
   );
@@ -200,7 +207,7 @@ export default function TruckDirectory({ data, today, onPickDay }: TruckDirector
           <button
             type="button"
             onClick={clearFilters}
-            className={`mt-2 min-h-9 cursor-pointer text-sm ${LINK_CLASS}`}
+            className="mt-2 min-h-9 cursor-pointer text-sm truck-link"
           >
             Show every truck
           </button>
@@ -225,22 +232,25 @@ export default function TruckDirectory({ data, today, onPickDay }: TruckDirector
 function TruckCard({
   truck,
   stops,
+  today,
   onPickDay,
 }: {
   truck: FoodTruck;
   stops: TruckStop[];
+  today: string;
   onPickDay: (date: string) => void;
 }) {
   const spot = truck.usualSpot;
+  const reopens = spot && reopensOn(spot, today);
   const extra = stops.length - STOPS_SHOWN;
   const stopItem = (stop: TruckStop) => {
     const hours = formatHours(stop.start, stop.end);
     return (
-      <li key={stop.id}>
+      <li key={`${stop.date} ${stop.place.name} ${stop.start}`}>
         <button
           type="button"
           onClick={() => onPickDay(stop.date)}
-          className={`cursor-pointer text-left ${LINK_CLASS}`}
+          className="cursor-pointer text-left truck-link"
         >
           {formatDay(stop.date)}
         </button>
@@ -286,6 +296,11 @@ function TruckCard({
             </span>
           </a>
           <div className="pl-[18px] text-gray-600 dark:text-gray-400">
+            {reopens && (
+              <p className="font-medium text-amber-800 dark:text-amber-300">
+                Closed until {formatDay(reopens)}
+              </p>
+            )}
             {weekHours(spot.hours).map((line) => (
               <p key={line}>{line}</p>
             ))}
@@ -294,7 +309,7 @@ function TruckCard({
                 href={spot.sourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={LINK_CLASS}
+                className="truck-link"
               >
                 Hours not listed, so check first
               </a>

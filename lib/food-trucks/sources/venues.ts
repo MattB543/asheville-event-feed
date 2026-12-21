@@ -12,7 +12,9 @@
  */
 
 import type { RawStop, StopSource } from '../types';
-import { elfsight, get, googleCalendar, tribe, type Reader } from './calendarFeeds';
+import { elfsight, googleCalendar, tribe, type Reader } from './calendarFeeds';
+import { fetchText } from './fetch';
+import { cleanTruckName, isRealDate } from './parse';
 import {
   findTurguaPosts,
   readBurningBlush,
@@ -22,10 +24,9 @@ import {
   readNewBelgium,
   readSideways,
   readSouthernAppalachian,
-  readTurguaPost,
+  readTurguaPosts,
   readWhistleHop,
 } from './venuePages';
-import { cleanTruckName } from './venueText';
 
 interface Venue {
   /** Also its place's key in places.json. Stored on every row: never change one. */
@@ -39,17 +40,25 @@ interface Venue {
 
 /** A schedule that is one page (or file). */
 function page(url: string, parse: (body: string, today: string) => RawStop[]): Reader {
-  return async ({ today, signal }) => parse(await get(url, signal), today);
+  return async ({ today, signal }) => parse(await fetchText(url, signal), today);
 }
 
 const readTurgua: Reader = async ({ today, signal }) => {
   const list = 'https://turguabrewing.com/events/?fwp_event_type=food-trucks';
-  const stops: RawStop[] = [];
-  for (const url of findTurguaPosts(await get(list, signal))) {
-    stops.push(...readTurguaPost(await get(url, signal), url, today));
-  }
-  return stops;
+  const urls = findTurguaPosts(await fetchText(list, signal));
+  const posts = await Promise.all(
+    urls.map(async (url) => ({ url, html: await fetchText(url, signal) }))
+  );
+  return readTurguaPosts(posts, today);
 };
+
+/** `only` keeps the entries whose title matches, for a calendar that holds more than trucks. */
+function google(id: string, only = /./): Reader {
+  return async (range) =>
+    (await googleCalendar(id, range))
+      .filter(({ title }) => only.test(title))
+      .map(({ title, date, start, end }) => ({ truckName: title, date, start, end }));
+}
 
 const readSouthernAppalachianMonths: Reader = async ({ today, until, signal }) => {
   const stops: RawStop[] = [];
@@ -57,7 +66,10 @@ const readSouthernAppalachianMonths: Reader = async ({ today, until, signal }) =
   for (;;) {
     const shown = `${year}-${String(month).padStart(2, '0')}`;
     if (shown > until.slice(0, 7)) return stops;
-    const html = await get(`https://www.sabrewery.com/events/month/?eventDate=${shown}`, signal);
+    const html = await fetchText(
+      `https://www.sabrewery.com/events/month/?eventDate=${shown}`,
+      signal
+    );
     stops.push(...readSouthernAppalachian(html, shown));
     [year, month] = month === 12 ? [year + 1, 1] : [year, month + 1];
   }
@@ -102,13 +114,13 @@ const VENUES: Venue[] = [
       'https://www.blueridgebeergarden.com/hendersonville-blue-ridge-beer-garden-food-truck-schedule',
     // Personal reminders are in this calendar too
     trusted: false,
-    read: googleCalendar('c_eir96e9aqvapdorbicul8ojgc8@group.calendar.google.com'),
+    read: google('c_eir96e9aqvapdorbicul8ojgc8@group.calendar.google.com'),
   },
   {
     key: 'dry-falls',
     name: 'Dry Falls Brewing',
     pageUrl: 'https://www.dryfallsbrewing.com/#events',
-    read: googleCalendar(
+    read: google(
       '055caf729cd77abfaec26f69603e9c155a7f7c8c4f745d0e9016fd84c7d39ff5@group.calendar.google.com',
       /^\s*food truck\s*:/i
     ),
@@ -135,6 +147,8 @@ const VENUES: Venue[] = [
     key: 'turgua',
     name: 'Turgua Brewing',
     pageUrl: 'https://turguabrewing.com/events/?fwp_event_type=food-trucks',
+    // Any words can follow a day: "Sunday 12/27: Live Music"
+    trusted: false,
     read: readTurgua,
   },
   {
@@ -155,6 +169,8 @@ const VENUES: Venue[] = [
     key: 'burning-blush',
     name: 'Burning Blush Brewery',
     pageUrl: 'https://burningblush.com/',
+    // The same: "Friday - Holiday Hours"
+    trusted: false,
     read: page('https://burningblush.com/', readBurningBlush),
   },
   {
@@ -173,20 +189,13 @@ const VENUES: Venue[] = [
   },
 ];
 
-/** The stops worth keeping: a named, public truck, a date in range, each truck once a day. */
-export function publicStops(raw: RawStop[], today: string, until: string): RawStop[] {
-  const stops = new Map<string, RawStop>();
-  for (const stop of raw) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(stop.date)) throw new Error(`Unreadable date "${stop.date}"`);
+/** The entries that name a public truck, by its name alone. */
+export function publicStops(raw: RawStop[]): RawStop[] {
+  return raw.flatMap((stop) => {
+    if (!isRealDate(stop.date)) throw new Error(`Unreadable date "${stop.date}"`);
     const truckName = cleanTruckName(stop.truckName);
-    if (!truckName || stop.date < today || stop.date > until) continue;
-    const id = `${stop.date} ${truckName.toLowerCase()}`;
-    if (stops.get(id)?.start) continue;
-    stops.set(id, { ...stop, truckName });
-  }
-  return [...stops.values()].sort((a, b) =>
-    `${a.date} ${a.start ?? ''}`.localeCompare(`${b.date} ${b.start ?? ''}`)
-  );
+    return truckName ? [{ ...stop, truckName }] : [];
+  });
 }
 
 export const VENUE_SOURCES: StopSource[] = VENUES.map((venue) => ({
@@ -195,5 +204,5 @@ export const VENUE_SOURCES: StopSource[] = VENUES.map((venue) => ({
   pageUrl: venue.pageUrl,
   placeKey: venue.key,
   trusted: venue.trusted ?? true,
-  read: async (range) => publicStops(await venue.read(range), range.today, range.until),
+  read: async (range) => publicStops(await venue.read(range)),
 }));

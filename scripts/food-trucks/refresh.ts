@@ -1,7 +1,7 @@
 /**
  * Reads the food truck schedules by hand, as /api/cron/food-trucks does.
  *
- *   npm run food-trucks:refresh -- --dry-run             # print the stops, write nothing
+ *   npm run food-trucks:refresh -- --dry-run             # print the stops, use no database
  *   npm run food-trucks:refresh -- --only <key,...>      # just these sources
  *   npm run food-trucks:refresh -- --live                # allow a database that isn't local
  *
@@ -30,14 +30,15 @@ function printStops(source: string, rows: StopRow[]) {
   for (const row of sorted) {
     const times = `${row.startTime ?? '?'}-${row.endTime ?? '?'}`;
     const truck = row.truckKey ?? `"${row.truckName}" (no match)`;
-    const place = row.placeKey ?? `"${row.placeName}" (no match)`;
+    const place =
+      row.placeKey ?? `"${row.placeName}" (no match), ${row.address ?? 'no address given'}`;
     console.log(`  ${row.stopDate}  ${times.padEnd(11)}  ${truck}  @ ${place}`);
   }
 }
 
 const dryRunStore: StopStore = {
-  upcoming: (source, today) => dbStopStore.upcoming(source, today),
-  replace: async (source, _today, rows) => printStops(source, rows),
+  upcoming: () => Promise.resolve({ stops: 0, checkedAt: null }),
+  replace: (source, _today, rows) => Promise.resolve(printStops(source, rows)),
 };
 
 async function main() {
@@ -55,11 +56,12 @@ async function main() {
   }
   const sources = only ? all.filter((source) => only.includes(source.key)) : all;
 
-  const host = new URL(env.DATABASE_URL).hostname;
-  const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(host);
-  console.log(dryRun ? `Dry run (database: ${host})` : `Writing to the database at ${host}`);
-  if (!dryRun && !isLocal && !args.includes('--live')) {
-    throw new Error(`${host} is not a local database. Add --live to write to it.`);
+  if (!dryRun) {
+    const host = new URL(env.DATABASE_URL).hostname;
+    console.log(`Writing to the database at ${host}`);
+    if (!['localhost', '127.0.0.1', '[::1]'].includes(host) && !args.includes('--live')) {
+      throw new Error(`${host} is not a local database. Add --live to write to it.`);
+    }
   }
 
   const result = await refreshFoodTrucks({

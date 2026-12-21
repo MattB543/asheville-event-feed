@@ -1,10 +1,12 @@
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import {
   canvaText,
   imagesBetween,
-  newestCalendarUpload,
+  newestCalendarUploads,
   pageText,
   recentSquareUploads,
+  shrinkImage,
   wixSchedule,
 } from './truckPages';
 
@@ -25,27 +27,40 @@ describe('text pages', () => {
 });
 
 describe('finding the current picture', () => {
-  it('WordPress: the newest calendar, full size', () => {
+  it('WordPress: the newest calendars, full size', () => {
     const upload = (path: string) => `<img src="https://t.example/wp-content/uploads/${path}">`;
     const html = [
+      '2026/09/September-calendar.png',
       '2026/11/November-calendar.png',
       '2026/12/December-Calendar-200x200.jpeg',
       '2026/12/December-Calendar.jpeg',
+      '2026/12/January-Calendar.jpeg',
       '2026/12/Logo.png',
     ].map(upload);
-    expect(newestCalendarUpload(html.join(' '), page)).toEqual([
+    expect(newestCalendarUploads(html.join(' '), page, '2026-12-28')).toEqual([
       'https://t.example/wp-content/uploads/2026/12/December-Calendar.jpeg',
+      'https://t.example/wp-content/uploads/2026/12/January-Calendar.jpeg',
+      'https://t.example/wp-content/uploads/2026/11/November-calendar.png',
     ]);
-    expect(() => newestCalendarUpload(upload('2026/12/Logo.png'), page)).toThrow(/No schedule/);
+    expect(newestCalendarUploads(html.join(' '), page, '2027-06-01')).toEqual([]);
+    expect(() => newestCalendarUploads(upload('2026/12/Logo.png'), page, '2026-12-28')).toThrow(
+      /No schedule/
+    );
   });
 
   it('Square Online: only recent uploads, nothing when all are old', () => {
     const html = String.raw`"\/uploads\/b\/abc\/Calendar%20%285%29_1793644926.png" "\/uploads\/b\/abc\/logo_1714085330.png"`;
-    expect(recentSquareUploads(html, page, new Date('2026-12-20'))).toEqual([
+    expect(recentSquareUploads(html, page, '2026-12-20')).toEqual([
       'https://truck.example/uploads/b/abc/Calendar%20%285%29_1793644926.png',
     ]);
-    expect(recentSquareUploads(html, page, new Date('2027-06-01'))).toEqual([]);
-    expect(() => recentSquareUploads('<html></html>', page, new Date())).toThrow(/No schedule/);
+    expect(recentSquareUploads(html, page, '2027-06-01')).toEqual([]);
+    expect(() => recentSquareUploads('<html></html>', page, '2026-12-20')).toThrow(/No schedule/);
+  });
+
+  it('Square Online: the four newest', () => {
+    const html = [1, 2, 3, 4, 5].map((n) => `"/uploads/b/abc/${n}_179364492${n}.png"`).join(' ');
+    const urls = recentSquareUploads(html, page, '2026-12-20');
+    expect(urls.map((url) => /\/(\d)_/.exec(url)?.[1])).toEqual(['5', '4', '3', '2']);
   });
 
   it('between two headings, and by name on Wix', () => {
@@ -60,4 +75,15 @@ describe('finding the current picture', () => {
       'https://static.wixstatic.com/media/ab_1~mv2.png/v1/fit/w_1200,h_1600,q_90/schedule.jpg',
     ]);
   });
+});
+
+it('shrinks a picture to a JPEG that fits, on white where it was see-through', async () => {
+  const background = { r: 0, g: 0, b: 0, alpha: 0 };
+  const png = await sharp({ create: { width: 3200, height: 800, channels: 4, background } })
+    .png()
+    .toBuffer();
+  const jpeg = Buffer.from(await shrinkImage(new Uint8Array(png).buffer), 'base64');
+  const { format, width, height } = await sharp(jpeg).metadata();
+  expect({ format, width, height }).toEqual({ format: 'jpeg', width: 1600, height: 400 });
+  expect((await sharp(jpeg).stats()).channels[0].mean).toBeGreaterThan(250);
 });

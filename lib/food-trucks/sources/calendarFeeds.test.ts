@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readElfsight, readIcs, readTribe } from './calendarFeeds';
+import { readElfsight, readIcs, readTribe, type IcsEntry } from './calendarFeeds';
 
 const range = { today: '2026-12-20', until: '2027-02-18' };
 
@@ -14,8 +14,8 @@ function feed(...events: string[][]): string {
   ].join('\r\n');
 }
 
-const summary = (stops: Awaited<ReturnType<typeof readIcs>>) =>
-  stops.map(({ date, start, end, truckName }) => `${date} ${start}-${end} ${truckName}`).sort();
+const summary = (entries: IcsEntry[]) =>
+  entries.map(({ date, start, end, title }) => `${date} ${start}-${end} ${title}`).sort();
 
 describe('readIcs', () => {
   it('converts UTC to the Eastern day and clock', async () => {
@@ -82,21 +82,39 @@ describe('readIcs', () => {
     );
     expect(summary(await readIcs(ics, range))).toEqual([
       '2026-12-26 12:00-20:00 Food Truck: Never Blue',
-      '2026-12-26 null-null Food Truck: ',
+      '2026-12-26 null-null Food Truck:',
       '2027-01-02 null-null Food Truck: Beefie Boys',
     ]);
   });
 
-  it('leaves out cancelled entries and those the filter rejects', async () => {
+  it('keeps an all-day series all day, and to its last date, when the clocks change', async () => {
+    const ics = feed([
+      'UID:a',
+      'DTSTART;VALUE=DATE:20270313',
+      'DTEND;VALUE=DATE:20270314',
+      'RRULE:FREQ=WEEKLY;UNTIL=20270327;BYDAY=SA',
+      'SUMMARY:Food Truck: Munchy’s',
+    ]);
+    const march = { today: '2027-03-01', until: '2027-04-30' };
+    expect(summary(await readIcs(ics, march))).toEqual([
+      '2027-03-13 null-null Food Truck: Munchy’s',
+      '2027-03-20 null-null Food Truck: Munchy’s',
+      '2027-03-27 null-null Food Truck: Munchy’s',
+    ]);
+  });
+
+  it('gives a start alone to an entry with no length', async () => {
+    const ics = feed(['UID:a', 'DTSTART:20261221T210000Z', 'DTEND:20261221T210000Z', 'SUMMARY:X']);
+    expect(summary(await readIcs(ics, range))).toEqual(['2026-12-21 16:00-null X']);
+  });
+
+  it('leaves out cancelled entries', async () => {
     const at = ['DTSTART:20261221T210000Z', 'DTEND:20261222T010000Z'];
     const ics = feed(
       ['UID:a', ...at, 'STATUS:CANCELLED', 'SUMMARY:Food Truck: Gone'],
-      ['UID:b', ...at, 'SUMMARY:Music: A Band'],
       ['UID:c', ...at, 'SUMMARY:Food Truck: Here']
     );
-    expect(summary(await readIcs(ics, range, /^food truck:/i))).toEqual([
-      '2026-12-21 16:00-20:00 Food Truck: Here',
-    ]);
+    expect(summary(await readIcs(ics, range))).toEqual(['2026-12-21 16:00-20:00 Food Truck: Here']);
   });
 
   it('is empty for an empty calendar and throws on anything else', async () => {

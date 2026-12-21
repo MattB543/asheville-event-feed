@@ -3,9 +3,10 @@
  * the part it reads is missing, so a redesign never looks like "no trucks".
  */
 
+import { addDays, weekdayOf } from '../hours';
 import type { RawStop } from '../types';
+import { readSpotHopper } from './calendarFeeds';
 import {
-  addDays,
   htmlLines,
   isoDate,
   monthNumber,
@@ -13,7 +14,7 @@ import {
   timeRange,
   WEEKDAY,
   weekdayNumber,
-} from './venueText';
+} from './parse';
 
 const NO_TIMES = { start: null, end: null };
 
@@ -89,8 +90,8 @@ interface DatedDay {
   below: string[];
 }
 
-/** "Thursday 12/17: whatever follows", with the lines under it up to the next such line. */
-function datedDays(lines: string[], today: string): DatedDay[] {
+/** "Thursday 12/17: whatever follows", with the lines under it. Null when there are no such lines. */
+function datedDays(lines: string[], today: string): DatedDay[] | null {
   const heading = new RegExp(`^(${WEEKDAY})\\s*(?:(\\d{1,2})/(\\d{1,2}))?\\s*:\\s*(.*)$`, 'i');
   const days: DatedDay[] = [];
   let headings = 0;
@@ -108,26 +109,30 @@ function datedDays(lines: string[], today: string): DatedDay[] {
     current = date ? { date, text, below: [] } : null;
     if (current) days.push(current);
   }
-  if (headings === 0) throw new Error('No days on the schedule page');
-  return days;
+  return headings > 0 ? days : null;
 }
 
 /** Turgua: the links to its weekly schedule posts. */
 export function findTurguaPosts(html: string): string[] {
   const list = section(html, /<!--fwp-loop-->/, /facetwp-pager/);
-  return [...list.matchAll(/<a href="([^"]+)"[^>]*event_type-food-trucks/g)].map(
-    (match) => match[1]
-  );
+  const links = [...list.matchAll(/<a href="([^"]+)"[^>]*event_type-food-trucks/g)];
+  if (links.length === 0 && /<a\b/.test(list)) throw new Error('No food truck posts in the list');
+  return links.map((match) => match[1]);
 }
 
-/** One weekly post, "Monday 12/14: MAIZ Y AMOR". The hours on it are the taproom's. */
-export function readTurguaPost(html: string, url: string, today: string): RawStop[] {
-  return datedDays(htmlLines(html), today).map(({ date, text }) => ({
-    truckName: text,
-    date,
-    ...NO_TIMES,
-    url,
-  }));
+/**
+ * The weekly posts, "Monday 12/14: MAIZ Y AMOR". The hours on them are the taproom's. One can be
+ * a holiday notice or only a flyer, so a post without days is skipped unless they all are.
+ */
+export function readTurguaPosts(posts: { url: string; html: string }[], today: string): RawStop[] {
+  const dated = posts.flatMap(({ url, html }) => {
+    const days = datedDays(htmlLines(html), today);
+    return days
+      ? [days.map(({ date, text }) => ({ truckName: text, date, ...NO_TIMES, url }))]
+      : [];
+  });
+  if (posts.length > 0 && dated.length === 0) throw new Error('No days on the schedule posts');
+  return dated.flat();
 }
 
 /** Sideways: a Square site, with its text in the page's state as Quill documents. */
@@ -146,7 +151,9 @@ export function readSideways(html: string, today: string): RawStop[] {
   };
   collect(JSON.parse(state[1]));
 
-  return datedDays(lines, today).flatMap(({ date, text, below }) =>
+  const days = datedDays(lines, today);
+  if (!days) throw new Error('No days on the schedule page');
+  return days.flatMap(({ date, text, below }) =>
     [text, ...below].flatMap((line) => {
       const truck = line.match(/^food truck(s?)\s*:\s*(.*)$/i);
       if (!truck) return [];
@@ -157,29 +164,31 @@ export function readSideways(html: string, today: string): RawStop[] {
   );
 }
 
-/** Lookout: a SpotHopper page, which draws every day of its calendar with the repeats filled in. */
+/** Lookout: a SpotHopper calendar with trivia and music in it too. */
 export function readLookout(html: string): RawStop[] {
-  const [list, ...days] = html.split(/class="day-card/);
-  const cards = list.split(/<div[^>]*class="event-calendar-card/).slice(1);
-  if (cards.length === 0 || days.length < 28) throw new Error('The calendar is not on the page');
-  const eventId = (part: string) => part.match(/data-event-id="(\d+)"/)?.[1];
+  const cards = html
+    .split(/class="day-card/)[0]
+    .split(/<div[^>]*class="event-calendar-card/)
+    .slice(1);
+  if (cards.length === 0) throw new Error('The calendar is not on the page');
   // An event's description says it is a food truck, except for a one-off "Lunch with Zap Street Thai!"
-  const trucks = new Set(cards.filter((card) => /food truck|lunch with/i.test(card)).map(eventId));
-  return days.flatMap((day) =>
-    day
-      .split(/class="calendar-day-event"/)
-      .slice(1)
-      .filter((event) => trucks.has(eventId(event)))
-      .map((event) => ({
-        // "Mehfil Indian Mondays", "Zap! Thai Street food at Lookout"
-        truckName: textOf(event, /<span class="ev-title">/).replace(
-          new RegExp(`^lunch with\\s+|\\s+(?:at lookout\\b.*|${WEEKDAY}s?)$|!$`, 'gi'),
-          ''
-        ),
-        date: day.match(/data-date="([\d-]+)"/)?.[1] ?? '',
-        ...timeRange(textOf(event, /<span class="ev-time">/)),
-      }))
+  const trucks = new Set(
+    cards
+      .filter((card) => /food truck|lunch with/i.test(card))
+      .map((card) => card.match(/data-event-id="(\d+)"/)?.[1])
   );
+  return readSpotHopper(html)
+    .filter(({ eventId }) => trucks.has(eventId))
+    .map(({ title, date, start, end }) => ({
+      // "Mehfil Indian Mondays", "Zap! Thai Street food at Lookout"
+      truckName: title.replace(
+        new RegExp(`^lunch with\\s+|\\s+(?:at lookout\\b.*|${WEEKDAY}s?)$|!$`, 'gi'),
+        ''
+      ),
+      date,
+      start,
+      end,
+    }));
 }
 
 /** Burning Blush: "Dec 21st - Dec 27th", then "Monday - Beefie Boys" and so on. */
@@ -188,7 +197,9 @@ export function readBurningBlush(html: string, today: string): RawStop[] {
   const week = lines
     .map((line) => line.match(/^([a-z]{3,9})\.? (\d{1,2})(?:st|nd|rd|th)? ?[–—-]/i))
     .find(Boolean);
-  const monday = week && nearestDate(monthNumber(week[1]), Number(week[2]), today, 'monday');
+  // A holiday week can start on another day: "Dec 26th - Dec 27th"
+  const first = week && nearestDate(monthNumber(week[1]), Number(week[2]), today);
+  const monday = first && addDays(first, -((weekdayOf(first) + 6) % 7));
   const stops = lines.flatMap((line) => {
     const day = line.match(new RegExp(`^(${WEEKDAY})\\s*[–—-]\\s*(.*)$`, 'i'));
     if (!day || !monday) return [];

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import type { RawStop } from '../types';
 import {
   readBurningBlush,
@@ -8,7 +8,8 @@ import {
   readNewBelgium,
   readSideways,
   readSouthernAppalachian,
-  readTurguaPost,
+  readTurguaPosts,
+  findTurguaPosts,
 } from './venuePages';
 import { publicStops } from './venues';
 
@@ -16,35 +17,20 @@ const TODAY = '2026-12-20';
 
 /** What a venue ends up listing, as short strings. */
 const listed = (stops: RawStop[]) =>
-  publicStops(stops, TODAY, '2027-02-18').map(
+  publicStops(stops).map(
     ({ date, start, end, truckName }) => `${date}${start ? ` ${start}-${end}` : ''} ${truckName}`
   );
 
-describe('publicStops', () => {
-  it('keeps dates in range, inclusive, and one entry per truck and day', () => {
-    const stop = (truckName: string, date: string, start: string | null = null) => ({
-      truckName,
-      date,
-      start,
-      end: null,
-    });
-    const stops = publicStops(
-      [
-        stop('A', '2026-12-19'),
-        stop('A', '2026-12-20'),
-        stop('A FOOD TRUCK', '2026-12-20', '12:00'),
-        stop('B', '2026-12-22'),
-        stop('C', '2026-12-23'),
-      ],
-      '2026-12-20',
-      '2026-12-22'
-    );
-    expect(stops.map(({ truckName, date, start }) => [truckName, date, start])).toEqual([
-      ['A', '2026-12-20', '12:00'],
-      ['B', '2026-12-22', null],
-    ]);
-    expect(() => publicStops([stop('A', '')], TODAY, TODAY)).toThrow('Unreadable date');
+it('publicStops: cleans the names, and keeps both shifts of a day', () => {
+  const stop = (truckName: string, start: string | null = null, date = TODAY) => ({
+    truckName,
+    date,
+    start,
+    end: null,
   });
+  const stops = publicStops([stop('A FOOD TRUCK', '11:00'), stop('A', '17:00'), stop('Closed')]);
+  expect(stops).toEqual([stop('A', '11:00'), stop('A', '17:00')]);
+  expect(() => publicStops([stop('A', null, '')])).toThrow('Unreadable date');
 });
 
 it('New Belgium: reads the truck carousel and not the ones around it', () => {
@@ -79,10 +65,20 @@ it('Southern Appalachian: reads the month asked for, and refuses another', () =>
 it('Turgua: reads the dated lines of a weekly post', () => {
   const html = `<h1>TURGUA FOOD TRUCK SCHEDULE</h1><p>Saturday 12/19: <strong>DELISH</strong><br/>
     <a href="#">@delish</a></p><p>Sunday 12/20: <strong>FAITHFUL FLAMES BBQ</strong></p>`;
-  expect(listed(readTurguaPost(html, 'https://x.com/post', TODAY))).toEqual([
+  const post = { url: 'https://x.com/post', html };
+  const flyer = { url: 'https://x.com/flyer', html: '<p>Happy holidays!</p>' };
+  expect(listed(readTurguaPosts([flyer, post], TODAY))).toEqual([
+    '2026-12-19 DELISH',
     '2026-12-20 FAITHFUL FLAMES BBQ',
   ]);
-  expect(() => readTurguaPost('<p>Page not found</p>', '', TODAY)).toThrow('No days');
+  expect(() => readTurguaPosts([flyer], TODAY)).toThrow('No days');
+
+  const list = (links: string) => `<!--fwp-loop-->${links}<div class="facetwp-pager">`;
+  expect(findTurguaPosts(list('<a href="/a" class="event event_type-food-trucks">'))).toEqual([
+    '/a',
+  ]);
+  expect(findTurguaPosts(list(''))).toEqual([]);
+  expect(() => findTurguaPosts(list('<a href="/a" class="event">'))).toThrow('No food truck posts');
 });
 
 it('Sideways: takes each day’s trucks from under its heading', () => {
@@ -144,6 +140,10 @@ it('Burning Blush: turns weekday names into that week’s dates', () => {
     '2026-12-28 Beefie Boys',
     "2027-01-03 Bric's Dip & Roll",
   ]);
+  // A holiday week that starts on a Saturday
+  expect(
+    listed(readBurningBlush(html.replace('Dec 28th - Jan 3rd', 'Jan 2nd - Jan 3rd'), TODAY))
+  ).toEqual(['2026-12-28 Beefie Boys', "2027-01-03 Bric's Dip & Roll"]);
   expect(() => readBurningBlush('<h3 class="modal-heading">Food Trucks</h3>', TODAY)).toThrow();
 });
 

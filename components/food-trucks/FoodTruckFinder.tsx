@@ -4,16 +4,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import { ChevronDown, Map as MapIcon, MapPin } from 'lucide-react';
-import {
-  addDays,
-  easternNow,
-  isHoliday,
-  isOpenNow,
-  isStopOpenNow,
-  type EasternNow,
-} from '@/lib/food-trucks/hours';
-import type { FoodTruck, FoodTrucksData, TruckStop } from '@/lib/food-trucks/types';
-import { mapPoints, periodsText, planDay, type PlaceStops, type SpotTruck } from './dayPlan';
+import { addDays, easternNow, isStopOpenNow, type EasternNow } from '@/lib/food-trucks/hours';
+import type { FoodTruck, FoodTrucksData } from '@/lib/food-trucks/types';
+import { isOver, mapPoints, periodsText, planDay, spotStatus, type PlaceStops } from './dayPlan';
 import {
   addressLine,
   dayParts,
@@ -23,7 +16,8 @@ import {
   setUrlParams,
 } from './format';
 import TruckDirectory from './TruckDirectory';
-import TruckLinks, { LINK_CLASS } from './TruckLinks';
+import type { MapPoint } from './TruckMap';
+import TruckLinks from './TruckLinks';
 import './food-trucks.css';
 
 const TruckMap = dynamic(() => import('./TruckMap'), {
@@ -57,14 +51,14 @@ function useEasternNow(initial: EasternNow): EasternNow {
       });
     tick();
     const timer = setInterval(tick, 20_000);
-    return () => clearInterval(timer);
+    // A phone pauses the timer of a tab in the background
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', tick);
+    };
   }, []);
   return now;
-}
-
-/** A stop that's over for the day. One that runs past midnight never counts. */
-function isOver({ date, start, end }: TruckStop, now: EasternNow): boolean {
-  return date === now.date && !!end && (!start || end > start) && now.time >= end;
 }
 
 interface FoodTruckFinderProps {
@@ -76,7 +70,7 @@ interface FoodTruckFinderProps {
 export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderProps) {
   const now = useEasternNow(initialNow);
   const searchParams = useSearchParams();
-  // In the URL (?day=) unless it's today; read once, after that the URL follows
+  // Read from the URL (?day=) once, after that the URL follows
   const [picked, setPicked] = useState(() => searchParams.get('day'));
   const [allSpots, setAllSpots] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -85,40 +79,45 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
   const today = now.date;
   // The strip's two weeks, then any later day somebody has a stop
   const { strip, later } = useMemo(() => {
-    const withPlan = (date: string) => ({ date, plan: planDay(data, date) });
     const days = Array.from({ length: STRIP_DAYS }, (_, index) => addDays(today, index));
     const beyond = new Set(
       data.stops.map((stop) => stop.date).filter((date) => date > days[days.length - 1])
     );
-    return { strip: days.map(withPlan), later: [...beyond].sort().map(withPlan) };
-  }, [data, today]);
+    const plans = (dates: string[]) => dates.map((date) => planDay(data, date, now));
+    return { strip: plans(days), later: plans([...beyond].sort()) };
+  }, [data, today, now]);
   const days = [...strip, ...later];
 
   // A day that has passed, or that nothing is listed for, falls back to today
-  const { date, plan } = days.find((option) => option.date === picked) ?? strip[0];
-  const isToday = date === today;
-  const nextDay = days.find((option) => option.date > date && option.plan.stopCount > 0);
-  const points = useMemo(() => mapPoints(planDay(data, date)), [data, date]);
+  const plan = days.find((option) => option.date === picked) ?? strip[0];
+  const { date, holiday } = plan;
+  const nextDay = days.find((option) => option.date > date && option.stopCount > 0);
   const trucksByKey = useMemo(
     () => new Map(data.trucks.map((truck) => [truck.key, truck])),
     [data.trucks]
   );
+  const points = mapPoints(plan, trucksByKey);
 
   // Today, what's finished goes last and the usual spots that are open come first
   const finished = (group: PlaceStops) => Number(group.stops.every((stop) => isOver(stop, now)));
   const places = [...plan.places].sort((a, b) => finished(a) - finished(b));
-  const holiday = isHoliday(date);
-  const spotOpen = ({ periods }: SpotTruck) => isToday && !holiday && isOpenNow(periods, now);
-  const spots = [...plan.spots].sort((a, b) => Number(spotOpen(b)) - Number(spotOpen(a)));
+  const order = ['open', null, 'over'];
+  const spots = plan.spots
+    .map((entry) => ({ ...entry, status: spotStatus(entry, plan, now) }))
+    .sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
   const openCount =
-    spots.filter(spotOpen).length +
+    spots.filter(({ status }) => status === 'open').length +
     places.flatMap(({ stops }) => stops).filter((stop) => isStopOpenNow(stop, now)).length;
 
   function pickDay(day: string) {
     setPicked(day);
     setAllSpots(false);
-    setUrlParams({ day: day === today ? null : day });
   }
+
+  // Also takes a day that has passed out of an old link
+  useEffect(() => {
+    setUrlParams({ day: date === today ? null : date });
+  }, [date, today]);
 
   // From the directory below, the day has to be brought back into view
   function goToDay(day: string) {
@@ -155,36 +154,36 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
                 key={option.date}
                 date={option.date}
                 name={index === 0 ? 'Today' : index === 1 ? 'Tomorrow' : null}
-                count={option.plan.truckCount}
+                count={option.truckCount}
                 active={option.date === date}
                 onPick={() => pickDay(option.date)}
               />
             ))}
-            {later.length > 0 && (
-              <label className="relative inline-flex shrink-0 items-center text-gray-800 md:col-span-7 md:w-fit dark:text-gray-200">
-                <span className="sr-only">Later days</span>
-                <select
-                  value={date > strip[strip.length - 1].date ? date : ''}
-                  onChange={(event) => pickDay(event.target.value)}
-                  className={`h-full cursor-pointer appearance-none rounded-lg border border-gray-200 bg-white py-1.5 pl-3 pr-9 text-sm hover:border-brand-400 dark:border-gray-700 dark:bg-gray-900 ${FOCUS_RING}`}
-                >
-                  <option value="" disabled>
-                    Later days
-                  </option>
-                  {later.map((option) => (
-                    <option key={option.date} value={option.date}>
-                      {formatDay(option.date)} ({plural(option.plan.truckCount)})
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  size={16}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-3"
-                />
-              </label>
-            )}
           </div>
+          {later.length > 0 && (
+            <label className="relative mx-3 mt-2 flex max-w-xs items-center text-gray-800 sm:mx-5 dark:text-gray-200">
+              <span className="sr-only">Later days</span>
+              <select
+                value={date > strip[strip.length - 1].date ? date : ''}
+                onChange={(event) => pickDay(event.target.value)}
+                className={`min-h-10 w-full cursor-pointer appearance-none rounded-lg border border-gray-200 bg-white pl-3 pr-9 text-sm hover:border-brand-400 dark:border-gray-700 dark:bg-gray-900 ${FOCUS_RING}`}
+              >
+                <option value="" disabled>
+                  Later days
+                </option>
+                {later.map((option) => (
+                  <option key={option.date} value={option.date}>
+                    {formatDay(option.date)} ({plural(option.truckCount)})
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                size={16}
+                aria-hidden="true"
+                className="pointer-events-none absolute right-3"
+              />
+            </label>
+          )}
 
           <div className="mt-4 border-t border-dashed border-gray-300 px-3 pt-5 pb-5 sm:px-5 dark:border-gray-700">
             <h2
@@ -238,9 +237,9 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
                       <button
                         type="button"
                         onClick={() => goToDay(nextDay.date)}
-                        className={`mt-2 min-h-9 cursor-pointer text-left ${LINK_CLASS}`}
+                        className="mt-2 min-h-9 cursor-pointer text-left truck-link"
                       >
-                        See {formatDay(nextDay.date)} ({plural(nextDay.plan.truckCount)})
+                        See {formatDay(nextDay.date)} ({plural(nextDay.truckCount)})
                       </button>
                     )}
                   </div>
@@ -272,7 +271,8 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
                             name={entry.truck.name}
                             truck={entry.truck}
                             hours={periodsText(entry.periods)}
-                            open={spotOpen(entry)}
+                            open={entry.status === 'open'}
+                            over={entry.status === 'over'}
                           >
                             <DirectionsLink place={entry.spot} name={entry.spot.name} />
                           </TruckLine>
@@ -338,18 +338,17 @@ function DayButton({
   );
 }
 
-/** Beside the list from lg, behind a button below it. The map's code loads once its box is on screen. */
-function DayMap({ points }: { points: ReturnType<typeof mapPoints> }) {
+/**
+ * Beside the list from lg, behind a button below it. The map's code loads once its box shows, and the
+ * map goes when the box is hidden: Leaflet can't measure a hidden one.
+ */
+function DayMap({ points }: { points: MapPoint[] }) {
   const [shown, setShown] = useState(false);
   const [needed, setNeeded] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      setNeeded(true);
-      observer.disconnect();
-    });
+    const observer = new ResizeObserver(([entry]) => setNeeded(entry.contentRect.height > 0));
     observer.observe(boxRef.current!);
     return () => observer.disconnect();
   }, []);
@@ -369,7 +368,7 @@ function DayMap({ points }: { points: ReturnType<typeof mapPoints> }) {
         {/* Every pin is a tab stop, and the list has the same trucks */}
         <a
           href="#stops"
-          className={`sr-only focus:not-sr-only focus:mb-2 focus:inline-block ${LINK_CLASS}`}
+          className="sr-only focus:not-sr-only focus:mb-2 focus:inline-block truck-link"
         >
           Skip the map
         </a>
@@ -381,10 +380,13 @@ function DayMap({ points }: { points: ReturnType<typeof mapPoints> }) {
             <span aria-hidden="true" className="size-3 rounded-full bg-[#b4532f]" />
             Stop that day
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" className="size-2.5 rounded-full bg-brand-600" />
-            Usual spot
-          </span>
+          {points.some((point) => !point.hasStop) && (
+            <span className="inline-flex items-center gap-1.5">
+              <span aria-hidden="true" className="size-2.5 rounded-full bg-brand-600" />
+              Usual spot
+            </span>
+          )}
+          <span>Zoom out for places outside Asheville</span>
           <span className="hidden pointer-coarse:inline">Use two fingers to move the map</span>
         </p>
       </div>
@@ -438,7 +440,7 @@ function PlaceEntry({
         {stops.map((stop) => {
           const truck = stop.truckKey ? trucksByKey.get(stop.truckKey) : undefined;
           return (
-            <li key={stop.id}>
+            <li key={`${stop.truckName} ${stop.date} ${stop.start}`}>
               <TruckLine
                 name={stop.truckName}
                 truck={truck}
@@ -455,7 +457,7 @@ function PlaceEntry({
                       href={source.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className={LINK_CLASS}
+                      className="truck-link"
                     >
                       {source.name}
                     </a>

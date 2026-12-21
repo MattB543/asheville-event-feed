@@ -33,8 +33,8 @@ const formatTime = (time: string) => (time === '00:00' ? 'midnight' : clock(time
 /** '4–8 PM', '11 AM–8 PM', 'From 4 PM', 'Until 8 PM'; null when neither time is known */
 export function formatHours(start: string | null, end: string | null): string | null {
   if (!start) return end && `Until ${formatTime(end)}`;
-  if (!end) return `From ${formatTime(start)}`;
-  if (start === end) return 'All day';
+  if (start === '00:00' && end === '00:00') return 'All day';
+  if (!end || start === end) return `From ${formatTime(start)}`;
   const [startText, startHalf] = clock(start);
   const sameHalf = start !== '00:00' && end !== '00:00' && startHalf === clock(end)[1];
   return `${sameHalf && start < end ? startText : formatTime(start)}–${formatTime(end)}`;
@@ -64,11 +64,17 @@ export function weekHours(hours: OpenHours[]): string[] {
   });
 }
 
-/** Google Maps directions: by address when there is one, then the exact point, then the name */
+/**
+ * Google Maps directions: by address when there is one, then the exact point, then the name. Always
+ * with the state, or Google can pick the same street somewhere else.
+ */
 export function directionsUrl(place: TruckStop['place'] | UsualSpot): string {
-  const point = place.lat !== null && place.lng !== null ? `${place.lat},${place.lng}` : null;
-  const destination =
-    place.address ?? point ?? [place.name, place.town, 'NC'].filter(Boolean).join(', ');
+  let destination = place.address
+    ? addressLine(place)!
+    : [place.name, place.town].filter(Boolean).join(', ');
+  if (!place.address && place.lat !== null && place.lng !== null) {
+    destination = `${place.lat},${place.lng}`;
+  } else if (!/, [A-Z]{2}\b/.test(destination)) destination += ', NC';
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`;
 }
 
@@ -76,7 +82,7 @@ export function directionsUrl(place: TruckStop['place'] | UsualSpot): string {
 export function addressLine(place: { address: string | null; town: string | null }): string | null {
   const { address, town } = place;
   if (!address) return town;
-  return !town || address.toLowerCase().includes(town.toLowerCase())
+  return !town || address.toLowerCase().includes(`, ${town.toLowerCase()}`)
     ? address
     : `${address}, ${town}`;
 }

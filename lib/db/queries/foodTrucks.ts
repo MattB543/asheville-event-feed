@@ -3,6 +3,7 @@ import { gte, max } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { foodTruckStops } from '@/lib/db/schema';
 import { FOOD_TRUCK_PLACES, FOOD_TRUCKS } from '@/lib/food-trucks/directory';
+import { addDays } from '@/lib/food-trucks/hours';
 import { stopKey } from '@/lib/food-trucks/refresh';
 import { TRUCK_SOURCES } from '@/lib/food-trucks/sources/trucks';
 import { VENUE_SOURCES } from '@/lib/food-trucks/sources/venues';
@@ -30,9 +31,9 @@ interface StoredStops {
   updatedAt: string | null;
 }
 
-async function queryStoredStops(today: string): Promise<StoredStops> {
+async function queryStoredStops(since: string): Promise<StoredStops> {
   const [rows, [newest]] = await Promise.all([
-    db.select().from(foodTruckStops).where(gte(foodTruckStops.stopDate, today)),
+    db.select().from(foodTruckStops).where(gte(foodTruckStops.stopDate, since)),
     db.select({ checkedAt: max(foodTruckStops.checkedAt) }).from(foodTruckStops),
   ]);
   return {
@@ -59,14 +60,21 @@ export function invalidateFoodTrucksCache(): void {
 
 export async function getFoodTrucksData(): Promise<FoodTrucksData> {
   const today = getTodayStringEastern();
-  const { rows, updatedAt } = await getStoredStops(today);
+  // Yesterday's too: one that runs past midnight is still on in the small hours
+  const { rows, updatedAt } = await getStoredStops(addDays(today, -1));
   const stops = mergeStops(rows, {
     sources: [...VENUE_SOURCES, ...TRUCK_SOURCES],
     trucks: FOOD_TRUCKS,
     places: FOOD_TRUCK_PLACES,
     now: new Date(),
   });
-  return { today, trucks: FOOD_TRUCKS, stops, updatedAt };
+  return {
+    trucks: FOOD_TRUCKS,
+    stops: stops.filter(
+      ({ date, start, end }) => date >= today || (start !== null && end !== null && end <= start)
+    ),
+    updatedAt,
+  };
 }
 
 /**
@@ -85,7 +93,13 @@ export function mergeStops(
 ): TruckStop[] {
   const sourceByKey = new Map(sources.map((source) => [source.key, source]));
   const truckByKey = new Map(trucks.map((truck) => [truck.key, truck]));
-  const placeByKey = new Map(places.map((place) => [place.key, place]));
+  // One object for all of a place's stops, so the page's data holds it once
+  const placeByKey = new Map(
+    places.map(({ key, name, address, town, lat, lng }) => [
+      key,
+      { key, name, address, town, lat, lng },
+    ])
+  );
 
   // The same stop's rows, by source
   const groups = new Map<string, Map<StopSource, StoredStop[]>>();
@@ -110,22 +124,19 @@ export function mergeStops(
     }));
     return ranked[0][1].map((row): TruckStop => {
       const truck = truckByKey.get(row.truckKey ?? '');
-      const place = placeByKey.get(row.placeKey ?? '');
       return {
-        id: row.id,
         truckKey: truck?.key ?? null,
         truckName: truck?.name ?? row.truckName,
         date: row.stopDate,
         start: row.startTime,
         end: row.endTime,
-        place: {
-          key: place?.key ?? null,
-          name: place?.name ?? row.placeName,
-          address: place?.address ?? row.address,
-          town: place?.town ?? null,
-          lat: place?.lat ?? row.lat,
-          lng: place?.lng ?? row.lng,
-          url: place?.url ?? null,
+        place: placeByKey.get(row.placeKey ?? '') ?? {
+          key: null,
+          name: row.placeName,
+          address: row.address,
+          town: null,
+          lat: row.lat,
+          lng: row.lng,
         },
         sources: links,
       };

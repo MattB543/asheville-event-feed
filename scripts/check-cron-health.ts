@@ -588,10 +588,12 @@ async function foodTrucks() {
     where job_name = 'food-trucks' and started_at > now() - make_interval(days => ${DAYS})
     order by started_at desc`;
   const failures = new Map<string, { n: number; error: string }>();
+  const hadStops = new Set<string>();
   for (const run of runs) {
     for (const s of (run.result?.sources as
-      | { key: string; ok: boolean; error?: string }[]
+      | { key: string; ok: boolean; stops: number; error?: string }[]
       | undefined) ?? []) {
+      if (s.stops > 0) hadStops.add(s.key);
       if (s.ok) continue;
       const prev = failures.get(s.key);
       // Newest first, so the first error seen is the latest
@@ -602,6 +604,15 @@ async function foodTrucks() {
   for (const [key, { n, error }] of failures) {
     console.log(`  ${key.padEnd(28)} failed x${n}: ${error.slice(0, 40)}`);
     problems.push(`Food truck source "${key}" failed ${n}x: ${error.slice(0, 60)}`);
+  }
+
+  // Empty can be true (winter, a schedule that ended), so only a source that lately had some counts
+  const recent = await sql<{ source: string }[]>`
+    select distinct source from food_truck_stops where stop_date > current_date - 30`;
+  for (const { source } of recent) {
+    if (runs.length < 2 || hadStops.has(source) || failures.has(source)) continue;
+    console.log(`  ${source.padEnd(28)} 0 stops on every run, had some in the last 30 days`);
+    problems.push(`Food truck source "${source}" read 0 stops on every run, and had some before.`);
   }
 
   // Names to add to data/food-trucks (often as an alias), or entries that aren't trucks at all

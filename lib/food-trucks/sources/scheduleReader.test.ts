@@ -17,7 +17,6 @@ describe('checkStops', () => {
   it('keeps a stop whose date holds up', () => {
     expect(check(stop())).toEqual([
       {
-        truckName: 'Paperhouse',
         date: '2026-12-23',
         start: '12:00',
         end: '19:00',
@@ -52,8 +51,8 @@ describe('checkStops', () => {
 });
 
 describe('readSchedule', () => {
-  const read = (reply: ScheduleReply | Error) =>
-    readSchedule({ truckName: 'Paperhouse', text: 'Schedule: NEW-BELGIUM 12/23' }, range, () =>
+  const read = (reply: ScheduleReply | Error, text = 'Schedule: NEW-BELGIUM 12/23') =>
+    readSchedule({ truckName: 'Paperhouse', text }, range, () =>
       reply instanceof Error ? Promise.reject(reply) : Promise.resolve(reply)
     );
 
@@ -63,6 +62,25 @@ describe('readSchedule', () => {
     await expect(read({ isSchedule: true, stops })).resolves.toMatchObject([
       { placeName: 'New Belgium' },
     ]);
+  });
+
+  it('finds a place the page spells another way, or shortens', async () => {
+    const page =
+      'Thursday @ DIATRIBE (4 - 8), Saturday @ Sideways Farm & Brewery, Sunday @ Joe’s & Co';
+    const stops = ['Diatribe Brewing', 'Sideways Farm and Brewery', "Joe's and Co"].map((place) =>
+      stop({ place })
+    );
+    const found = await read({ isSchedule: true, stops }, page);
+    expect(found.map(({ placeName }) => placeName)).toEqual(stops.map(({ place }) => place));
+  });
+
+  it('names a place the same whether or not Claude copies the words in brackets', async () => {
+    const page = 'HOME BASE (Across from Waynesville Tire)\nThursday 12/24/26';
+    for (const place of ['Home Base', 'Home Base (Across from Waynesville Tire)']) {
+      await expect(
+        read({ isSchedule: true, stops: [stop({ place })] }, page)
+      ).resolves.toMatchObject([{ placeName: 'Home Base (Across from Waynesville Tire)' }]);
+    }
   });
 
   it('returns nothing for a schedule that is over, and throws when there is none', async () => {

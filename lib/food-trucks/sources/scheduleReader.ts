@@ -4,18 +4,17 @@
  */
 
 import { claudeChatCompletion, parseJsonFromModel } from '@/lib/ai/provider-clients';
-import type { RawStop } from '../types';
-import { isPublicStop, isRealDate, isWeekday, type ReadRange } from './scheduleParts';
-
-export interface ScheduleImage {
-  type: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
-  base64: string;
-}
+import { FOOD_TRUCK_PLACES } from '../directory';
+import { weekdayOf } from '../hours';
+import { normalizeName, placeMatcher } from '../match';
+import { isPublicStop, isRealDate, weekdayNumber, type ReadRange } from './parse';
+import type { TruckStop } from './truckFeeds';
 
 export interface ScheduleContent {
   truckName: string;
   text?: string;
-  images?: ScheduleImage[];
+  /** JPEGs in base64 */
+  images?: string[];
 }
 
 interface ReadStop {
@@ -38,11 +37,11 @@ const SYSTEM = `You copy the stops out of a food truck's published schedule. You
 Return every stop the schedule gives a date for, from the first date asked for through the last, both included.
 - date: YYYY-MM-DD. When no year is printed, use the year in which the printed weekday falls on that date, else the one closest to today.
 - weekday: the weekday the schedule prints for that stop (in a calendar grid, the column's heading). Null when it prints none. Copy it, never work it out.
-- place: the name of the place, in normal capitals ("Highland Brewing"). Only the address when no name is given.
+- place: the name of the place and nothing else from its line, spelled as the schedule spells it ("Diatribe" stays "Diatribe", never "Diatribe Brewing") but in normal capitals ("Highland Brewing"). Only the address when no name is given.
 - address: the street address and town if printed, else null.
 - start, end: 24-hour HH:MM. "12-8" at a brewery is 12:00 to 20:00. Null when not printed; "until sold out" is not an end time. Never guess.
 
-Leave out days the truck is closed or off, and private events. Leave out opening hours that repeat by weekday without a date. Never add a stop that isn't written there.
+Leave out days the truck is closed or off, private events and catering jobs. Leave out opening hours that repeat by weekday without a date. Never add a stop that isn't written there.
 
 isSchedule: whether what you were given has the truck's schedule or hours at all, even if every date on it is past. With isSchedule false or no dates in range, stops is empty.
 
@@ -76,20 +75,20 @@ const SCHEMA = {
 
 type Ask = (content: ScheduleContent, range: ReadRange) => Promise<ScheduleReply>;
 
-const askClaude: Ask = async ({ truckName, text, images = [] }, { today, until }) => {
+const askClaude: Ask = async ({ truckName, text, images = [] }, { today, until, signal }) => {
   const prompt =
     `The truck: ${truckName}. Today is ${today}. List its stops from ${today} through ${until}.` +
     (text ? `\n\nThe page:\n${text}` : '');
   const result = await claudeChatCompletion(
     SYSTEM,
     [
-      ...images.map((image) => ({
+      ...images.map((data) => ({
         type: 'image' as const,
-        source: { type: 'base64' as const, media_type: image.type, data: image.base64 },
+        source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data },
       })),
       { type: 'text', text: prompt },
     ],
-    { jsonSchema: SCHEMA, maxRetries: 2, timeoutMs: 60_000 }
+    { jsonSchema: SCHEMA, maxRetries: 2, timeoutMs: 60_000, signal }
   );
   if (!result) throw new Error('Claude is not set up (CLAUDE_API_KEY)');
   const reply = parseJsonFromModel<ScheduleReply>(result.content, 'object');
@@ -102,7 +101,7 @@ const askClaude: Ask = async ({ truckName, text, images = [] }, { today, until }
 const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 /** Both times, only when they make sense together: an end before the start can only be past midnight */
-function checkedTimes(stop: ReadStop): Pick<RawStop, 'start' | 'end'> {
+function checkedTimes(stop: ReadStop): Pick<TruckStop, 'start' | 'end'> {
   const start = stop.start && TIME.test(stop.start) ? stop.start : null;
   const end = stop.end && TIME.test(stop.end) ? stop.end : null;
   if (start && end && end <= start && end > '03:00') return { start: null, end: null };
@@ -114,10 +113,13 @@ export function checkStops(
   truckName: string,
   stops: ReadStop[],
   { today, until }: Pick<ReadRange, 'today' | 'until'>
-): RawStop[] {
+): TruckStop[] {
   const seen = new Set<string>();
   return stops.flatMap((stop) => {
-    if (!isRealDate(stop.date) || (stop.weekday && !isWeekday(stop.date, stop.weekday))) {
+    if (
+      !isRealDate(stop.date) ||
+      (stop.weekday && weekdayOf(stop.date) !== weekdayNumber(stop.weekday))
+    ) {
       console.warn(`[Food trucks] ${truckName}: dropped a misread date`, stop);
       return [];
     }
@@ -129,7 +131,6 @@ export function checkStops(
     seen.add(key);
     return [
       {
-        truckName,
         date: stop.date,
         ...checkedTimes(stop),
         placeName,
@@ -139,26 +140,44 @@ export function checkStops(
   });
 }
 
-const lettersOf = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+const findPlace = placeMatcher(FOOD_TRUCK_PLACES);
+const lettersOf = (text: string) => normalizeName(text).replaceAll(' ', '');
+
+/**
+ * The place as the page's text has it, or null when it isn't there. Any name we know the place by
+ * will do ("Diatribe Brewing" for "Diatribe"). One we don't know takes the words in brackets after
+ * it, which Claude may leave out: "Home Base (Across from Waynesville Tire)".
+ */
+function nameOnPage(name: string, page: string): string | null {
+  const known = findPlace({ name });
+  const names = [name, ...(known ? [known.name, ...known.aliases] : [])];
+  if (!names.some((spelling) => lettersOf(page).includes(lettersOf(spelling)))) return null;
+  const words = name.match(/[\p{L}\p{N}]+/gu) ?? [];
+  if (known || name.includes('(')) return name;
+  const inBrackets = new RegExp(
+    `${words.join('[^\\p{L}\\p{N}]+')}\\s*(\\([^()\\d][^()]*\\))`,
+    'iu'
+  );
+  return [name, inBrackets.exec(page)?.[1]].filter(Boolean).join(' ');
+}
 
 export async function readSchedule(
   content: ScheduleContent,
   range: ReadRange,
   ask: Ask = askClaude
-): Promise<RawStop[]> {
-  if (!content.text?.trim() && !content.images?.length) {
-    throw new Error(`${content.truckName}: nothing to read`);
-  }
+): Promise<TruckStop[]> {
+  const { truckName, text, images } = content;
+  if (!text?.trim() && !images?.length) throw new Error(`${truckName}: nothing to read`);
   range.signal.throwIfAborted();
   const reply = await ask(content, range);
-  if (!reply.isSchedule) throw new Error(`${content.truckName}: the page has no schedule on it`);
-  const stops = checkStops(content.truckName, reply.stops, range);
-  if (!content.text) return stops;
+  if (!reply.isSchedule) throw new Error(`${truckName}: the page has no schedule on it`);
+  const stops = checkStops(truckName, reply.stops, range);
+  if (!text) return stops;
   // Text can be checked against itself: a name that isn't on the page was misread
-  const page = lettersOf(content.text);
-  return stops.filter((stop) => {
-    const found = page.includes(lettersOf(stop.placeName ?? ''));
-    if (!found) console.warn(`[Food trucks] ${content.truckName}: dropped a misread place`, stop);
-    return found;
+  return stops.flatMap((stop) => {
+    const placeName = nameOnPage(stop.placeName ?? '', text);
+    if (placeName) return [{ ...stop, placeName }];
+    console.warn(`[Food trucks] ${truckName}: dropped a misread place`, stop);
+    return [];
   });
 }

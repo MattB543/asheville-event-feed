@@ -1,114 +1,90 @@
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import {
-  parseElfsight,
-  parseGoDaddy,
-  parseMunchys,
-  parseSpotHopper,
-  parseSquarespace,
-  parseTruckCalendar,
+  readElfsightEvents,
+  readGoDaddy,
+  readMunchys,
+  readSquarespace,
+  readTruckCalendar,
+  readTruckNights,
 } from './truckFeeds';
 
 const today = '2026-12-20';
 
-describe('a Google calendar', () => {
-  const event = (lines: string[]) => ['BEGIN:VEVENT', ...lines, 'END:VEVENT'].join('\r\n');
-  const ics = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    event([
-      'UID:weekly',
-      'DTSTART;TZID=America/New_York:20261203T120000',
-      'DTEND;TZID=America/New_York:20261203T200000',
-      'RRULE:FREQ=WEEKLY;BYDAY=TH',
-      'EXDATE;TZID=America/New_York:20261224T120000',
-      'SUMMARY:Highland Brewing',
-    ]),
-    event([
-      'UID:weekly',
-      'RECURRENCE-ID;TZID=America/New_York:20261231T120000',
-      'DTSTART;TZID=America/New_York:20261230T140000',
-      'DTEND;TZID=America/New_York:20261230T180000',
-      'SUMMARY:Highland Brewing',
-    ]),
-    event([
-      'UID:errand',
-      'DTSTART:20261222T130000Z',
-      'DTEND:20261222T140000Z',
-      'SUMMARY:Oil change',
-    ]),
-    event(['UID:private', 'DTSTART:20261222T170000Z', 'SUMMARY:Private Event']),
-    'END:VCALENDAR',
-  ].join('\r\n');
-
-  it('applies skipped and moved dates and leaves out errands and private bookings', async () => {
-    const stops = await parseTruckCalendar(
-      ics,
-      'Defiance',
-      { today, until: '2027-01-08' },
-      () => false
-    );
-    expect(stops.map(({ date, start, end }) => [date, start, end])).toEqual([
-      ['2026-12-30', '14:00', '18:00'],
-      ['2027-01-07', '12:00', '20:00'],
-    ]);
+it('Google calendar: keeps the public stops, all-day ones too', () => {
+  const entry = (title: string, location = '', start: string | null = '12:00') => ({
+    title,
+    location,
+    description: '',
+    date: '2026-12-26',
+    start,
+    end: null,
   });
+  expect(
+    readTruckCalendar([
+      entry('Highland Brewing', '', null),
+      entry('Private Event', 'Highland Brewing Company, 12 Old Charlotte Hwy, Asheville, NC'),
+      entry('Smith family', '42 Dogwood Ln, Asheville, NC'),
+    ])
+  ).toEqual([
+    {
+      date: '2026-12-26',
+      start: null,
+      end: null,
+      placeName: 'Highland Brewing',
+      address: undefined,
+    },
+  ]);
 });
 
-describe('Elfsight', () => {
+it('Elfsight: takes the place and address out of the title', () => {
   const at = (date: string, time: string) => ({ date, time });
-  const widget = (events: unknown[]) =>
-    JSON.stringify({ data: { widgets: { w1: { data: { settings: { events } } } } } });
-
-  it('takes the place and address out of the title', () => {
-    const events = [
-      {
-        name: 'TURGUA BREWING 3131 CANE CREEK RD FAIRVIEW, NC',
-        start: at('2026-12-21', '16:30'),
-        end: at('2026-12-21', '19:30'),
-      },
-      { name: 'DAY OFF', start: at('2026-12-22', '12:17'), end: at('2026-12-22', '12:17') },
-    ];
-    expect(parseElfsight(widget(events), 'w1', 'Delish')).toEqual([
-      {
-        truckName: 'Delish',
-        date: '2026-12-21',
-        start: '16:30',
-        end: '19:30',
-        placeName: 'Turgua Brewing',
-        address: '3131 CANE CREEK RD FAIRVIEW, NC',
-      },
-    ]);
-    expect(() => parseElfsight('{"data":{}}', 'w1', 'Delish')).toThrow(/changed/);
+  const event = (name: string) => ({
+    name,
+    start: at('2026-12-21', '16:30'),
+    end: at('2026-12-21', '19:30'),
   });
+  const events = [
+    event('TURGUA BREWING 3131 CANE CREEK RD FAIRVIEW, NC'),
+    event('DAY OFF'),
+    event(' 3 Whisperwood Wy, Candler, NC 28715'),
+    event('LINAMAR 490 FERNCLIFF PARK DR, FLETCHER, NC'),
+  ];
+  expect(readElfsightEvents({ settings: { events } })).toEqual([
+    {
+      date: '2026-12-21',
+      start: '16:30',
+      end: '19:30',
+      placeName: 'Turgua Brewing',
+      address: '3131 CANE CREEK RD FAIRVIEW, NC',
+    },
+  ]);
+  expect(() => readElfsightEvents({})).toThrow(/changed/);
 });
 
-describe('SpotHopper', () => {
+it('SpotHopper: keeps the truck nights and drops the site’s holiday promos', () => {
   const day = (date: string, events = '') =>
     `<div class="day-card" data-date="${date}"><div class="event-card-body">${events}</div></div>`;
   const event = (time: string, title: string) =>
-    `<div class="ev-content"><span class="ev-time">${time}</span><span class="ev-title">${title}</span></div>`;
+    `<div class="calendar-day-event" data-event-id="1"><span class="ev-time">${time}</span><span class="ev-title">${title}</span></div>`;
   const month = (last: string) =>
     Array.from({ length: 30 }, (_, i) => day(`2026-12-${String(i + 1).padStart(2, '0')}`)).join(
       ''
     ) + last;
 
-  it('keeps the truck nights and drops the site’s holiday promos', () => {
-    const last = day(
-      '2026-12-31',
-      event('11am-2pm', 'New Year&#39;s Eve') + event('4pm-8pm', 'Wagbar Pizza Nights')
-    );
-    expect(parseSpotHopper(month(last), "Smokee's")).toEqual([
-      {
-        truckName: "Smokee's",
-        date: '2026-12-31',
-        start: '16:00',
-        end: '20:00',
-        placeName: 'Wagbar',
-      },
-    ]);
-    expect(parseSpotHopper(month(''), "Smokee's")).toEqual([]);
-    expect(() => parseSpotHopper('<html></html>', "Smokee's")).toThrow(/no calendar/);
-  });
+  const last = day(
+    '2026-12-31',
+    event('11am-2pm', 'New Year&#39;s Eve') + event('4pm-8pm', 'Wagbar Pizza Nights')
+  );
+  expect(readTruckNights(month(last))).toEqual([
+    {
+      date: '2026-12-31',
+      start: '16:00',
+      end: '20:00',
+      placeName: 'Wagbar',
+    },
+  ]);
+  expect(readTruckNights(month(''))).toEqual([]);
+  expect(() => readTruckNights('<html></html>')).toThrow(/not on the page/);
 });
 
 it('GoDaddy: Eastern times, address passed on', () => {
@@ -123,9 +99,8 @@ it('GoDaddy: Eastern times, address passed on', () => {
       },
     ],
   });
-  expect(parseGoDaddy(json, 'Bluebird')).toEqual([
+  expect(readGoDaddy(json)).toEqual([
     {
-      truckName: 'Bluebird',
       date: '2026-11-06',
       start: '15:00',
       end: '18:00',
@@ -133,8 +108,8 @@ it('GoDaddy: Eastern times, address passed on', () => {
       address: '954 Tunnel Rd, Asheville, NC 28805',
     },
   ]);
-  expect(parseGoDaddy('{"events":[]}', 'Bluebird')).toEqual([]);
-  expect(() => parseGoDaddy('{}', 'Bluebird')).toThrow(/changed/);
+  expect(readGoDaddy('{"events":[]}')).toEqual([]);
+  expect(() => readGoDaddy('{}')).toThrow(/changed/);
 });
 
 it('Squarespace: no default map pin when the event has no address', () => {
@@ -149,9 +124,8 @@ it('Squarespace: no default map pin when the event has no address', () => {
       },
     ],
   });
-  expect(parseSquarespace(json, 'https://www.curry273.com/calendar', 'Curry273')).toEqual([
+  expect(readSquarespace(json, 'https://www.curry273.com/calendar')).toEqual([
     {
-      truckName: 'Curry273',
       date: '2026-12-27',
       start: '16:00',
       end: '20:00',
@@ -166,11 +140,15 @@ it("Munchy's: dates without a year, closed days dropped", () => {
     `<article class="event"><div class="date">${date}</div><div><strong>${name}</strong>${lines.map((l) => `<p>${l}</p>`).join('')}</div></article>`;
   const html =
     item('Thu, Dec 24', 'closed', 'All day') +
-    item('Fri, Jan 1', 'Shell', '3:00 PM – 9:00 PM', '605 Swannanoa River Rd, Asheville, NC, USA') +
+    item(
+      'Fri, Jan 1',
+      'Shell',
+      '3:00 PM &ndash; 9:00 PM',
+      '605 Swannanoa River Rd, Asheville, NC, USA'
+    ) +
     '<p>Only the next 14 days are shown.</p>';
-  expect(parseMunchys(html, "Munchy's", today)).toEqual([
+  expect(readMunchys(html, today)).toEqual([
     {
-      truckName: "Munchy's",
       date: '2027-01-01',
       start: '15:00',
       end: '21:00',
@@ -178,5 +156,5 @@ it("Munchy's: dates without a year, closed days dropped", () => {
       address: '605 Swannanoa River Rd, Asheville, NC',
     },
   ]);
-  expect(() => parseMunchys('<html></html>', "Munchy's", today)).toThrow(/changed/);
+  expect(() => readMunchys('<html></html>', today)).toThrow(/changed/);
 });

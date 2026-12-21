@@ -12,10 +12,11 @@ export interface MapPoint {
   directionsUrl: string;
   /** False when all its trucks are just at their usual spot */
   hasStop: boolean;
-  trucks: { name: string; hours: string }[];
+  trucks: { name: string; hours: string; serves: string | null }[];
 }
 
-const ASHEVILLE: L.LatLngTuple = [35.5951, -82.5515];
+/** The middle of the city's pins: at zoom 12 a phone shows Diatribe in the west to Highland in the east */
+const ASHEVILLE: L.LatLngTuple = [35.587, -82.552];
 const TRUCK_ICON =
   '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>';
 
@@ -28,6 +29,11 @@ function popupContent(point: MapPoint): HTMLElement {
   for (const truck of point.trucks) {
     const item = document.createElement('li');
     item.textContent = `${truck.name}: ${truck.hours}`;
+    if (truck.serves) {
+      const serves = document.createElement('small');
+      serves.textContent = truck.serves;
+      item.append(serves);
+    }
     list.append(item);
   }
   const link = document.createElement('a');
@@ -44,11 +50,11 @@ function popupContent(point: MapPoint): HTMLElement {
 export default function TruckMap({ points }: { points: MapPoint[] }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
+  // The page works its pins out again every minute. Only different ones may move the map.
+  const pointsJson = JSON.stringify(points);
 
   useEffect(() => {
     const map = L.map(boxRef.current!, {
-      center: ASHEVILLE,
-      zoom: 11,
       // The page keeps the mouse wheel and one-finger swipes. Two fingers still move and zoom the
       // map: with dragging off, Leaflet's own CSS leaves a single finger to the browser.
       scrollWheelZoom: false,
@@ -71,6 +77,17 @@ export default function TruckMap({ points }: { points: MapPoint[] }) {
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
+    const points = JSON.parse(pointsJson) as MapPoint[];
+    // Fitting every pin would shrink the city to a blur, so that's only for days with none in it
+    map.setView(ASHEVILLE, 12, { animate: false });
+    const spots = points.map(({ lat, lng }): L.LatLngTuple => [lat, lng]);
+    if (!spots.some((pin) => map.getBounds().contains(pin))) {
+      map.fitBounds(L.latLngBounds(spots), {
+        padding: [28, 28],
+        maxZoom: 14,
+        animate: false,
+      });
+    }
     const markers = points.map((point) => {
       const size = point.hasStop ? 32 : 24;
       const count = point.trucks.length;
@@ -104,15 +121,8 @@ export default function TruckMap({ points }: { points: MapPoint[] }) {
       });
       return marker;
     });
-    if (points.length > 0) {
-      map.fitBounds(L.latLngBounds(points.map(({ lat, lng }) => [lat, lng])), {
-        padding: [28, 28],
-        maxZoom: 14,
-        animate: false,
-      });
-    }
     return () => markers.forEach((marker) => marker.remove());
-  }, [points]);
+  }, [pointsJson]);
 
   return (
     <div ref={boxRef} role="region" aria-label="Map of the day's food trucks" className="h-full" />

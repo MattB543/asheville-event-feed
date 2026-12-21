@@ -110,7 +110,6 @@ export interface StopSource {
 
 /** A stop as the page gets it, merged across sources. */
 export interface TruckStop {
-  id: string;
   /** Null for a truck that isn't in the directory */
   truckKey: string | null;
   truckName: string;
@@ -124,17 +123,17 @@ export interface TruckStop {
     town: string | null;
     lat: number | null;
     lng: number | null;
-    url: string | null;
   };
   /** Who says so, best first */
   sources: { name: string; url: string }[];
 }
 
 export interface FoodTrucksData {
-  /** The Eastern date the data was built for */
-  today: string;
   trucks: FoodTruck[];
-  /** From today on, sorted by date, start time (unknown last), place, truck */
+  /**
+   * From today on, plus yesterday's that run past midnight. Sorted by date, start time (unknown
+   * last), place, truck.
+   */
   stops: TruckStop[];
   /** ISO time of the newest successful check, null before the first */
   updatedAt: string | null;

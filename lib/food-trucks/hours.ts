@@ -49,6 +49,14 @@ export function spotHoursOn({ hours, closed = [] }: UsualSpot, date: string): Op
   return closed.some(({ from, to }) => date >= from && date <= to) ? [] : hoursOn(hours, date);
 }
 
+/** While the usual spot is closed for a break, the day it opens again; null when it isn't on one */
+export function reopensOn(spot: UsualSpot, today: string): string | null {
+  const running = spot.closed?.find(({ from, to }) => today >= from && today <= to);
+  if (!running) return null;
+  const after = Array.from({ length: 7 }, (_, index) => addDays(running.to, index + 1));
+  return after.find((date) => spotHoursOn(spot, date).length > 0) ?? after[0];
+}
+
 /** Days when posted weekly hours often don't hold */
 export function isHoliday(date: string): boolean {
   if (['12-24', '12-25', '12-31', '01-01', '07-04'].includes(date.slice(5))) return true;

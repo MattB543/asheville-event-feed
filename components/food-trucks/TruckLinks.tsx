@@ -1,9 +1,6 @@
 import { Facebook, Instagram } from 'lucide-react';
 import type { FoodTruck } from '@/lib/food-trucks/types';
 
-export const LINK_CLASS =
-  'font-medium text-brand-700 dark:text-brand-300 underline decoration-brand-600/30 dark:decoration-brand-300/40 underline-offset-2 hover:decoration-current rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500';
-
 /** Menu, order, website, Instagram and Facebook, whichever the truck has */
 export default function TruckLinks({ truck }: { truck: FoodTruck }) {
   const text = [
@@ -27,7 +24,7 @@ export default function TruckLinks({ truck }: { truck: FoodTruck }) {
                 href={href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={`inline-flex min-h-9 items-center ${LINK_CLASS}`}
+                className="inline-flex min-h-9 items-center truck-link"
               >
                 {label}
                 <span className="sr-only"> for {truck.name}</span>
@@ -45,7 +42,7 @@ export default function TruckLinks({ truck }: { truck: FoodTruck }) {
                 rel="noopener noreferrer"
                 aria-label={`${truck.name} on ${label}`}
                 title={label}
-                className="flex size-9 items-center justify-center rounded text-gray-600 hover:text-brand-700 dark:text-gray-400 dark:hover:text-brand-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                className="truck-social"
               >
                 <Icon size={18} aria-hidden="true" />
               </a>

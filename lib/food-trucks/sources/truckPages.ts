@@ -1,30 +1,13 @@
 /** Finds the schedule text or pictures on the pages Claude reads (scheduleReader.ts). */
 
-import { fetchEventData } from '@/lib/scrapers/base';
-import { decodeHtmlEntities } from '@/lib/utils/parsers';
-import { fetchWithRetry } from '@/lib/utils/retry';
-import type { ScheduleImage } from './scheduleReader';
-
-/** Hosts that hang up on a browser's user agent coming from Node, and answer Node as itself */
-const AS_OURSELVES = ['grushscajundinogrill.com'];
-
-export function fetchPage(url: string, signal: AbortSignal): Promise<Response> {
-  return AS_OURSELVES.includes(new URL(url).hostname)
-    ? fetchWithRetry(url, { signal }, { maxRetries: 2 })
-    : fetchEventData(url, { signal }, { maxRetries: 2 }, 'Food trucks');
-}
+import sharp from 'sharp';
+import { addDays } from '../hours';
+import { fetchPage } from './fetch';
+import { htmlLines } from './parse';
 
 /** A page's visible text, a line per block. Throws unless it mentions a schedule. */
 export function pageText(html: string): string {
-  const text = html
-    .replace(/<(script|style|noscript|svg)\b[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<(?:br|\/(?:p|div|li|h\d|tr))\b[^>]*>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ')
-    .split('\n')
-    .map((line) => decodeHtmlEntities(line).replace(/\s+/g, ' ').trim())
-    .filter(Boolean)
-    .join('\n');
-  return checkedText(text);
+  return checkedText(htmlLines(html).join('\n'));
 }
 
 /** A Canva site draws itself in the browser, but its text is in the page's own data. */
@@ -45,19 +28,22 @@ function found(urls: string[], page: string): string[] {
   return [...new Set(urls)];
 }
 
-/** WordPress: the newest upload with "calendar" in its name, at full size */
-export function newestCalendarUpload(html: string, page: string): string[] {
-  const uploads = [
-    ...html.matchAll(
-      /https?:\/\/[^"'\s)]+\/wp-content\/uploads\/(\d{4}\/\d{2})\/[^"'\s)/]*calendar[^"'\s)/]*\.(?:png|jpe?g|webp)/gi
-    ),
-  ]
-    .filter(([url]) => !/-\d+x\d+\.\w+$/.test(url))
-    .sort((a, b) => b[1].localeCompare(a[1]));
-  return found(
-    uploads.slice(0, 1).map(([url]) => url),
-    page
+/**
+ * WordPress: the newest uploads with "calendar" in their name, at full size. Next month's goes up
+ * beside this month's, so take three; none from this month or the last two means they're old ones.
+ */
+export function newestCalendarUploads(html: string, page: string, today: string): string[] {
+  const uploads = html.matchAll(
+    /https?:\/\/[^"'\s)]+\/wp-content\/uploads\/(\d{4}\/\d{2})\/[^"'\s)/]*calendar[^"'\s)/]*\.(?:png|jpe?g|webp)/gi
   );
+  const month = new Map([...uploads].map(([url, uploaded]) => [url, uploaded.replace('/', '-')]));
+  return found(
+    [...month.keys()].filter((url) => !/-\d+x\d+\.\w+$/.test(url)),
+    page
+  )
+    .filter((url) => month.get(url)! >= addDays(today, -60).slice(0, 7))
+    .sort((a, b) => month.get(b)!.localeCompare(month.get(a)!))
+    .slice(0, 3);
 }
 
 /** The pictures between two headings of a page */
@@ -74,9 +60,10 @@ export function imagesBetween(html: string, from: string, to: string, page: stri
 
 /**
  * Square Online: upload names end in the second they were uploaded. The schedule is a picture
- * named anything at all, so take what went up in the last 75 days; none means it's an old one.
+ * named anything at all, so take the last four to go up, if in the last 75 days; none means it's
+ * an old one.
  */
-export function recentSquareUploads(html: string, page: string, now: Date): string[] {
+export function recentSquareUploads(html: string, page: string, today: string): string[] {
   const uploads = [
     ...html.matchAll(/\\?\/uploads\\?\/b\\?\/[^"'\s]+?_(\d{10})\.(?:png|jpe?g|webp)/g),
   ];
@@ -84,9 +71,12 @@ export function recentSquareUploads(html: string, page: string, now: Date): stri
     uploads.map(([path]) => path.replaceAll('\\', '')),
     page
   );
-  const oldest = now.getTime() / 1000 - 75 * 86_400;
+  const uploadedAt = (path: string) => Number(/_(\d{10})\.\w+$/.exec(path)![1]);
+  const oldest = Date.parse(addDays(today, -75)) / 1000;
   return urls
-    .filter((path) => Number(/_(\d{10})\.\w+$/.exec(path)![1]) > oldest)
+    .filter((path) => uploadedAt(path) > oldest)
+    .sort((a, b) => uploadedAt(b) - uploadedAt(a))
+    .slice(0, 4)
     .map((path) => new URL(path, page).href);
 }
 
@@ -103,12 +93,17 @@ export function wixSchedule(html: string, page: string): string[] {
   );
 }
 
-const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'] as const;
+/** A picture as Claude takes it: base64 JPEG, small enough whatever was uploaded. */
+export async function shrinkImage(image: ArrayBuffer): Promise<string> {
+  const jpeg = await sharp(image)
+    .rotate()
+    .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
+    .flatten({ background: 'white' })
+    .jpeg({ quality: 85 })
+    .toBuffer();
+  return jpeg.toString('base64');
+}
 
-export async function fetchImage(url: string, signal: AbortSignal): Promise<ScheduleImage> {
-  const response = await fetchPage(url, signal);
-  const header = response.headers.get('content-type') ?? '';
-  const type = IMAGE_TYPES.find((known) => header.startsWith(known));
-  if (!type) throw new Error(`${url} is not a picture (${header})`);
-  return { type, base64: Buffer.from(await response.arrayBuffer()).toString('base64') };
+export async function fetchImage(url: string, signal: AbortSignal): Promise<string> {
+  return shrinkImage(await (await fetchPage(url, signal)).arrayBuffer());
 }

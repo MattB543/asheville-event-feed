@@ -52,18 +52,30 @@ const merge = (rows: StoredStop[]) => mergeStops(rows, { sources, trucks, places
 
 describe('mergeStops', () => {
   it("shows the directory's truck and place", () => {
-    expect(merge([row({ id: 'x' })])).toEqual([
+    expect(merge([row()])).toEqual([
       {
-        id: 'x',
         truckKey: 'taco-bus',
         truckName: 'Taco Bus',
         date: '2026-12-21',
         start: '17:00',
         end: '20:00',
-        place: { ...places[0] },
+        // Only what the page uses: no url
+        place: {
+          key: 'pub',
+          name: 'The Pub',
+          address: '1 Main St',
+          town: 'Asheville',
+          lat: 35.5,
+          lng: -82.5,
+        },
         sources: [{ name: 'VENUE', url: 'https://venue.example' }],
       },
     ]);
+  });
+
+  it('gives stops at one place the same object, so the page holds it once', () => {
+    const [first, second] = merge([row(), row({ stopDate: '2026-12-22' })]);
+    expect(second.place).toBe(first.place);
   });
 
   it("prefers the venue's times when both have them", () => {

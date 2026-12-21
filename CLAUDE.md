@@ -360,6 +360,13 @@ re-extractions), so only a change of facts puts a camp back in the queue.
 overnight from Pack Square) is applied in `queryCamps`; unplaced sites stay in unless their state is
 far away. A site without a point takes its town's drive time from `data/camps/town-points.json` (`scripts/camps/town-points.ts`; shown as "~N min", `driveFromTown`), and a camp with no sites takes its provider's area town. Imports (`scripts/camps/import.ts` → `lib/camps/importCamps.ts`) never delete a camp, never change a slug, and skip extraction files older than the stored one. A camp is live only while its `last_extracted_at` equals its provider's `extracted_at`: a card the newest extraction no longer contains is retired (kept, not shown), never deleted. Since 2026-11-19 that takes two misses in a row (`missed_at` marks the first, and the camp stays live for that round), unless the extraction lists the program as excluded; and a new card whose name is a typo away from a program the extraction otherwise lacks takes that program's name and key (a model typo, "Brevvard Distance Runners Camp", had retired the real camp). Cross-provider duplicates (the same camp listed by two providers) are dropped by `data/camps/duplicates.json`, reviewed decisions from `scripts/camps/find-duplicates.ts` candidates (fuzzy score >= 4, each pair reviewed by an Opus agent); `queryCamps` excludes them and a dropped camp's page redirects to the kept one.
 
+### `food_truck_stops` Table
+
+One row per dated stop a source lists (migration `drizzle/0032_food_truck_stops.sql`, run on
+the live database 2026-12-21). `source` is a key from
+`lib/food-trucks/sources/`; a good read of a source replaces its own rows from today on, so past rows
+stay. The trucks and places themselves are committed JSON, not tables. See "Food trucks".
+
 ### Row Level Security (RLS)
 
 RLS is enabled on all tables. Supabase's "RLS auto-enable trigger" is active, so new tables will have RLS enabled automatically. All database writes from the app go through server-side Drizzle ORM using `DATABASE_URL` (the `postgres` role), which bypasses RLS. RLS policies only govern access via Supabase's PostgREST API (the `anon` and `authenticated` roles exposed by the client-side anon key).
@@ -397,6 +404,7 @@ RLS is enabled on all tables. Supabase's "RLS auto-enable trigger" is active, so
 | `camp_sites`          | —                    | —                                                 |
 | `camp_views`          | —                    | —                                                 |
 | `camp_calendars`      | —                    | —                                                 |
+| `food_truck_stops`    | —                    | —                                                 |
 
 "Own" means the policy restricts access to rows where `user_id = auth.uid()` (or `profile_id` belongs to the user for `matching_answers`).
 
@@ -441,20 +449,21 @@ The burst tests never showed that, only unanswered queries.
 
 ### Cron Jobs (require `Authorization: Bearer {CRON_SECRET}`)
 
-| Route                     | Schedule        | Purpose                                                                              |
-| ------------------------- | --------------- | ------------------------------------------------------------------------------------ |
-| `/api/cron/scrape`        | Every 6h at :00 | Scrape all sources, upsert to DB, rule-based dedup                                   |
-| `/api/cron/verify`        | Every 3h at :05 | Verify events missing data via Jina + AI (30/run)                                    |
-| `/api/cron/ai`            | Every 3h at :20 | AI tagging, summaries, embeddings, image generation                                  |
-| `/api/cron/cleanup`       | 8x daily        | Dead URLs (soft-delete), non-NC, cancelled, duplicates                               |
-| `/api/cron/dedup`         | Daily 4 AM ET   | AI semantic dedup of Top Events (score ≥15) over next 30 days                        |
-| `/api/cron/email-digest`  | Daily 7 AM ET   | Send daily/weekly email digests to subscribers                                       |
-| `/api/cron/top30-weekly`  | Fri 11 AM ET    | Weekly Top 30 email                                                                  |
-| `/api/cron/top30-rank`    | Daily 08:45 UTC | Rank the Meet people and Asheville weird lists head to head (AI)                     |
-| `/api/cron/playlist`      | Sun 7 AM ET     | Rebuild the weekly Spotify playlist (`?dryRun=1` to preview)                         |
-| `/api/cron/news-scrape`   | Every 3h at :40 | Local news: fetch sources + full text into `news_articles`                           |
-| `/api/cron/news-ai`       | Every 3h at :55 | Local news: enrich, cluster into stories, Top + daily summary                        |
-| `/api/cron/camps-refresh` | Daily 08:15 UTC | Camps: re-read due providers, re-extract changed ones, import, sync camp feed events |
+| Route                     | Schedule                | Purpose                                                                              |
+| ------------------------- | ----------------------- | ------------------------------------------------------------------------------------ |
+| `/api/cron/scrape`        | Every 6h at :00         | Scrape all sources, upsert to DB, rule-based dedup                                   |
+| `/api/cron/verify`        | Every 3h at :05         | Verify events missing data via Jina + AI (30/run)                                    |
+| `/api/cron/ai`            | Every 3h at :20         | AI tagging, summaries, embeddings, image generation                                  |
+| `/api/cron/cleanup`       | 8x daily                | Dead URLs (soft-delete), non-NC, cancelled, duplicates                               |
+| `/api/cron/dedup`         | Daily 4 AM ET           | AI semantic dedup of Top Events (score ≥15) over next 30 days                        |
+| `/api/cron/email-digest`  | Daily 7 AM ET           | Send daily/weekly email digests to subscribers                                       |
+| `/api/cron/top30-weekly`  | Fri 11 AM ET            | Weekly Top 30 email                                                                  |
+| `/api/cron/top30-rank`    | Daily 08:45 UTC         | Rank the Meet people and Asheville weird lists head to head (AI)                     |
+| `/api/cron/playlist`      | Sun 7 AM ET             | Rebuild the weekly Spotify playlist (`?dryRun=1` to preview)                         |
+| `/api/cron/news-scrape`   | Every 3h at :40         | Local news: fetch sources + full text into `news_articles`                           |
+| `/api/cron/news-ai`       | Every 3h at :55         | Local news: enrich, cluster into stories, Top + daily summary                        |
+| `/api/cron/camps-refresh` | Daily 08:15 UTC         | Camps: re-read due providers, re-extract changed ones, import, sync camp feed events |
+| `/api/cron/food-trucks`   | 09:10, 15:10, 21:10 UTC | Food trucks: re-read every calendar into `food_truck_stops`                          |
 
 Every cron run (prod and local) is recorded in the `cron_job_runs` table (`job_name`, `status`, `duration_ms`, `result` stats). This is the only durable record — Vercel keeps runtime logs for only a day on this plan (Pro; an hour on Hobby), so console output is useless for after-the-fact auditing.
 
@@ -1022,6 +1031,47 @@ in Top 30, exempt from non-NC cleanup and dedup. **Run `npx tsx scripts/camps/sy
 --apply` only after this code is deployed**: older code doesn't hide camp events. The header's
 rotating tab or "More" menu (see Group Directory's header note) and the camps season banner (Jan 10 - Mar 31; held back from Nov 5 to leave December for a Christmas banner) link here.
 
+### Food trucks (`/food-trucks`)
+
+Which food trucks are out, where and on which day, then every truck with its links (spec:
+`docs/food-trucks/01-v1-spec.md`). Truck stops stay off the main events feed. The header
+links here (a rotating tab, see Group Directory's header note).
+
+- **Directory**: `data/food-trucks/trucks.json` (name, aliases, what it serves, links, `usualSpot` with
+  hours) and `places.json` (venues with map points). Names match exactly after normalizing, so a new
+  spelling needs an alias; the refresh prints the names it couldn't match. Never change a `key`.
+- **Sources** (`lib/food-trucks/sources/`): venues' calendars (`venues.ts`), trucks' own schedules
+  (`trucks.ts`) and both on Instagram (`instagram.ts`), some read by Claude from a page or image
+  (about $0.05 a run, plus Instagram below). A failed read keeps the
+  old rows, and stops nobody has re-checked for 7 days are hidden. A name we don't know shows only when
+  the source is `trusted`.
+- **Private bookings must never show.** Trucks' calendars mix them in with public stops, so
+  `publicPlace` / `isPublicStop` in `parse.ts` keep only known places and names that read as public.
+  A public place it drops needs an entry in `places.json`.
+- **"Not here every week"** is the board at the top, Matt's call (2026-12-20): lead with trucks that
+  come seldom, not the regulars. It shows trucks with a `rare` phrase in `trucks.json` that have a stop
+  within 15 miles of Pack Square, and drops one with more than 3 such days in the next 30
+  (`components/food-trucks/rare.ts`). The phrases were set by hand from visits since late September
+  (regulars had about 9 or more days, these 7 or fewer), most counts being minimums. Trucks parked at a
+  usual spot come last and don't count in the day buttons.
+- **Not read**: Highland Brewing answers 403 and fails every run, so its stops come only from trucks that
+  list them (that is where Taste of Tampa and most rare visitors go); StreetFoodFinder's terms ban
+  scraping. Don't work around either.
+- **Instagram** (since 2026-12-21): Meta's Business Discovery API, with the token of `avl_go`
+  (`INSTAGRAM_ACCESS_TOKEN`, `INSTAGRAM_USER_ID`; without them these sources are left out). The
+  token needs `instagram_manage_insights`. It sees business and creator accounts only:
+  `NOT_READABLE` lists the trucks it can't. Each account is a source of its own: 10 venues, and
+  every truck with an account and no usual spot. A run makes 60 requests, which took about three
+  quarters of what Meta allows in a rolling hour (`x-app-usage`, 2026-12-21), so there is little
+  room for more accounts. Refused requests count too, so after its first refusal (`#4`) the reader
+  asks nothing for an hour: don't run it by hand several times in a row. Posting is counted
+  separately. Claude reads captions and pictures of month calendars; a name must be in the caption
+  unless the post's picture was read. A set of posts is read once (`unstable_cache`), about $0.23
+  for all of them.
+- `npm run food-trucks:refresh -- --dry-run` reads without a database (`--only <key>` for one source);
+  writing to a database that isn't local needs `--live`. It exits 1 when any source fails. The script
+  doesn't clear the page's hour-long cache; the cron does.
+
 ### Local News (`/news`)
 
 Built to `docs/news/05-v1-plan.md`; Matt's decisions are in `docs/news/decisions.md`.
@@ -1035,7 +1085,7 @@ Built to `docs/news/05-v1-plan.md`; Matt's decisions are in `docs/news/decisions
 
 ### Group Directory
 
-- `/groups` lists every non-hidden group (search + category chips, client-side, kept in `?q=` / `?cat=` via `history.replaceState` so Back restores them), grouped by category with the next upcoming event or "Last event <Mon YYYY>"; `/groups/[slug]` shows the first 10 upcoming events (the rest in a `<details>`) and up to 50 past events in a `<details>` that is collapsed unless nothing is upcoming. The cached query results carry a `GROUP_CACHE_SHAPE` version in their key: bump it when the cached shape or labels change, or dev/prod keep serving old entries. The header tabs are Events · a rotating tab · News · Parking · More (right-aligned menu). One of Disaster Plan, Playlist and Summer camps, picked at random on each page load, takes the rotating tab and the other two sit under More (Matt, 2026-11-18; `ROTATING` in `components/EventTabSwitcher.tsx`). All three versions of the tab and of More are in the HTML: a script in the root layout's `<head>` sets `<html data-nav-pick>` before first paint and `globals.css` hides the `nav-pick-N` versions that lost, so cached HTML never shows a swap. Client-side navigation keeps the pick; below sm the camps tab reads "Camps" ("Summer camps" runs off a 360px phone). ("Events" opens an All events / Top events / Your feed / Groups menu, each with an icon; Groups lives only there since Disaster Plan (`/plan`) took its tab, and the Events tab highlights on group pages): on hover at lg+ with a fine pointer, where the label itself links to `/events`, and on tap otherwise). Your List is "Your feed" in the Events menu (which highlights on `/events/your-list`) and linked from `/profile`, and the signed-out account icon is a plain sign-in link, and Posters has no tab (`/posters` is reached by URL and by poster events' links back to their poster)
+- `/groups` lists every non-hidden group (search + category chips, client-side, kept in `?q=` / `?cat=` via `history.replaceState` so Back restores them), grouped by category with the next upcoming event or "Last event <Mon YYYY>"; `/groups/[slug]` shows the first 10 upcoming events (the rest in a `<details>`) and up to 50 past events in a `<details>` that is collapsed unless nothing is upcoming. The cached query results carry a `GROUP_CACHE_SHAPE` version in their key: bump it when the cached shape or labels change, or dev/prod keep serving old entries. The header tabs are Events · a rotating tab · News · Parking · More (right-aligned menu). One of Disaster Plan, Playlist, Summer camps and Food trucks, picked at random on each page load, takes the rotating tab and the other three sit under More (Matt, 2026-11-18; Food trucks joined 2026-12-21; `ROTATING` in `components/EventTabSwitcher.tsx`). All four versions of the tab and of More are in the HTML: a script in the root layout's `<head>` sets `<html data-nav-pick>` before first paint and `globals.css` hides the `nav-pick-N` versions that lost, so cached HTML never shows a swap. Client-side navigation keeps the pick; below sm the camps tab reads "Camps" ("Summer camps" runs off a 360px phone). ("Events" opens an All events / Top events / Your feed / Groups menu, each with an icon; Groups lives only there since Disaster Plan (`/plan`) took its tab, and the Events tab highlights on group pages): on hover at lg+ with a fine pointer, where the label itself links to `/events`, and on tap otherwise). Your List is "Your feed" in the Events menu (which highlights on `/events/your-list`) and linked from `/profile`, and the signed-out account icon is a plain sign-in link, and Posters has no tab (`/posters` is reached by URL and by poster events' links back to their poster)
 - Both pages render per request (`connection()`) over `unstable_cache` data keyed by the Eastern date and tagged `events` + `groups`, so the scrape job's cache invalidation refreshes them and yesterday's events never read as upcoming after midnight
 - The list comes from a multi-agent pipeline documented in `data/groups/README.md`: discovery → research (`data/groups/research/`) → links pass → `directory-overrides.json` (final human calls) → `npx tsx scripts/groups/build-directory.ts` → `npx tsx scripts/groups/seed-groups.ts [--apply]`. Edit the overrides, not `directory.json`. The seed prints a coverage report and a parity check (the pages' SQL prefilter vs a full JS scan) that must come back clean
 - Definition of a group (Matt): a specific set of people with a shared identity who return repeatedly. Not groups: trivia, open mics, karaoke, a business's paid classes/shows, low-value business networking, remote-only groups, anything outside Western NC
@@ -1090,33 +1140,34 @@ Both need `NEXT_PUBLIC_POSTHOG_KEY` and do nothing without it (local setups). No
 
 ## Scripts Reference
 
-| Script                         | Purpose                                 |
-| ------------------------------ | --------------------------------------- |
-| `npm run dev`                  | Start development server                |
-| `npm run db:setup-local`       | Local Postgres + `.env` + optional seed |
-| `npm run build`                | Build for production                    |
-| `npm run test:avl`             | Test AVL Today scraper                  |
-| `npm run test:eventbrite`      | Test Eventbrite scraper                 |
-| `npm run test:meetup`          | Test Meetup scraper                     |
-| `npm run test:harrahs`         | Test Harrah's scraper                   |
-| `npm run test:orangepeel`      | Test Orange Peel scraper                |
-| `npm run test:greyeagle`       | Test Grey Eagle scraper                 |
-| `npm run test:storyparlor`     | Test Story Parlor scraper               |
-| `npm run test:misfit`          | Test Misfit Improv scraper              |
-| `npm run test:udharma`         | Test UDharma scraper                    |
-| `npm run test:library`         | Test library scraper (7 systems)        |
-| `npm run test:cityofasheville` | Test City of Asheville meetings scraper |
-| `npm run test:buncombecounty`  | Test Buncombe County calendar scraper   |
-| `npm run test:parksrec`        | Test Asheville Parks & Rec scraper      |
-| `npm run test:bountifulcities` | Test Bountiful Cities calendar scraper  |
-| `npm run test:venues`          | Test the venue calendars (`-- <key>`)   |
-| `npm run db:check`             | Check database connection               |
-| `npm run db:count`             | Count events by source                  |
-| `npm run db:tags`              | Check tag statistics                    |
-| `npm run db:clear`             | Clear all events (destructive!)         |
-| `npm run backfill`             | Backfill Eventbrite events              |
-| `npm run backfill:embeddings`  | Backfill embeddings for existing events |
-| `npm run tag:events`           | Tag all untagged events                 |
+| Script                         | Purpose                                        |
+| ------------------------------ | ---------------------------------------------- |
+| `npm run dev`                  | Start development server                       |
+| `npm run db:setup-local`       | Local Postgres + `.env` + optional seed        |
+| `npm run build`                | Build for production                           |
+| `npm run test:avl`             | Test AVL Today scraper                         |
+| `npm run test:eventbrite`      | Test Eventbrite scraper                        |
+| `npm run test:meetup`          | Test Meetup scraper                            |
+| `npm run test:harrahs`         | Test Harrah's scraper                          |
+| `npm run test:orangepeel`      | Test Orange Peel scraper                       |
+| `npm run test:greyeagle`       | Test Grey Eagle scraper                        |
+| `npm run test:storyparlor`     | Test Story Parlor scraper                      |
+| `npm run test:misfit`          | Test Misfit Improv scraper                     |
+| `npm run test:udharma`         | Test UDharma scraper                           |
+| `npm run test:library`         | Test library scraper (7 systems)               |
+| `npm run test:cityofasheville` | Test City of Asheville meetings scraper        |
+| `npm run test:buncombecounty`  | Test Buncombe County calendar scraper          |
+| `npm run test:parksrec`        | Test Asheville Parks & Rec scraper             |
+| `npm run test:bountifulcities` | Test Bountiful Cities calendar scraper         |
+| `npm run test:venues`          | Test the venue calendars (`-- <key>`)          |
+| `npm run food-trucks:refresh`  | Read the food truck calendars (`-- --dry-run`) |
+| `npm run db:check`             | Check database connection                      |
+| `npm run db:count`             | Count events by source                         |
+| `npm run db:tags`              | Check tag statistics                           |
+| `npm run db:clear`             | Clear all events (destructive!)                |
+| `npm run backfill`             | Backfill Eventbrite events                     |
+| `npm run backfill:embeddings`  | Backfill embeddings for existing events        |
+| `npm run tag:events`           | Tag all untagged events                        |
 
 ---
 

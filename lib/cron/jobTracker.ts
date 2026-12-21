@@ -16,6 +16,7 @@ export const CRON_JOB_NAMES = [
   'news-ai',
   'playlist',
   'camps-refresh',
+  'food-trucks',
 ] as const;
 export type CronJobName = (typeof CRON_JOB_NAMES)[number];
 export type CronJobStatus = 'running' | 'success' | 'failed';

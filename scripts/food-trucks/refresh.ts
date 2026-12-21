@@ -16,8 +16,7 @@ import {
   type StopRow,
   type StopStore,
 } from '../../lib/food-trucks/refresh';
-import { TRUCK_SOURCES } from '../../lib/food-trucks/sources/trucks';
-import { VENUE_SOURCES } from '../../lib/food-trucks/sources/venues';
+import { sourcesToRead } from '../../lib/food-trucks/sources';
 
 const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
@@ -48,7 +47,7 @@ async function main() {
   );
   if (unknownArg) throw new Error(`Unknown argument: ${unknownArg}`);
 
-  const all = [...VENUE_SOURCES, ...TRUCK_SOURCES];
+  const all = sourcesToRead();
   const missing = only?.filter((key) => !all.some((source) => source.key === key)) ?? [];
   if (only && (only.length === 0 || missing.length > 0)) {
     const keys = all.map((source) => source.key).join(', ');

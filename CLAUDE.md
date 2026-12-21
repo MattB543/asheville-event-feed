@@ -1034,14 +1034,15 @@ rotating tab or "More" menu (see Group Directory's header note) and the camps se
 ### Food trucks (`/food-trucks`)
 
 Which food trucks are out, where and on which day, then every truck with its links (spec:
-`docs/food-trucks/01-v1-spec.md`). Truck stops stay off the main events feed, and no menu links to the
-page yet.
+`docs/food-trucks/01-v1-spec.md`). Truck stops stay off the main events feed. The header
+links here (a rotating tab, see Group Directory's header note).
 
 - **Directory**: `data/food-trucks/trucks.json` (name, aliases, what it serves, links, `usualSpot` with
   hours) and `places.json` (venues with map points). Names match exactly after normalizing, so a new
   spelling needs an alias; the refresh prints the names it couldn't match. Never change a `key`.
-- **Sources** (`lib/food-trucks/sources/`): venues' calendars (`venues.ts`) and trucks' own schedules
-  (`trucks.ts`), some read by Claude from a page or image (about $0.05 a run). A failed read keeps the
+- **Sources** (`lib/food-trucks/sources/`): venues' calendars (`venues.ts`), trucks' own schedules
+  (`trucks.ts`) and both on Instagram (`instagram.ts`), some read by Claude from a page or image
+  (about $0.05 a run, plus Instagram below). A failed read keeps the
   old rows, and stops nobody has re-checked for 7 days are hidden. A name we don't know shows only when
   the source is `trusted`.
 - **Private bookings must never show.** Trucks' calendars mix them in with public stops, so
@@ -1055,7 +1056,17 @@ page yet.
   usual spot come last and don't count in the day buttons.
 - **Not read**: Highland Brewing answers 403 and fails every run, so its stops come only from trucks that
   list them (that is where Taste of Tampa and most rare visitors go); StreetFoodFinder's terms ban
-  scraping; Instagram needs a permission our Meta app lacks. Don't work around any of these.
+  scraping. Don't work around either.
+- **Instagram** (since 2026-12-21): Meta's Business Discovery API, with the token of `avl_go`
+  (`INSTAGRAM_ACCESS_TOKEN`, `INSTAGRAM_USER_ID`; without them these sources are left out). The
+  token needs `instagram_manage_insights`. It sees business and creator accounts only:
+  `NOT_READABLE` lists the trucks it can't. Each account is a source of its own: 10 venues, and
+  every truck with an account and no usual spot. A run makes 60 requests. Meta counts them over a
+  rolling hour (`x-app-usage`; 129 used about half, by calls and by time) and counts refused ones
+  too, so after its first refusal (`#4`) the reader asks nothing for an hour: don't run it by hand
+  several times in a row. Posting is counted separately. Claude reads captions and pictures of month
+  calendars; a name must be in the caption unless the post's picture was read. A set of posts is
+  read once (`unstable_cache`), about $0.23 for all of them.
 - `npm run food-trucks:refresh -- --dry-run` reads without a database (`--only <key>` for one source);
   writing to a database that isn't local needs `--live`. It exits 1 when any source fails. The script
   doesn't clear the page's hour-long cache; the cron does.

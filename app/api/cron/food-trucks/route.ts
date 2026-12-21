@@ -5,8 +5,7 @@ import { startCronJob, completeCronJob, failCronJob } from '@/lib/cron/jobTracke
 import { invalidateFoodTrucksCache } from '@/lib/db/queries/foodTrucks';
 import { FOOD_TRUCK_PLACES, FOOD_TRUCKS } from '@/lib/food-trucks/directory';
 import { refreshFoodTrucks } from '@/lib/food-trucks/refresh';
-import { TRUCK_SOURCES } from '@/lib/food-trucks/sources/trucks';
-import { VENUE_SOURCES } from '@/lib/food-trucks/sources/venues';
+import { sourcesToRead } from '@/lib/food-trucks/sources';
 
 export const maxDuration = 800; // Sources get 90s each, six at a time
 
@@ -28,7 +27,7 @@ export async function GET(request: Request) {
 
   try {
     const { sources, unmatchedTrucks, unmatchedPlaces } = await refreshFoodTrucks({
-      sources: [...VENUE_SOURCES, ...TRUCK_SOURCES],
+      sources: sourcesToRead(),
       trucks: FOOD_TRUCKS,
       places: FOOD_TRUCK_PLACES,
     });

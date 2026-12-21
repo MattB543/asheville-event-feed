@@ -432,7 +432,11 @@
   {
     "key": "innovation-station",
     "name": "Innovation Station",
-    "aliases": ["Innovation Brewing Dillsboro", "Innovation Station Dillsboro"],
+    "aliases": [
+      "Innovation Brewing Dillsboro",
+      "Innovation Station Dillsboro",
+      "Innovation Station Brewery Dillsboro"
+    ],
     "address": "40 Depot St, Dillsboro, NC 28725",
     "town": "Dillsboro",
     "lat": 35.36902,
@@ -778,5 +782,21 @@
     "lat": 35.49858,
     "lng": -82.96716,
     "url": null
+  },
+  {
+    "key": "rad-brewing",
+    "name": "RAD Brewing",
+    "aliases": [
+      "The RAD Brew Co",
+      "theradbrewco",
+      "RAD Brew Co",
+      "RAD Brewing Co",
+      "The River Arts District Brewing Company"
+    ],
+    "address": "13 Mystery St, Asheville, NC 28801",
+    "town": "Asheville",
+    "lat": 35.58777,
+    "lng": -82.56317,
+    "url": "https://www.theradbrewco.com/"
   }
 ]

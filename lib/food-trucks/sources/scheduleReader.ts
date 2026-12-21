@@ -154,7 +154,7 @@ const lettersOf = (text: string) => normalizeName(text).replaceAll(' ', '');
  * it, which Claude may leave out: "Home Base (Across from Waynesville Tire)". Null too when those
  * words are "Staff only".
  */
-function nameOnPage(name: string, page: string): string | null {
+export function nameOnPage(name: string, page: string): string | null {
   const known = findPlace({ name });
   const names = [name, ...(known ? [known.name, ...known.aliases] : [])];
   if (!names.some((spelling) => lettersOf(page).includes(lettersOf(spelling)))) return null;

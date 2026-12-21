@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { FOOD_TRUCK_PLACES, FOOD_TRUCKS } from './directory';
 import { placeMatcher, truckMatcher } from './match';
-import { TRUCK_SOURCES } from './sources/trucks';
-import { VENUE_SOURCES } from './sources/venues';
+import { FOOD_TRUCK_SOURCES } from './sources';
 
-const SOURCES = [...VENUE_SOURCES, ...TRUCK_SOURCES];
+const SOURCES = FOOD_TRUCK_SOURCES;
 
 describe('the committed food truck data', () => {
   it('gives every name and key to one truck or place', () => {

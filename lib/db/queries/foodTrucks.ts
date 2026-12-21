@@ -5,8 +5,7 @@ import { foodTruckStops } from '@/lib/db/schema';
 import { FOOD_TRUCK_PLACES, FOOD_TRUCKS } from '@/lib/food-trucks/directory';
 import { addDays } from '@/lib/food-trucks/hours';
 import { stopKey } from '@/lib/food-trucks/refresh';
-import { TRUCK_SOURCES } from '@/lib/food-trucks/sources/trucks';
-import { VENUE_SOURCES } from '@/lib/food-trucks/sources/venues';
+import { FOOD_TRUCK_SOURCES } from '@/lib/food-trucks/sources';
 import type {
   FoodTruck,
   FoodTrucksData,
@@ -63,7 +62,7 @@ export async function getFoodTrucksData(): Promise<FoodTrucksData> {
   // Yesterday's too: one that runs past midnight is still on in the small hours
   const { rows, updatedAt } = await getStoredStops(addDays(today, -1));
   const stops = mergeStops(rows, {
-    sources: [...VENUE_SOURCES, ...TRUCK_SOURCES],
+    sources: FOOD_TRUCK_SOURCES,
     trucks: FOOD_TRUCKS,
     places: FOOD_TRUCK_PLACES,
     now: new Date(),

@@ -2,8 +2,7 @@
 
 A page that shows where Asheville's food trucks are, on which days, with links to each truck and
 its menu. Matt's choices: schedule first, then a directory of every active truck; no Facebook;
-Instagram only once the API allows it (Meta refused the read on 2026-12-20: the token has posting
-permissions only). Research: `claude/food-trucks/scraping-explore/` in the main checkout
+Instagram through Meta's API, added 2026-12-21 when the token got the permission it needed. Research: `claude/food-trucks/scraping-explore/` in the main checkout
 (gitignored), above all `SUMMARY.md`, `02-venues.md`, `codex-05-verify-venues.md`,
 `03-truck-websites.md`, `04-aggregators-and-db.md`.
 

@@ -76,7 +76,9 @@ async function main() {
         console.log(
           `${MARK[o.outcome]} ${o.key}: ${o.outcome}${o.reason ? ` (${o.reason.slice(0, 300)})` : ''}` +
             `; ${o.pages} pages, ${(o.ms / 1000).toFixed(1)}s${o.hot ? ', due daily' : ''}` +
-            (o.cards !== undefined ? `, ${o.cards} cards` : '')
+            (o.cards !== undefined ? `, ${o.cards} cards` : '') +
+            (o.askedAgain ? `, asked again about ${o.askedAgain.length}` : '') +
+            (o.unexplained ? `, no reason given for: ${o.unexplained.join('; ')}` : '')
         );
       },
       ...(save && {

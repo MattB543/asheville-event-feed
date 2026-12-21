@@ -7,7 +7,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import type { CampCard, Provider, ProviderExtraction } from './contract';
+import { slugPart, type CampCard, type Provider, type ProviderExtraction } from './contract';
 import { EXTRACTION_SCHEMA } from './extractionSchema';
 import { getTodayStringEastern } from '@/lib/utils/timezone';
 import { FetchPageError, isGone, isHttpUrl, type PageTextFetcher } from './fetchPageText';
@@ -341,7 +341,8 @@ export function extractionInput(
   provider: Provider,
   bundle: BundlePage[],
   existingPrograms: string[],
-  changed: string[] = []
+  changed: string[] = [],
+  missing: string[] = []
 ): string {
   const lines = [`Provider: ${provider.name}`];
   if (provider.urls.length > 0)
@@ -366,6 +367,16 @@ export function extractionInput(
       `NEW ON THESE PAGES since our last extraction (lower-cased lines; make sure the cards reflect them):\n${changed.map((line) => `- ${line}`).join('\n')}`
     );
   }
+  if (missing.length > 0) {
+    lines.push(
+      `ASKED AGAIN. An earlier reply to this request had no card for these existing programs:
+${missing.map((name) => `- ${name}`).join('\n')}
+Give the whole answer again: every program's card, not only these. Look for each program above, by name, on the pages and in a web search, and use exactly the name given here:
+- It still belongs in the directory: return its card. Its 2026 facts are enough when nothing about 2027 is posted, and missing dates or prices are no reason to leave it out.
+- You know it doesn't belong: list it in "excluded" with what you know: the provider ended it or left it out of its 2027 list, it is the same program as another card (say which), or a rule for what counts as a camp rules it out.
+- You can't tell (you didn't find it, or a page couldn't be read): leave it out of both "cards" and "excluded", and say so in "notes". Not finding a program is never a reason in "excluded".`
+    );
+  }
   return lines.join('\n');
 }
 
@@ -381,6 +392,8 @@ export async function extractProvider(
     bundle?: SourceBundle;
     /** Lines new on the pages since the last extraction, pointed out to the model. */
     changed?: string[];
+    /** Existing programs an earlier reply had no card for (askAboutMissing). */
+    missing?: string[];
     /** Stops the model calls and their retries (the fetcher takes its own). */
     signal?: AbortSignal;
   }
@@ -391,7 +404,8 @@ export async function extractProvider(
     provider,
     modelPages(bundle.pages),
     options.existingPrograms ?? [],
-    options.changed
+    options.changed,
+    options.missing
   );
 
   let lastError: unknown;
@@ -426,6 +440,114 @@ export async function extractProvider(
     }
   }
   throw lastError;
+}
+
+/** The programs an extraction neither has a card for nor lists in `excluded`. */
+export function leftOut(programs: string[], extraction: ProviderExtraction): string[] {
+  return missingFrom(programs, [...extraction.cards, ...extraction.excluded]);
+}
+
+/** The programs an extraction has no card for, whatever it says about them. */
+export function withoutCard(programs: string[], extraction: ProviderExtraction): string[] {
+  return missingFrom(programs, extraction.cards);
+}
+
+function missingFrom(programs: string[], entries: Array<{ name: string }>): string[] {
+  const names = new Set(entries.map((entry) => slugPart(entry.name)));
+  return programs.filter((name) => !names.has(slugPart(name)));
+}
+
+/**
+ * Settles `programs` (the provider's live ones) that `run` has no card for by asking once more about
+ * them by name. Claude sometimes stops early and returns a few of a provider's programs, or none,
+ * from the same pages that gave it all of them a minute before (2026-12-19: 109 live camps of 41
+ * providers left out in one night), or excludes one only because it didn't come across it. So a
+ * program is excluded only when the second reply says so; one that neither reply has a card for and
+ * the second doesn't exclude is in neither list, and importCamps keeps it.
+ *
+ * With `options` null (no time left), or when the second call fails or times out, the first reply's
+ * cards stand and none of its exclusions of these programs do.
+ */
+export async function askAboutMissing(
+  run: ExtractionRun,
+  programs: string[],
+  provider: Provider,
+  today: string,
+  options: Omit<Parameters<typeof extractProvider>[2], 'missing'> | null
+): Promise<ExtractionRun> {
+  const missing = withoutCard(programs, run.extraction);
+  if (missing.length === 0) return run;
+  const confirmed = {
+    ...run,
+    extraction: {
+      ...run.extraction,
+      excluded: run.extraction.excluded.filter(
+        (entry) => missingFrom(missing, [entry]).length === missing.length
+      ),
+    },
+  };
+  if (!options) return confirmed;
+  try {
+    const again = await extractProvider(provider, today, { ...options, missing });
+    return combineRuns(confirmed, again, programs);
+  } catch (error) {
+    console.warn(
+      `[Camps] ${provider.key}: asking again about ${missing.length} programs failed: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+    return confirmed;
+  }
+}
+
+/**
+ * Two replies about the same pages as one: the one with more cards (the second when they tie), plus
+ * the other's cards for `programs` it lacks. A known program either reply has a card for is kept,
+ * even when the other excludes it. New programs come from the first of the two only, since the
+ * replies may name the same new program differently.
+ */
+export function combineRuns(
+  first: ExtractionRun,
+  second: ExtractionRun,
+  programs: string[]
+): ExtractionRun {
+  const [base, other] =
+    first.extraction.cards.length > second.extraction.cards.length
+      ? [first, second]
+      : [second, first];
+  const known = new Set(programs.map(slugPart));
+  const carded = new Set(base.extraction.cards.map((card) => slugPart(card.name)));
+  const cards = [
+    ...base.extraction.cards,
+    ...other.extraction.cards.filter((card) => {
+      const name = slugPart(card.name);
+      return known.has(name) && !carded.has(name);
+    }),
+  ];
+  const listed = new Set(cards.map((card) => slugPart(card.name)));
+  const excluded = [...base.extraction.excluded, ...other.extraction.excluded].filter((entry) => {
+    const name = slugPart(entry.name);
+    if (listed.has(name)) return false;
+    listed.add(name);
+    return true;
+  });
+  const [a, b] = [first.response, second.response];
+  return {
+    ...base,
+    extraction: { ...base.extraction, cards, excluded },
+    response: {
+      ...base.response,
+      searches: [...a.searches, ...b.searches],
+      usage: {
+        inputTokens: a.usage.inputTokens + b.usage.inputTokens,
+        cachedInputTokens: a.usage.cachedInputTokens + b.usage.cachedInputTokens,
+        outputTokens: a.usage.outputTokens + b.usage.outputTokens,
+        reasoningTokens: a.usage.reasoningTokens + b.usage.reasoningTokens,
+      },
+      ms: a.ms + b.ms,
+      attempts: a.attempts + b.attempts,
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------

@@ -29,6 +29,11 @@
  * last extraction left out a program for the first time (importCamps keeps it for one more round;
  * this is the second look).
  *
+ * Asking again. When a new extraction has no card for one of the provider's live programs, the model
+ * is asked once more about those by name (askAboutMissing), with EXTRACT_TIMEOUT_MS of its own and
+ * only while the run has that long left. A program the second reply neither has nor excludes stays
+ * listed, however often that happens; the outcome names it (`unexplained`).
+ *
  * A failed check: none of the provider's own pages (its seeds) could be read. It keeps every fact
  * and the baseline, records check_error and doesn't advance checked_at; `npm run cron:health` lists
  * providers that have failed for two weeks. Any other page that can't be read no longer fails the
@@ -65,8 +70,11 @@ import providersFile from '@/data/camps/providers.json';
 import { campKeyFor, type CampCard, type Provider } from './contract';
 import {
   EXTRACTION_FINGERPRINT,
+  askAboutMissing,
   buildSourceBundle,
   extractProvider,
+  leftOut,
+  withoutCard,
   type SavedExtraction,
   type SourceBundle,
 } from './extract';
@@ -150,6 +158,10 @@ export interface RefreshOutcome {
   ms: number;
   /** Cards in the new extraction. */
   cards?: number;
+  /** Live programs the first reply had no card for, so the model was asked again. */
+  askedAgain?: string[];
+  /** Live programs with neither a card nor a confirmed reason in the end: they stay listed. */
+  unexplained?: string[];
 }
 
 export interface CheckOptions {
@@ -599,7 +611,7 @@ async function checkProvider(
   const started = Date.now();
   let pages = 0;
   const outcome = (
-    result: Pick<RefreshOutcome, 'outcome' | 'reason' | 'cards'>
+    result: Pick<RefreshOutcome, 'outcome' | 'reason' | 'cards' | 'askedAgain' | 'unexplained'>
   ): RefreshOutcome => ({ key: row.key, hot, pages, ms: Date.now() - started, ...result });
   // One signal for all of this provider's work: a timeout stops its page reads and model calls,
   // retries included. No disk cache: a refresh must read the pages as they are now.
@@ -681,15 +693,30 @@ async function checkProvider(
       return outcome({ outcome: 'deferred', reason: `${reason}; no time left to re-extract` });
 
     stopTimer = abortAfter(controller, EXTRACT_TIMEOUT_MS, 'extraction');
-    const run = await extractProvider(provider, today, {
+    const request = {
       fetcher,
       existingPrograms: stored.names,
       bundle: second.bundle,
       changed: [...(change?.added ?? []), ...onlyInFirst(first.bundle, second.bundle)]
         .slice(0, CHANGED_LINES_SHOWN)
         .map((line) => line.text),
-      signal,
-    });
+    };
+    let run = await extractProvider(provider, today, { ...request, signal });
+    stopTimer();
+    const live = [...stored.camps.values()]
+      .filter((camp) => camp.current)
+      .map((camp) => camp.card.name);
+    const timeToAsk = Date.now() + EXTRACT_TIMEOUT_MS <= options.endBy;
+    const askedAgain = timeToAsk ? withoutCard(live, run.extraction) : [];
+    // A time limit of its own: running out of it must not lose the first reply
+    run = await askAboutMissing(
+      run,
+      live,
+      provider,
+      today,
+      timeToAsk ? { ...request, signal: AbortSignal.timeout(EXTRACT_TIMEOUT_MS) } : null
+    );
+    const unexplained = leftOut(live, run.extraction);
     // A registration date whose page went unread this time isn't dropped on the model's silence
     const unreadUrls = new Set(second.failed);
     const cards = run.extraction.cards.map((card) =>
@@ -698,8 +725,8 @@ async function checkProvider(
 
     // Store the lines of what the next check will read: the registration pages of the cards as
     // they'll stand after the import (the first of two with one name; Matt's fixes applied; hidden
-    // ones left out; a program missing for the first time stays), so a page Sol newly cites isn't
-    // taken for a change next time.
+    // ones left out; a program missing for the first time, or without a reason, stays), so a page Sol
+    // newly cites isn't taken for a change next time.
     const after = new Map<string, StoredCamp>();
     for (const card of cards) {
       const campKey = campKeyFor(row.key, card.name);
@@ -714,7 +741,12 @@ async function checkProvider(
       });
     }
     for (const [campKey, camp] of stored.camps)
-      if (camp.current && !camp.missed && !after.has(campKey)) after.set(campKey, camp);
+      if (
+        camp.current &&
+        !after.has(campKey) &&
+        (!camp.missed || unexplained.includes(camp.card.name))
+      )
+        after.set(campKey, camp);
     const next = await buildSourceBundle(
       provider,
       fetcher,
@@ -736,7 +768,13 @@ async function checkProvider(
     };
     extractions.push(saved);
     await options.onExtracted?.(saved);
-    return outcome({ outcome: 're-extracted', reason, cards: cards.length });
+    return outcome({
+      outcome: 're-extracted',
+      reason,
+      cards: cards.length,
+      ...(askedAgain.length > 0 && { askedAgain }),
+      ...(unexplained.length > 0 && { unexplained }),
+    });
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     if (options.apply) await markFailed(row.key, reason);

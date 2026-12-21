@@ -39,6 +39,8 @@ export interface DayPlan {
   spots: SpotTruck[];
   /** Trucks with a stop */
   stopCount: number;
+  /** Those plus the trucks at their usual spot, which a holiday leaves out */
+  truckCount: number;
   /** The usual hours may not hold */
   holiday: boolean;
 }
@@ -86,16 +88,19 @@ export function planDay({ trucks, stops }: FoodTrucksData, date: string, now: Ea
         a.truck.name.localeCompare(b.truck.name, 'en')
     );
 
+  const holiday = isHoliday(date);
+  const atSpots = holiday ? [] : spots.map(({ truck }) => truck.key);
   return {
     date,
     places: [...places.values()],
     spots,
     stopCount: trucksWithStop.size,
-    holiday: isHoliday(date),
+    truckCount: new Set([...trucksWithStop, ...atSpots]).size,
+    holiday,
   };
 }
 
-/** "Open now" and "Done for today" at a usual spot. Neither on a holiday, when its hours may not hold. */
+/** "Open" and "Done" at a usual spot. Neither on a holiday, when its hours may not hold. */
 export function spotStatus(
   { periods }: SpotTruck,
   { date, holiday }: DayPlan,

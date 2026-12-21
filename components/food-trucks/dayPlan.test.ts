@@ -101,6 +101,22 @@ describe('spotStatus', () => {
   });
 });
 
+describe('truckCount', () => {
+  const counts = (date: string, visits: TruckStop[]) => {
+    const plan = planDay(data([night, lunch], visits), date, at('2026-12-17', '12:00'));
+    return [plan.truckCount, plan.stopCount];
+  };
+
+  it('counts a truck once when it makes a stop and is at its usual spot the same day', () => {
+    const early = stop({ truckKey: 'night', start: '12:00', end: '15:00' });
+    expect(counts('2026-12-18', [stop(), early])).toEqual([3, 2]);
+  });
+
+  it('leaves usual spots out on a holiday', () => {
+    expect(counts('2026-12-25', [stop({ date: '2026-12-25' })])).toEqual([1, 1]);
+  });
+});
+
 describe('mapPoints', () => {
   const trucks = [night, lunch, { ...lunch, key: 'rover', usualSpot: null } as FoodTruck];
   const byKey = new Map(trucks.map((entry) => [entry.key, entry]));

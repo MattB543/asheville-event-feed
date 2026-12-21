@@ -14,14 +14,14 @@ import { currentHours, reopensOn } from '@/lib/food-trucks/hours';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 import { directionsUrl, formatDay, formatHours, setUrlParams, stopId, weekHours } from './format';
 import type { RareTrucks } from './rare';
-import { RareTag } from './TruckLine';
+import { RARE_LABEL, RareTag } from './TruckLine';
 import TruckLinks from './TruckLinks';
 
 /** Stops on a card before "N more stops" */
 const STOPS_SHOWN = 2;
 
 /** The chip beside the cuisines */
-const RARE = 'Not here every week';
+const RARE = RARE_LABEL;
 type Chip = TruckCategory | typeof RARE;
 const CHIPS: Chip[] = [RARE, ...TRUCK_CATEGORIES];
 
@@ -118,7 +118,7 @@ export default function TruckDirectory({ data, today, rare, onPickStop }: TruckD
   }
 
   const grid = (list: typeof shown) => (
-    <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <ul className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       {list.map(({ truck, stops }) => (
         <TruckCard
           key={truck.key}
@@ -278,9 +278,12 @@ function TruckCard({
 
   return (
     <li className="flex min-w-0 flex-col rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
-      <h3 className="font-semibold text-gray-900 dark:text-gray-100">{truck.name}</h3>
+      <div className="flex items-start justify-between gap-2">
+        <h3 className="font-semibold text-gray-900 dark:text-gray-100">{truck.name}</h3>
+        {rare && <RareTag />}
+      </div>
       <p className="text-sm text-gray-600 dark:text-gray-400">{truck.serves ?? truck.category}</p>
-      {rare && <RareTag reason={truck.rare!} />}
+      {rare && <p className="text-sm text-gray-700 dark:text-gray-300">{truck.rare}</p>}
       {truck.note && <p className="mt-1 text-sm text-gray-700 dark:text-gray-300">{truck.note}</p>}
 
       {stops.length > 0 && (

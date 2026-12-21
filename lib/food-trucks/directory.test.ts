@@ -20,6 +20,17 @@ describe('the committed food truck data', () => {
     expect(bad).toEqual([]);
   });
 
+  it('keeps the small text under a truck to one line on a phone', () => {
+    const long = FOOD_TRUCKS.flatMap(({ rare, note, serves }) => [
+      // "Also here December 30" can follow this one
+      ...(rare && rare.length > 24 ? [rare] : []),
+      ...(note && note.length > 44 ? [note] : []),
+      // "Open" can come before this one
+      ...(serves && serves.length > 40 ? [serves] : []),
+    ]);
+    expect(long).toEqual([]);
+  });
+
   it('has every truck and place the sources name, and one source per key', () => {
     const trucks = new Set(FOOD_TRUCKS.map((truck) => truck.key));
     const places = new Set(FOOD_TRUCK_PLACES.map((place) => place.key));

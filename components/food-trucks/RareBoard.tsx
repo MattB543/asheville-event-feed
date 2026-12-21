@@ -30,7 +30,7 @@ export default function RareBoard({
       <p className="text-sm text-gray-300">
         These trucks only come to Asheville now and then. Catch them while they&apos;re here.
       </p>
-      <ul className="mt-3 grid gap-x-8 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="mt-3 grid gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
         {(all ? visits : visits.slice(0, SHOWN)).map(({ truck, stop, also }, index) => (
           <li
             key={truck.key}

@@ -8,7 +8,9 @@ const event = (title: string, startDate: string, more: Record<string, unknown> =
   id: `${String(++nextId).padStart(8, '0')}-0000-4000-8000-000000000000`,
   title,
   startDate,
-  location: 'Eulogy, 10 Buxton Ave, Asheville, NC',
+  source: 'AVL_TODAY',
+  tags: [] as string[] | null,
+  location: 'Eulogy, 10 Buxton Ave, Asheville, NC' as string | null,
   organizer: null,
   imageUrl: null as string | null,
   score: 5 as number | null,
@@ -51,6 +53,38 @@ describe('pickDiscoverEvents', () => {
     expect(picks.map(({ title }) => title)).toEqual(['Closest']);
   });
 
+  it('compares nothing with an event that has no score yet', () => {
+    const picks = run(
+      [
+        event('Closest', '2026-12-24T23:00:00Z', { similarity: 0.9, score: null }),
+        event('Scored', '2026-12-25T23:00:00Z', { score: 9 }),
+      ],
+      []
+    );
+    expect(picks.map(({ title }) => title)).toEqual(['Closest']);
+  });
+
+  it('keeps two venues with the same title apart', () => {
+    const elsewhere = event('Open Mic', '2026-12-22T23:00:00Z', {
+      location: 'The Odd, 1045 Haywood Rd, Asheville, NC',
+      similarity: 0.6,
+    });
+    const match = event('Open Mic', '2027-01-12T23:00:00Z', { similarity: 0.95 });
+    expect(run([elsewhere, match], [])[0].id).toBe(match.id);
+  });
+
+  it('suggests no online events or camps, and claims no place it does not know', () => {
+    const picks = run(
+      [
+        event('Zoom Class', '2026-12-24T23:00:00Z', { location: 'Online', similarity: 0.95 }),
+        event('Camp', '2026-12-24T23:00:00Z', { source: 'CAMPS', similarity: 0.94 }),
+        event('Somewhere', '2026-12-24T23:00:00Z', { location: null }),
+      ],
+      []
+    );
+    expect(picks.map(({ title, venue }) => [title, venue])).toEqual([['Somewhere', '']]);
+  });
+
   it('shows a weekly event once, on its soonest date', () => {
     const later = event('Storytime', '2027-01-12T15:00:00Z', { similarity: 0.98 });
     const soonest = event('Storytime', '2026-12-29T15:00:00Z', { similarity: 0.95 });
@@ -70,6 +104,12 @@ describe('pickDiscoverEvents', () => {
       'Godsmack: #2 in the next 30 days',
       'Avett: #3 in the next 30 days',
     ]);
+  });
+
+  it("leaves out yesterday's event even when its time is unknown", () => {
+    const yesterday = event('Yesterday', '2026-12-20T17:00:00Z', { timeUnknown: true });
+    const today = event('Today', '2026-12-21T14:00:00Z', { timeUnknown: true });
+    expect(run([], [yesterday, today]).map(({ title }) => title)).toEqual(['Today']);
   });
 
   it('leaves out Top 30 dates that began, and the event being viewed', () => {

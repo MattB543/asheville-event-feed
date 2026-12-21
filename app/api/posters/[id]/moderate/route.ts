@@ -135,9 +135,10 @@ async function runTakedown(uploadId: string, reviewedAt: Date | null): Promise<n
       .where(eq(posterUploads.id, uploadId));
   } finally {
     // Hides happen first, so a later failure must not leave the feed caches
-    // serving events that are already hidden in the database.
+    // serving events that are already hidden in the database. Immediately, or the
+    // next visitor could still be shown the denied poster.
     if (hiddenCount > 0) {
-      invalidateEventsCache();
+      invalidateEventsCache({ immediately: true });
     }
   }
 

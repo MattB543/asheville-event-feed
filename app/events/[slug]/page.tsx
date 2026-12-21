@@ -125,7 +125,7 @@ export default async function EventPage({ params }: PageProps) {
   // An event that isn't coming up gets suggestions, which the page can do without
   const [similar, top30] = await Promise.all([
     // More for the suggestions: a weekly event's own dates can fill the first 50
-    getSimilarEvents(event.id, pageState === 'upcoming' ? 50 : 200),
+    getSimilarEvents(event.id, pageState === 'upcoming' ? 50 : 100),
     pageState === 'upcoming'
       ? []
       : getRankedTop30().catch((error: unknown) => {
@@ -156,6 +156,7 @@ export default async function EventPage({ params }: PageProps) {
         event={serializeEvent(event)}
         eventPageUrl={eventUrl}
         pageState={pageState}
+        inFeed={isLiveEvent(event)}
         notice={eventPageNotice(event, pageState)}
         discoverPicks={discoverPicks}
         similarEvents={similar.slice(0, 50)}

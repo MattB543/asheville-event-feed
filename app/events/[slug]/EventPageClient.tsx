@@ -72,6 +72,8 @@ interface EventPageClientProps {
   };
   eventPageUrl: string;
   pageState: EventPageState;
+  /** False for a row the lists leave out, such as a duplicate: saving it won't show it in Your feed */
+  inFeed: boolean;
   /** Why the event isn't coming up; null when it is */
   notice?: string | null;
   discoverPicks?: DiscoverPick[];
@@ -86,6 +88,7 @@ export default function EventPageClient({
   event,
   eventPageUrl,
   pageState,
+  inFeed,
   notice = null,
   discoverPicks = [],
   similarEvents = [],
@@ -236,7 +239,7 @@ export default function EventPageClient({
           onTop30Calendar={() => setTop30CalendarOpen(true)}
           afterActions={
             <p role="status" className="text-sm text-gray-600 dark:text-gray-400">
-              {justSaved && isUpcoming && (
+              {justSaved && isUpcoming && inFeed && (
                 <span className="mt-3 block">
                   Saved ·{' '}
                   <IntentLink
@@ -313,7 +316,9 @@ export default function EventPageClient({
         </p>
       </footer>
 
-      <Top30CalendarModal isOpen={top30CalendarOpen} onClose={() => setTop30CalendarOpen(false)} />
+      {top30CalendarOpen && (
+        <Top30CalendarModal isOpen onClose={() => setTop30CalendarOpen(false)} />
+      )}
 
       {/* Similar Event Modal */}
       {selectedSimilarEvent && (

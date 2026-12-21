@@ -93,6 +93,7 @@ export default function EventContent({
   const [isHeartAnimating, setIsHeartAnimating] = useState(false);
   const [showOriginalDescription, setShowOriginalDescription] = useState(false);
   const calendarMenuRef = useRef<HTMLDivElement>(null);
+  const calendarButtonRef = useRef<HTMLButtonElement>(null);
 
   const startDate =
     typeof event.startDate === 'string' ? new Date(event.startDate) : event.startDate;
@@ -361,7 +362,9 @@ export default function EventContent({
             {showCalendar && (
               <div className="relative" ref={calendarMenuRef}>
                 <button
+                  ref={calendarButtonRef}
                   onClick={() => setCalendarMenuOpen(!calendarMenuOpen)}
+                  aria-expanded={calendarMenuOpen}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-brand-600 hover:bg-brand-700 text-white text-sm rounded-lg border border-brand-600 hover:border-brand-700 font-medium transition-colors cursor-pointer"
                 >
                   <CalendarPlus2 size={15} />
@@ -399,6 +402,8 @@ export default function EventContent({
                     {onTop30Calendar && (
                       <button
                         onClick={() => {
+                          // The dialog hands focus back here, not to a menu item that's gone
+                          calendarButtonRef.current?.focus();
                           setCalendarMenuOpen(false);
                           onTop30Calendar();
                         }}

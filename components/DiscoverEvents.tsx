@@ -92,7 +92,7 @@ export function DiscoverCard({
                     {pick.title}
                   </span>
                   <span className="block text-sm text-gray-600 dark:text-gray-400 truncate">
-                    {pick.date} · {pick.venue}
+                    {[pick.date, pick.venue].filter(Boolean).join(' · ')}
                   </span>
                 </span>
               </IntentLink>

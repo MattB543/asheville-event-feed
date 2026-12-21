@@ -171,6 +171,50 @@ describe('findDuplicates', () => {
     }
   });
 
+  it('keeps one venue’s showings on a day apart, but not a copy with the wrong hour', () => {
+    // 2026-11-05 at that hour, Eastern
+    const show = (id: string, source: string, title: string, hour: number, minute = 0) =>
+      event({
+        id,
+        source,
+        title,
+        organizer: source === 'EVENTBRITE' ? 'Modelface Comedy' : 'RAD Brewing Co',
+        location: 'RAD Brewing Co, 13 Mystery St, Asheville, NC',
+        startDate: new Date(Date.UTC(2026, 10, 5, hour + 5, minute)),
+      });
+    const merged = (...rows: ReturnType<typeof show>[]) => findDuplicates(rows).length > 0;
+
+    // One word in common, besides the venue's name
+    const mic = show('mic', 'MEETUP', 'Comedy Open Mic at RAD Brewing', 18, 30);
+    expect(merged(mic, show('a', 'EVENTBRITE', 'RAD Brewing: Comedy Insurrection', 20))).toBe(
+      false
+    );
+    // Labelled as one of two, by either source
+    const early = show('early', 'AVL_TODAY', 'Drew Morgan Comedy Special', 18);
+    const late = show('late', 'EVENTBRITE', 'Drew Morgan Comedy Special (late show)', 20, 30);
+    expect(merged(early, late)).toBe(false);
+    // One source lists it twice
+    expect(merged(early, { ...early, id: 'b', startDate: late.startDate })).toBe(false);
+
+    // Two sources disagreeing on the hour, one giving none (midnight), or doors against showtime
+    expect(merged(early, show('c', 'EVENTBRITE', 'Drew Morgan Comedy Special', 20))).toBe(true);
+    expect(merged(late, show('d', 'AVL_TODAY', 'Drew Morgan', 0))).toBe(true);
+    expect(merged(late, show('e', 'AVL_TODAY', 'Drew Morgan', 19, 30))).toBe(true);
+  });
+
+  it('needs more than the occasion in common to match two places', () => {
+    const party = (id: string, title: string, place: string) =>
+      event({ id, title, organizer: place, location: `${place}, Asheville, NC`, source: id });
+    const lookout = party('a', "New Year's Eve 2027 at Lookout!", 'Lookout Brewing');
+    const still = party('b', "New Year's Eve 2027 at Wildwood Still", 'Wildwood Still');
+    expect(findDuplicates([lookout, still])).toEqual([]);
+    // The act is the same: one source just has another name for the place
+    const act = "New Year's Eve with Abbey Elmore Band";
+    expect(findDuplicates([party('a', act, 'Oklawaha'), party('b', act, 'Downtown')])).toHaveLength(
+      1
+    );
+  });
+
   it('keeps the venue’s own listing over a copy of it, filling its gaps', () => {
     const own = atVenue(
       'own',

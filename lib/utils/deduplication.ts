@@ -6,11 +6,14 @@
  * B) Exact same title + Same start time + Descriptions share 10+ significant words
  *    (catches same event posted by different sources with different organizer names)
  * C) Same start time + Titles share N+ consecutive significant words in the same order
- *    (N depends on title length: 2 for short, 3 for medium, 4 for long titles)
+ *    (N depends on title length: 2 for short, 3 for medium, 4 for long titles). At two venues
+ *    they must share more than the occasion: every bar has a "New Year's Eve" at 8
  * D) Same venue (from location/organizer) + Same date + Share 2+ significant title words
  *    (catches cross-source duplicates where organizer differs but venue is same)
  * E) Known venue + Same date + Any title word overlap
  *    (catches venue-specific events across sources with different naming)
+ *
+ * D and E don't look at the hour, so `isSeparateShowing` first rules out two shows on one day.
  *
  * When duplicates are found:
  * 1. Keep the event with a known price (not "Unknown")
@@ -168,6 +171,13 @@ const STOP_WORDS = new Set([
   'avl',
   'wnc',
 ]);
+
+// Words that say what kind of night it is, not whose: they can't match two venues' events
+const OCCASION_WORDS = new Set(
+  'new year years eve nye christmas holiday day halloween thanksgiving valentine valentines patrick patricks party celebration bash dinner meal brunch open mic trivia karaoke live music spring summer winter fall break camp'.split(
+    ' '
+  )
+);
 
 /**
  * Extract significant words from a title.
@@ -398,13 +408,44 @@ function streetName(location: string | null | undefined): string | undefined {
     )?.[1];
 }
 
+/** Title words two rows share, leaving out the venue's name: "Jazz at RAD Brewing" shares nothing with "Trivia at RAD Brewing" */
+function countTellingWords(event1: ShowingForDedup, event2: ShowingForDedup): number {
+  const venueWords = extractWords(`${event1.location ?? ''} ${event2.location ?? ''}`);
+  const words2 = extractWords(event2.title);
+  return [...extractWords(event1.title)].filter((w) => words2.has(w) && !venueWords.has(w)).length;
+}
+
+/** What `isSeparateShowing` reads of a row */
+export type ShowingForDedup = Pick<EventForDedup, 'title' | 'source' | 'location' | 'startDate'>;
+
+const SHOWING_LABEL = /\b(early|late|matinee|matinée)\b/i;
+
+/**
+ * Whether two rows' start times say they are different shows, not two listings of one: a matinee
+ * and an evening performance, an early and a late set, a workshop and the show after it. Only a
+ * gap of over an hour counts (sources mix up doors and showtime), and midnight is no time at all:
+ * sources use it when they don't know. Beyond that a wrong time is common enough that two sources
+ * still match on two title words, but one source doesn't list a single show at two times.
+ */
+export function isSeparateShowing(event1: ShowingForDedup, event2: ShowingForDedup): boolean {
+  const apart = Math.abs(event1.startDate.getTime() - event2.startDate.getTime());
+  if (apart <= 60 * 60 * 1000) return false;
+  if ([event1, event2].some((event) => getTimeKey(event.startDate).endsWith('T00:00')))
+    return false;
+  if (event1.source === event2.source) return true;
+  if (SHOWING_LABEL.test(event1.title) || SHOWING_LABEL.test(event2.title)) return true;
+  return (
+    normalizeTitle(event1.title) !== normalizeTitle(event2.title) &&
+    countTellingWords(event1, event2) < 2
+  );
+}
+
 /**
  * A venue's own calendar lists each event once, so two of these rows are the same event only when
  * the venue, title and time are (an act can play an early and a late set). Otherwise every venue's
  * New Year's Eve party becomes one, and the Art Museum's talk and yoga class merge over the word
- * "art". Another source's row can't match one on a different street; an unknown street decides
- * nothing, since many sources give only a name. Nor can it match on the venue's own name alone, or
- * over an hour away on a single other word: the 5 PM comedy workshop isn't the 7 PM comedy show.
+ * "art". Another source's row can't match one on a different street (an unknown street decides
+ * nothing, since many sources give only a name), nor on the venue's own name alone.
  */
 function isVenueCalendarConflict(
   event1: PreparedEventForDedup,
@@ -420,19 +461,19 @@ function isVenueCalendarConflict(
     );
   }
   if (!own1 && !own2) return false;
-  if (event1.normTitle !== event2.normTitle) {
-    // Both rows' names for the venue: "RAD Brewing Co" is also "River Arts District Brewing"
-    const [own, copy] = own1 ? [event1, event2] : [event2, event1];
-    const venueWords = extractWords(`${own.organizer} ${copy.location ?? ''}`);
-    const shared = [...event1.titleWordSet].filter(
-      (word) => event2.titleWordSet.has(word) && !venueWords.has(word)
-    ).length;
-    const apart = Math.abs(event1.startDate.getTime() - event2.startDate.getTime());
-    if (shared < (apart > 60 * 60 * 1000 ? 2 : 1)) return true;
-  }
+  if (event1.normTitle !== event2.normTitle && countTellingWords(event1, event2) === 0) return true;
   const street1 = streetName(event1.location);
   const street2 = streetName(event2.location);
   return Boolean(street1 && street2 && street1 !== street2);
+}
+
+/** Two rows that are never the same event, whatever the methods below make of their titles. */
+function isConflict(event1: PreparedEventForDedup, event2: PreparedEventForDedup): boolean {
+  return (
+    isMultiSiteLocationConflict(event1, event2) ||
+    isVenueCalendarConflict(event1, event2) ||
+    isSeparateShowing(event1, event2)
+  );
 }
 
 /**
@@ -713,22 +754,21 @@ export function findDuplicates(events: EventForDedup[]): DuplicateGroup[] {
 
       if (candidateIds.size === 0) continue;
 
+      // Nearest start time first, so a copy with the wrong hour can't take the place of the right one
+      const timeOff = (event: PreparedEventForDedup) =>
+        Math.abs(event.startDate.getTime() - event1.startDate.getTime());
       const candidates = Array.from(candidateIds)
         .map((id) => eventById.get(id))
         .filter((event): event is PreparedEventForDedup => Boolean(event))
-        .sort((a, b) => a.index - b.index);
+        .sort((a, b) => timeOff(a) - timeOff(b) || a.index - b.index);
 
       for (const event2 of candidates) {
         if (processed.has(event2.id)) continue;
         // Checked against every row already in the group, so a third-party copy
         // can't pull two branches into one group.
         if (
-          isMultiSiteLocationConflict(event1, event2) ||
-          isVenueCalendarConflict(event1, event2) ||
-          duplicates.some(
-            ({ event }) =>
-              isMultiSiteLocationConflict(event, event2) || isVenueCalendarConflict(event, event2)
-          )
+          isConflict(event1, event2) ||
+          duplicates.some(({ event }) => isConflict(event, event2))
         ) {
           continue;
         }
@@ -780,7 +820,16 @@ export function findDuplicates(events: EventForDedup[]): DuplicateGroup[] {
         // Method C: Same time + N+ consecutive significant words in title (N based on length)
         // (Relaxed for short titles)
         if (!matchedMethod && sameTime) {
-          if (titlesShareOrderedWordsPrepared(event1.titleWordsOrdered, event2.titleWordsOrdered)) {
+          if (
+            titlesShareOrderedWordsPrepared(event1.titleWordsOrdered, event2.titleWordsOrdered) &&
+            (sameVenue ||
+              [...event1.titleWordSet].some(
+                (word) =>
+                  event2.titleWordSet.has(word) &&
+                  !OCCASION_WORDS.has(word) &&
+                  !/^20\d\d$/.test(word)
+              ))
+          ) {
             matchedMethod = 'C';
           }
         }

@@ -1061,12 +1061,13 @@ links here (a rotating tab, see Group Directory's header note).
   (`INSTAGRAM_ACCESS_TOKEN`, `INSTAGRAM_USER_ID`; without them these sources are left out). The
   token needs `instagram_manage_insights`. It sees business and creator accounts only:
   `NOT_READABLE` lists the trucks it can't. Each account is a source of its own: 10 venues, and
-  every truck with an account and no usual spot. A run makes 60 requests. Meta counts them over a
-  rolling hour (`x-app-usage`; 129 used about half, by calls and by time) and counts refused ones
-  too, so after its first refusal (`#4`) the reader asks nothing for an hour: don't run it by hand
-  several times in a row. Posting is counted separately. Claude reads captions and pictures of month
-  calendars; a name must be in the caption unless the post's picture was read. A set of posts is
-  read once (`unstable_cache`), about $0.23 for all of them.
+  every truck with an account and no usual spot. A run makes 60 requests, which took about three
+  quarters of what Meta allows in a rolling hour (`x-app-usage`, 2026-12-21), so there is little
+  room for more accounts. Refused requests count too, so after its first refusal (`#4`) the reader
+  asks nothing for an hour: don't run it by hand several times in a row. Posting is counted
+  separately. Claude reads captions and pictures of month calendars; a name must be in the caption
+  unless the post's picture was read. A set of posts is read once (`unstable_cache`), about $0.23
+  for all of them.
 - `npm run food-trucks:refresh -- --dry-run` reads without a database (`--only <key>` for one source);
   writing to a database that isn't local needs `--live`. It exits 1 when any source fails. The script
   doesn't clear the page's hour-long cache; the cron does.

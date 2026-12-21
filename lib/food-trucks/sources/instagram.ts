@@ -54,6 +54,9 @@ const MOST_PICTURES = 3;
 const SAYS_SCHEDULE = /schedule|calendar|line ?up|where to find|find us|dates/i;
 const SAYS_WHEN =
   /\b(?:today|tonight|tomorrow|this week(?:end)?|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{1,2}[/.]\d{1,2})\b/i;
+/** Names a day some other way than "today" or "tomorrow" */
+const NAMES_A_DAY =
+  /\b(?:(?:mon|tues?|wed(?:nes)?|thur?s?|fri|sat(?:ur)?|sun)(?:day)?s?|week(?:end)?|(?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[a-z]*\.? \d{1,2}|\d{1,2}[/.]\d{1,2}|\d{1,2}(?:st|nd|rd|th))\b/i;
 const SAYS_TRUCK = /truck|🚚/i;
 
 export interface Post {
@@ -242,6 +245,11 @@ export function stopsFromReply(
     };
     if (!post || !written) return drop('a stop with no post or name');
     if (stop.date < post.date) return drop('a date from before the post');
+    // "Tomorrow" in Saturday's post, read on Monday, is Sunday: Claude has made it Monday
+    const furthest = addDays(post.date, 1);
+    if (stop.date > furthest && !pictured.has(stop.post) && !NAMES_A_DAY.test(post.caption)) {
+      return drop('a day the post does not name');
+    }
     // A picture can't be checked against its caption
     const inCaption = lettersOf(post.caption).includes(lettersOf(written));
     if (!inCaption && !pictured.has(stop.post)) return drop('a name that is not in the post');

@@ -103,6 +103,16 @@ describe('stopsFromReply', () => {
     expect(stopsFromReply(truck, posts, none, drops, range)).toEqual([]);
   });
 
+  it('holds "tomorrow" to the day after the post', () => {
+    const posts = [
+      post('We’re off today. At theradbrewco tomorrow from 1-8', { date: '2026-12-20' }),
+    ];
+    const read = (date: string) =>
+      stopsFromReply(truck, posts, none, [stop({ place: 'theradbrewco', date })], range);
+    expect(read('2026-12-21')).toMatchObject([{ placeName: 'RAD Brewing' }]);
+    expect(read('2026-12-22')).toEqual([]);
+  });
+
   it('takes a name that is only in the picture, when the picture was read', () => {
     const posts = [post('December schedule!')];
     const stops = [stop({ place: 'New Belgium' })];

@@ -22,6 +22,9 @@ const problems: string[] = [];
 const hr = (c = '-') => console.log(c.repeat(74));
 const fmtAge = (h: number) => (h < 48 ? `${h.toFixed(1)}h` : `${(h / 24).toFixed(1)}d`);
 
+// Jobs whose schedule isn't evenly spaced: their longest normal gap, in hours
+const LONGEST_NORMAL_GAP: Record<string, number> = { 'food-trucks': 12 };
+
 async function jobSummary() {
   console.log(`\nJOB RUNS — last ${DAYS} days`);
   hr();
@@ -72,7 +75,8 @@ async function jobSummary() {
     const median = r.median_gap ?? 0;
     const max = r.max_gap ?? 0;
     // A skipped run shows up as a gap well over the normal cadence.
-    const missed = median > 0 && max > median * 1.75;
+    const longest = LONGEST_NORMAL_GAP[r.job_name];
+    const missed = median > 0 && max > (longest ? longest * 1.25 : median * 1.75);
     const gapNote = median > 0 ? `${median.toFixed(1)}h typical` : 'n/a';
     console.log(
       r.job_name.padEnd(15) +
@@ -561,6 +565,59 @@ async function campsRefresh() {
   }
 }
 
+// Food truck schedules (lib/food-trucks/refresh.ts), three times a day. A source that fails keeps
+// its old stops for a week, so nothing on the page shows it.
+const FOOD_TRUCKS_MAX_AGE_HOURS = 14;
+
+async function foodTrucks() {
+  console.log(`\nFOOD TRUCKS — last ${DAYS} days`);
+  hr();
+  const [last] = await sql<{ age_hours: number | null }[]>`
+    select (extract(epoch from (now() - max(started_at))) / 3600)::float8 as age_hours
+    from cron_job_runs where job_name = 'food-trucks'`;
+  if (last.age_hours === null) {
+    console.log('(no food-trucks runs yet: not deployed?)');
+    return;
+  }
+  if (last.age_hours > FOOD_TRUCKS_MAX_AGE_HOURS) {
+    problems.push(`food-trucks: last run ${fmtAge(last.age_hours)} ago (runs 3x a day).`);
+  }
+
+  const runs = await sql<{ result: Record<string, unknown> | null }[]>`
+    select result from cron_job_runs
+    where job_name = 'food-trucks' and started_at > now() - make_interval(days => ${DAYS})
+    order by started_at desc`;
+  const failures = new Map<string, { n: number; error: string }>();
+  for (const run of runs) {
+    for (const s of (run.result?.sources as
+      | { key: string; ok: boolean; error?: string }[]
+      | undefined) ?? []) {
+      if (s.ok) continue;
+      const prev = failures.get(s.key);
+      // Newest first, so the first error seen is the latest
+      failures.set(s.key, { n: (prev?.n ?? 0) + 1, error: prev?.error ?? s.error ?? 'unknown' });
+    }
+  }
+  console.log(`Runs: ${runs.length}; stops read on the last one: ${runs[0]?.result?.stops ?? '?'}`);
+  for (const [key, { n, error }] of failures) {
+    console.log(`  ${key.padEnd(28)} failed x${n}: ${error.slice(0, 40)}`);
+    problems.push(`Food truck source "${key}" failed ${n}x: ${error.slice(0, 60)}`);
+  }
+
+  // Names to add to data/food-trucks (often as an alias), or entries that aren't trucks at all
+  for (const [what, name, key] of [
+    ['Trucks', 'truck_name', 'truck_key'],
+    ['Places', 'place_name', 'place_key'],
+  ]) {
+    const unmatched = await sql<{ name: string }[]>`
+      select distinct ${sql(name)} || ' (' || source || ')' as name from food_truck_stops
+      where ${sql(key)} is null and stop_date >= current_date order by 1`;
+    if (unmatched.length > 0) {
+      console.log(`${what} not in the directory: ${unmatched.map((row) => row.name).join(', ')}`);
+    }
+  }
+}
+
 async function main() {
   console.log('='.repeat(74));
   console.log(`CRON HEALTH  —  generated ${new Date().toISOString()}`);
@@ -573,6 +630,7 @@ async function main() {
   await enrichment();
   await news();
   await campsRefresh();
+  await foodTrucks();
 
   console.log('\n' + '='.repeat(74));
   if (problems.length === 0) {

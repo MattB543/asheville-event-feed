@@ -36,6 +36,8 @@ export interface UsualSpot {
   lng: number | null;
   /** Empty when the hours aren't published */
   hours: OpenHours[];
+  /** Dates it's closed whatever the hours say, inclusive: a holiday break, or its off season */
+  closed?: { from: string; to: string }[];
   /** Where the spot and hours were read */
   sourceUrl: string;
   /** When someone last read them, `YYYY-MM-DD` */

@@ -1,0 +1,99 @@
+import type { OpenHours, TruckStop, UsualSpot } from '@/lib/food-trucks/types';
+
+/** Dates, times and links as /food-trucks shows them. No I/O: the server and the browser both use it. */
+
+const DAY = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'UTC',
+  weekday: 'long',
+  month: 'long',
+  day: 'numeric',
+});
+
+/** '2026-12-26' -> { weekday: 'Saturday', monthDay: 'December 26' } */
+export function dayParts(date: string): { weekday: string; monthDay: string } {
+  const [weekday, monthDay] = DAY.format(new Date(`${date}T00:00:00Z`)).split(', ');
+  return { weekday, monthDay };
+}
+
+/** '2026-12-26' -> 'Saturday, December 26' */
+export function formatDay(date: string): string {
+  const { weekday, monthDay } = dayParts(date);
+  return `${weekday}, ${monthDay}`;
+}
+
+/** '16:30' -> ['4:30', 'PM'] */
+function clock(time: string): [string, string] {
+  const [hour, minute] = time.split(':').map(Number);
+  const text = `${hour % 12 || 12}${minute ? `:${String(minute).padStart(2, '0')}` : ''}`;
+  return [text, hour < 12 ? 'AM' : 'PM'];
+}
+
+const formatTime = (time: string) => (time === '00:00' ? 'midnight' : clock(time).join(' '));
+
+/** '4–8 PM', '11 AM–8 PM', 'From 4 PM', 'Until 8 PM'; null when neither time is known */
+export function formatHours(start: string | null, end: string | null): string | null {
+  if (!start) return end && `Until ${formatTime(end)}`;
+  if (!end) return `From ${formatTime(start)}`;
+  if (start === end) return 'All day';
+  const [startText, startHalf] = clock(start);
+  const sameHalf = start !== '00:00' && end !== '00:00' && startHalf === clock(end)[1];
+  return `${sameHalf && start < end ? startText : formatTime(start)}–${formatTime(end)}`;
+}
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const FROM_MONDAY = [1, 2, 3, 4, 5, 6, 0];
+
+/** A week of hours with matching days run together: ['Tuesday–Saturday, 11 AM–8 PM', 'Sunday, 12–6 PM'] */
+export function weekHours(hours: OpenHours[]): string[] {
+  const runs: { first: number; last: number; text: string }[] = [];
+  let previousDay = '';
+  for (const day of FROM_MONDAY) {
+    const text = hours
+      .filter((period) => period.day === day)
+      .sort((a, b) => a.open.localeCompare(b.open))
+      .map((period) => formatHours(period.open, period.close))
+      .join(' and ');
+    if (text && text === previousDay) runs[runs.length - 1].last = day;
+    else if (text) runs.push({ first: day, last: day, text });
+    previousDay = text;
+  }
+  return runs.map(({ first, last, text }) => {
+    if (first === 1 && last === 0) return `Every day, ${text}`;
+    const days = first === last ? WEEKDAYS[first] : `${WEEKDAYS[first]}–${WEEKDAYS[last]}`;
+    return `${days}, ${text}`;
+  });
+}
+
+/** Google Maps directions: by address when there is one, then the exact point, then the name */
+export function directionsUrl(place: TruckStop['place'] | UsualSpot): string {
+  const point = place.lat !== null && place.lng !== null ? `${place.lat},${place.lng}` : null;
+  const destination =
+    place.address ?? point ?? [place.name, place.town, 'NC'].filter(Boolean).join(', ');
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`;
+}
+
+/** The address with its town, unless the address already names it */
+export function addressLine(place: { address: string | null; town: string | null }): string | null {
+  const { address, town } = place;
+  if (!address) return town;
+  return !town || address.toLowerCase().includes(town.toLowerCase())
+    ? address
+    : `${address}, ${town}`;
+}
+
+/** Puts this page's params in the address bar without asking the server again; null removes one */
+export function setUrlParams(changes: Record<string, string | null>) {
+  const params = new URLSearchParams(window.location.search);
+  for (const [name, value] of Object.entries(changes)) {
+    if (value) params.set(name, value);
+    else params.delete(name);
+  }
+  const query = params.toString();
+  if (query === window.location.search.replace(/^\?/, '')) return;
+  const { pathname, hash } = window.location;
+  window.history.replaceState(
+    window.history.state,
+    '',
+    `${pathname}${query && `?${query}`}${hash}`
+  );
+}

@@ -1,0 +1,128 @@
+/* The awning over the day's trucks: 28px stripes, each ending in its own scallop */
+.truck-awning {
+  --stripe: 28px;
+  --drop: 13px;
+  height: 40px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--awning-a) 0 var(--stripe),
+    var(--awning-b) var(--stripe) calc(var(--stripe) * 2)
+  );
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - var(--drop)) no-repeat,
+    radial-gradient(
+        ellipse 50% var(--drop) at 50% calc(100% - var(--drop)),
+        #000 97%,
+        transparent 100%
+      )
+      0 0 / var(--stripe) 100% repeat-x;
+  --awning-a: #d4623c;
+  --awning-b: #fdf0eb;
+}
+
+.dark .truck-awning {
+  --awning-a: #b4532f;
+  --awning-b: #e9d5c9;
+}
+
+/* A menu board's dots between a truck and its hours */
+.truck-leader {
+  flex: 1 1 1rem;
+  min-width: 1rem;
+  height: 0.3em;
+  background: radial-gradient(circle, currentcolor 1px, transparent 1.4px) right center / 6px 4px
+    repeat-x;
+}
+
+/* Map. The .truck-map prefix outranks leaflet.css, which loads later with the map */
+.truck-map .leaflet-container {
+  font: inherit;
+  background: #e5e7eb;
+}
+
+.dark .truck-map .leaflet-container {
+  background: #1f2937;
+}
+
+.dark .truck-map .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) saturate(0.5) contrast(0.85);
+}
+
+.truck-map .leaflet-container:focus-visible,
+.truck-map .leaflet-marker-icon:focus-visible,
+.truck-map .leaflet-popup-content:focus-visible {
+  outline: 3px solid var(--color-brand-500);
+  outline-offset: 1px;
+}
+
+.truck-map .leaflet-container a {
+  color: var(--color-brand-700);
+}
+
+.truck-map .truck-pin {
+  display: grid;
+  place-items: center;
+}
+
+.truck-map .truck-pin span {
+  display: grid;
+  place-items: center;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.45);
+}
+
+.truck-map .truck-pin-stop span {
+  width: 32px;
+  height: 32px;
+  background: #b4532f;
+}
+
+.truck-map .truck-pin-spot span {
+  width: 18px;
+  height: 18px;
+  font-size: 10px;
+  background: var(--color-brand-600);
+}
+
+.truck-map .leaflet-popup-content {
+  margin: 12px 28px 12px 14px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.truck-map .leaflet-control-attribution {
+  font-size: 11px;
+}
+
+.truck-map .leaflet-popup-content li {
+  margin-top: 4px;
+}
+
+.dark .truck-map .leaflet-popup-content-wrapper,
+.dark .truck-map .leaflet-popup-tip,
+.dark .truck-map .leaflet-bar a {
+  background: #111827;
+  color: #f3f4f6;
+}
+
+.dark .truck-map .leaflet-bar a {
+  border-color: #374151;
+}
+
+.dark .truck-map .leaflet-popup-content a {
+  color: var(--color-brand-300);
+}
+
+.dark .truck-map .leaflet-control-attribution {
+  background: rgb(17 24 39 / 0.85);
+  color: #d1d5db;
+}
+
+.dark .truck-map .leaflet-control-attribution a {
+  color: var(--color-brand-300);
+}

@@ -1,0 +1,120 @@
+'use client';
+
+import { useEffect, useRef } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+
+/** One spot on the map, with every truck that's there that day */
+export interface MapPoint {
+  lat: number;
+  lng: number;
+  name: string;
+  directionsUrl: string;
+  /** False when all its trucks are just at their usual spot */
+  hasStop: boolean;
+  trucks: { name: string; hours: string }[];
+}
+
+const ASHEVILLE: L.LatLngTuple = [35.5951, -82.5515];
+const TRUCK_ICON =
+  '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>';
+
+/** Built from text nodes, never HTML: the names come from other people's calendars. */
+function popupContent(point: MapPoint): HTMLElement {
+  const root = document.createElement('div');
+  const title = document.createElement('strong');
+  title.textContent = point.name;
+  const list = document.createElement('ul');
+  for (const truck of point.trucks) {
+    const item = document.createElement('li');
+    item.textContent = `${truck.name}: ${truck.hours}`;
+    list.append(item);
+  }
+  const link = document.createElement('a');
+  link.href = point.directionsUrl;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = 'Directions';
+  link.style.cssText = 'display:inline-block;margin-top:8px;font-weight:600';
+  root.append(title, list, link);
+  return root;
+}
+
+/** Leaflet needs the browser, so this is only ever loaded through next/dynamic with `ssr: false`. */
+export default function TruckMap({ points }: { points: MapPoint[] }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<L.Map | null>(null);
+
+  useEffect(() => {
+    const map = L.map(boxRef.current!, {
+      center: ASHEVILLE,
+      zoom: 11,
+      // The page keeps the mouse wheel and one-finger swipes. Two fingers still move and zoom the
+      // map: with dragging off, Leaflet's own CSS leaves a single finger to the browser.
+      scrollWheelZoom: false,
+      dragging: !window.matchMedia('(pointer: coarse)').matches,
+      zoomAnimation: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    });
+    map.attributionControl.setPrefix(false);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    }).addTo(map);
+    mapRef.current = map;
+    return () => {
+      map.remove();
+      mapRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const markers = points.map((point) => {
+      const size = point.hasStop ? 32 : 24;
+      const count = point.trucks.length;
+      const label = `${point.name}: ${point.trucks.map((truck) => truck.name).join(', ')}`;
+      const marker = L.marker([point.lat, point.lng], {
+        title: label,
+        zIndexOffset: point.hasStop ? 1000 : 0,
+        icon: L.divIcon({
+          className: `truck-pin ${point.hasStop ? 'truck-pin-stop' : 'truck-pin-spot'}`,
+          iconSize: [size, size],
+          html: `<span>${count > 1 ? count : point.hasStop ? TRUCK_ICON : ''}</span>`,
+        }),
+      })
+        .bindPopup(popupContent(point), { maxWidth: 240, closeButton: true })
+        .addTo(map);
+      marker.getElement()?.setAttribute('aria-label', label);
+      // The popup sits after every pin in the page, so a keyboard has to be taken there and back
+      marker.on('popupopen', ({ popup }) => {
+        const element = popup.getElement()!;
+        element.onkeydown = (event) => {
+          if (event.key === 'Escape') marker.closePopup();
+        };
+        const content = element.querySelector<HTMLElement>('.leaflet-popup-content')!;
+        content.tabIndex = -1;
+        content.focus({ preventScroll: true });
+      });
+      marker.on('popupclose', ({ popup }) => {
+        if (popup.getElement()?.contains(document.activeElement)) {
+          marker.getElement()?.focus({ preventScroll: true });
+        }
+      });
+      return marker;
+    });
+    if (points.length > 0) {
+      map.fitBounds(L.latLngBounds(points.map(({ lat, lng }) => [lat, lng])), {
+        padding: [28, 28],
+        maxZoom: 14,
+        animate: false,
+      });
+    }
+    return () => markers.forEach((marker) => marker.remove());
+  }, [points]);
+
+  return (
+    <div ref={boxRef} role="region" aria-label="Map of the day's food trucks" className="h-full" />
+  );
+}

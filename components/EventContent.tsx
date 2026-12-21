@@ -98,7 +98,18 @@ export default function EventContent({
   const startDate =
     typeof event.startDate === 'string' ? new Date(event.startDate) : event.startDate;
 
-  useDismiss(calendarMenuOpen, () => setCalendarMenuOpen(false), [calendarMenuRef]);
+  // Focus goes back to the button first, since the menu item holding it is about to go
+  const closeCalendarMenu = () => {
+    calendarButtonRef.current?.focus();
+    setCalendarMenuOpen(false);
+  };
+
+  useDismiss(
+    calendarMenuOpen,
+    () => setCalendarMenuOpen(false),
+    [calendarMenuRef],
+    calendarButtonRef
+  );
 
   const calendarPageUrl = generateEventUrl(event.title, startDate, event.id);
 
@@ -113,7 +124,7 @@ export default function EventContent({
       }),
       '_blank'
     );
-    setCalendarMenuOpen(false);
+    closeCalendarMenu();
   };
 
   const handleAddToAppleCalendar = () => {
@@ -125,7 +136,7 @@ export default function EventContent({
       url: event.url,
       pageUrl: calendarPageUrl,
     });
-    setCalendarMenuOpen(false);
+    closeCalendarMenu();
   };
 
   const handleToggleFavorite = () => {
@@ -402,9 +413,7 @@ export default function EventContent({
                     {onTop30Calendar && (
                       <button
                         onClick={() => {
-                          // The dialog hands focus back here, not to a menu item that's gone
-                          calendarButtonRef.current?.focus();
-                          setCalendarMenuOpen(false);
+                          closeCalendarMenu();
                           onTop30Calendar();
                         }}
                         className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer rounded-b-lg border-t border-gray-200 dark:border-gray-700 whitespace-nowrap"

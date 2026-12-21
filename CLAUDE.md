@@ -1086,7 +1086,7 @@ Most visitors land on one event's page from a search and leave (December 2026), 
 
 - **Upcoming** (today included): a slim row of two links above the picture, and a card under the description, above the Spotify player.
 - **Past**: the title, a notice that the listed date has passed (never that the event is over: the scrape stores only the first day of many multi-day events), then the card with up to three suggestions, then the original details without the Calendar button.
-- **Inactive** (`deadAt`): the past layout with its own notice, and no heart. A deduped row goes by its date.
+- **Inactive** (`deadAt`): the past layout with its own notice. A deduped row goes by its date. Neither gets a heart, since Your feed leaves them out.
 
 The suggestions (`lib/events/discoverPicks.ts`) are the most similar upcoming event, the best-rated of the 25 closest events if it beats that one and is within 30 days, and the top of the Top 30; the Top 30 fills any gap. Each link carries `data-ph-capture-attribute-discover` (`bar_all`, `bar_top30`, `card_all`, `card_top30`, `card_event`, `saved_feed`), which PostHog stores as `discover` on the click.
 

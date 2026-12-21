@@ -72,7 +72,7 @@ interface EventPageClientProps {
   };
   eventPageUrl: string;
   pageState: EventPageState;
-  /** False for a row the lists leave out, such as a duplicate: saving it won't show it in Your feed */
+  /** False for a row the lists leave out, such as a duplicate: Your feed couldn't show it if saved */
   inFeed: boolean;
   /** Why the event isn't coming up; null when it is */
   notice?: string | null;
@@ -235,11 +235,11 @@ export default function EventPageClient({
           onToggleFavorite={(id) => void handleToggleFavorite(id)}
           showTitle={isUpcoming}
           showCalendar={isUpcoming}
-          showFavorite={pageState !== 'inactive'}
+          showFavorite={inFeed}
           onTop30Calendar={() => setTop30CalendarOpen(true)}
           afterActions={
             <p role="status" className="text-sm text-gray-600 dark:text-gray-400">
-              {justSaved && isUpcoming && inFeed && (
+              {justSaved && isFavorited && isUpcoming && (
                 <span className="mt-3 block">
                   Saved ·{' '}
                   <IntentLink

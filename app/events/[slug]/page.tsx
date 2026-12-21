@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { connection } from 'next/server';
 import { generateEventSlug } from '@/lib/utils/slugify';
 import EventPageClient from './EventPageClient';
 import { getEventBySlug, getSimilarEvents, serializeEvent } from '@/lib/events/getEvent';
@@ -12,9 +13,6 @@ import { editedList } from '@/lib/events/edits';
 import { isUserVerifiedCurator } from '@/lib/supabase/curatorProfile';
 import { buildEventJsonLd, buildEventMetaDescription, isLiveEvent } from '@/lib/seo/eventJsonLd';
 import { SITE_URL } from '@/lib/seo/site';
-
-// ISR: Revalidate every hour
-export const revalidate = 3600;
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -90,6 +88,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
  * Event Page Component
  */
 export default async function EventPage({ params }: PageProps) {
+  // Rendered per request: whether the event is over depends on today's date
+  await connection();
   const { slug } = await params;
 
   // Check user permissions for score viewing/editing

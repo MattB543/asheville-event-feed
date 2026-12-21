@@ -120,7 +120,8 @@ function datedDays(lines: string[], today: string): DatedDay[] | null {
 export function findTurguaPosts(html: string): string[] {
   const list = section(html, /<!--fwp-loop-->/, /facetwp-pager/);
   const links = [...list.matchAll(/<a href="([^"]+)"[^>]*event_type-food-trucks/g)];
-  if (links.length === 0 && /<a\b/.test(list)) throw new Error('No food truck posts in the list');
+  if (links.length === 0 && /<a\b/.test(list) && !/nothing coming up/i.test(list))
+    throw new Error('No food truck posts in the list');
   return links.map((match) => match[1]);
 }
 

@@ -82,6 +82,7 @@ it('Turgua: reads the dated lines of a weekly post', () => {
     '/a',
   ]);
   expect(findTurguaPosts(list(''))).toEqual([]);
+  expect(findTurguaPosts(list('Nothing coming up. <a href="/past">archives</a>'))).toEqual([]);
   expect(() => findTurguaPosts(list('<a href="/a" class="event">'))).toThrow('No food truck posts');
 });
 

@@ -362,8 +362,8 @@ far away. A site without a point takes its town's drive time from `data/camps/to
 
 ### `food_truck_stops` Table
 
-One row per dated stop a source lists (migration `drizzle/0032_food_truck_stops.sql`, which must be
-run on the live database by hand before deploying). `source` is a key from
+One row per dated stop a source lists (migration `drizzle/0032_food_truck_stops.sql`, run on
+the live database 2026-12-21). `source` is a key from
 `lib/food-trucks/sources/`; a good read of a source replaces its own rows from today on, so past rows
 stay. The trucks and places themselves are committed JSON, not tables. See "Food trucks".
 

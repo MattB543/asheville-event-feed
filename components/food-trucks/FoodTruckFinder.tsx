@@ -1,23 +1,25 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import dynamic from 'next/dynamic';
-import { useSearchParams } from 'next/navigation';
-import { ChevronDown, Map as MapIcon, MapPin } from 'lucide-react';
-import { addDays, easternNow, isStopOpenNow, type EasternNow } from '@/lib/food-trucks/hours';
-import type { FoodTruck, FoodTrucksData } from '@/lib/food-trucks/types';
-import { isOver, mapPoints, periodsText, planDay, spotStatus, type PlaceStops } from './dayPlan';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { ChevronDown, Map as MapIcon } from 'lucide-react';
 import {
-  addressLine,
-  dayParts,
-  directionsUrl,
-  formatDay,
-  formatHours,
-  setUrlParams,
-} from './format';
+  addDays,
+  easternNow,
+  isOver,
+  isStopOpenNow,
+  type EasternNow,
+} from '@/lib/food-trucks/hours';
+import type { FoodTruck, FoodTrucksData, TruckStop } from '@/lib/food-trucks/types';
+import { mapPoints, periodsText, planDay, spotStatus, type PlaceStops } from './dayPlan';
+import { dayParts, formatDay, formatHours, setUrlParams, stopId } from './format';
+import { isRareVisit, nextVisits, rareTrucks, type RareTrucks } from './rare';
+import RareBoard from './RareBoard';
 import TruckDirectory from './TruckDirectory';
+import { DirectionsLink, TruckLine } from './TruckLine';
 import type { MapPoint } from './TruckMap';
-import TruckLinks from './TruckLinks';
 import './food-trucks.css';
 
 const TruckMap = dynamic(() => import('./TruckMap'), {
@@ -32,7 +34,9 @@ const TruckMap = dynamic(() => import('./TruckMap'), {
 /** Days with a button of their own: two weeks, two rows of seven on a wide screen */
 const STRIP_DAYS = 14;
 /** Usual spots shown before "See all N" */
-const SPOTS_SHOWN = 6;
+const SPOTS_SHOWN = 3;
+/** A tab away for longer than this gets the stops again when it's back */
+const AWAY_MS = 30 * 60 * 1000;
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-gray-900';
@@ -61,6 +65,23 @@ function useEasternNow(initial: EasternNow): EasternNow {
   return now;
 }
 
+/** Asks the server for the stops again after the date changes or a long time in the background */
+function useFreshStops(today: string, loadedOn: string) {
+  const router = useRouter();
+  useEffect(() => {
+    if (today !== loadedOn) router.refresh();
+  }, [today, loadedOn, router]);
+  useEffect(() => {
+    let leftAt = Infinity;
+    const onChange = () => {
+      if (document.hidden) leftAt = Date.now();
+      else if (Date.now() - leftAt > AWAY_MS) router.refresh();
+    };
+    document.addEventListener('visibilitychange', onChange);
+    return () => document.removeEventListener('visibilitychange', onChange);
+  }, [router]);
+}
+
 interface FoodTruckFinderProps {
   data: FoodTrucksData;
   initialNow: EasternNow;
@@ -77,6 +98,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
   const stripRef = useRef<HTMLDivElement>(null);
 
   const today = now.date;
+  useFreshStops(today, initialNow.date);
   // The strip's two weeks, then any later day somebody has a stop
   const { strip, later } = useMemo(() => {
     const days = Array.from({ length: STRIP_DAYS }, (_, index) => addDays(today, index));
@@ -96,11 +118,16 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
     () => new Map(data.trucks.map((truck) => [truck.key, truck])),
     [data.trucks]
   );
-  const points = mapPoints(plan, trucksByKey);
+  const rare = useMemo(() => rareTrucks(data, today), [data, today]);
+  const points = mapPoints(plan, trucksByKey, rare);
 
-  // Today, what's finished goes last and the usual spots that are open come first
+  // Rare trucks come first. Today, what's finished goes last and the usual spots that are open first.
   const finished = (group: PlaceStops) => Number(group.stops.every((stop) => isOver(stop, now)));
-  const places = [...plan.places].sort((a, b) => finished(a) - finished(b));
+  const hasRare = (group: PlaceStops) =>
+    Number(group.stops.some((stop) => isRareVisit(rare, stop)));
+  const places = [...plan.places].sort(
+    (a, b) => finished(a) - finished(b) || hasRare(b) - hasRare(a)
+  );
   const order = ['open', null, 'over'];
   const spots = plan.spots
     .map((entry) => ({ ...entry, status: spotStatus(entry, plan, now) }))
@@ -119,12 +146,14 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
     setUrlParams({ day: date === today ? null : date });
   }, [date, today]);
 
-  // From the directory below, the day has to be brought back into view
-  function goToDay(day: string) {
-    pickDay(day);
-    headingRef.current?.focus({ preventScroll: true });
-    headingRef.current?.scrollIntoView({ block: 'start' });
+  /** Shows the day and moves to one of its stops, or to its heading */
+  function goTo(day: string, stop?: TruckStop) {
+    flushSync(() => pickDay(day));
+    const target = (stop && document.getElementById(stopId(stop))) ?? headingRef.current;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'start' });
   }
+  const goToStop = (stop: TruckStop) => goTo(stop.date, stop);
 
   // A day from a shared link can sit off the side of a phone's strip. Scrolls the strip only.
   useEffect(() => {
@@ -142,19 +171,20 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
     <>
       <div className="mt-5">
         <div aria-hidden="true" className="truck-awning relative -mx-1 rounded-t-md" />
-        <div className="-mt-3 rounded-b-xl border border-gray-200 bg-white pt-6 dark:border-gray-800 dark:bg-gray-900">
+        <div className="-mt-3 rounded-b-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
+          <RareBoard visits={nextVisits(data.trucks, rare, now)} now={now} onPickStop={goToStop} />
           <div
             ref={stripRef}
             role="group"
             aria-label="Pick a day"
-            className="flex gap-1.5 overflow-x-auto px-3 py-1 [scrollbar-width:none] sm:px-5 md:grid md:grid-cols-7 md:overflow-visible [&::-webkit-scrollbar]:hidden"
+            className="flex gap-1.5 overflow-x-auto px-3 pt-7 pb-1 [scrollbar-width:none] sm:px-5 md:grid md:grid-cols-7 md:overflow-visible [&::-webkit-scrollbar]:hidden"
           >
             {strip.map((option, index) => (
               <DayButton
                 key={option.date}
                 date={option.date}
                 name={index === 0 ? 'Today' : index === 1 ? 'Tomorrow' : null}
-                count={option.truckCount}
+                count={option.stopCount}
                 active={option.date === date}
                 onPick={() => pickDay(option.date)}
               />
@@ -173,7 +203,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
                 </option>
                 {later.map((option) => (
                   <option key={option.date} value={option.date}>
-                    {formatDay(option.date)} ({plural(option.truckCount)})
+                    {formatDay(option.date)} ({plural(option.stopCount)})
                   </option>
                 ))}
               </select>
@@ -223,6 +253,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
                         group={group}
                         now={now}
                         trucksByKey={trucksByKey}
+                        rare={rare}
                       />
                     ))}
                   </ul>
@@ -236,10 +267,10 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
                     {nextDay && (
                       <button
                         type="button"
-                        onClick={() => goToDay(nextDay.date)}
+                        onClick={() => goTo(nextDay.date)}
                         className="mt-2 min-h-9 cursor-pointer text-left truck-link"
                       >
-                        See {formatDay(nextDay.date)} ({plural(nextDay.truckCount)})
+                        See {formatDay(nextDay.date)} ({plural(nextDay.stopCount)})
                       </button>
                     )}
                   </div>
@@ -296,7 +327,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
         </div>
       </div>
 
-      <TruckDirectory data={data} today={today} onPickDay={goToDay} />
+      <TruckDirectory data={data} today={today} rare={rare} onPickStop={goToStop} />
     </>
   );
 }
@@ -332,7 +363,7 @@ function DayButton({
       <span
         className={`mt-1 block text-xs ${active ? 'text-white' : 'text-gray-600 dark:text-gray-400'}`}
       >
-        {count > 0 ? plural(count) : 'None yet'}
+        {count > 0 ? plural(count) : 'No stops yet'}
       </span>
     </button>
   );
@@ -380,6 +411,12 @@ function DayMap({ points }: { points: MapPoint[] }) {
             <span aria-hidden="true" className="size-3 rounded-full bg-[#b4532f]" />
             Stop that day
           </span>
+          {points.some((point) => point.rare) && (
+            <span className="inline-flex items-center gap-1.5">
+              <span aria-hidden="true" className="size-3 rounded-full bg-[#ffc94d]" />
+              Not here every week
+            </span>
+          )}
           {points.some((point) => !point.hasStop) && (
             <span className="inline-flex items-center gap-1.5">
               <span aria-hidden="true" className="size-2.5 rounded-full bg-brand-600" />
@@ -394,41 +431,16 @@ function DayMap({ points }: { points: MapPoint[] }) {
   );
 }
 
-/** Where a place is, opening Google Maps directions; `name` when that isn't above already */
-function DirectionsLink({
-  place,
-  name,
-}: {
-  place: Parameters<typeof directionsUrl>[0];
-  name?: string;
-}) {
-  const address = addressLine(place);
-  // Some usual spots are named by their street address
-  const label = name && address?.startsWith(name) ? undefined : name;
-  return (
-    <a
-      href={directionsUrl(place)}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="group/place inline-flex max-w-full items-start gap-1 rounded py-1 text-sm text-gray-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-gray-400"
-    >
-      <MapPin size={14} aria-hidden="true" className="mt-[3px] shrink-0" />
-      <span className="min-w-0 underline decoration-gray-400/50 underline-offset-2 group-hover/place:decoration-current">
-        <span className="sr-only">Directions to </span>
-        {[label, address].filter(Boolean).join(', ') || 'Directions'}
-      </span>
-    </a>
-  );
-}
-
 function PlaceEntry({
   group: { place, stops },
   now,
   trucksByKey,
+  rare,
 }: {
   group: PlaceStops;
   now: EasternNow;
   trucksByKey: Map<string, FoodTruck>;
+  rare: RareTrucks;
 }) {
   return (
     <li className="py-4 first:pt-0 last:pb-0">
@@ -440,13 +452,14 @@ function PlaceEntry({
         {stops.map((stop) => {
           const truck = stop.truckKey ? trucksByKey.get(stop.truckKey) : undefined;
           return (
-            <li key={`${stop.truckName} ${stop.date} ${stop.start}`}>
+            <li key={stopId(stop)} id={stopId(stop)} tabIndex={-1} className="truck-stop">
               <TruckLine
                 name={stop.truckName}
                 truck={truck}
                 hours={formatHours(stop.start, stop.end)}
                 open={isStopOpenNow(stop, now)}
                 over={isOver(stop, now)}
+                rare={isRareVisit(rare, stop)}
               />
               <p className="text-xs text-gray-600 dark:text-gray-400">
                 Listed by{' '}
@@ -469,59 +482,5 @@ function PlaceEntry({
         })}
       </ul>
     </li>
-  );
-}
-
-/** A truck like a line on a menu board: its name, dots, its hours; then what it serves and its links */
-function TruckLine({
-  name,
-  truck,
-  hours,
-  open,
-  over = false,
-  children,
-}: {
-  name: string;
-  truck?: FoodTruck;
-  hours: string | null;
-  open: boolean;
-  over?: boolean;
-  children?: ReactNode;
-}) {
-  return (
-    <>
-      <p className="flex items-baseline gap-2">
-        <span className="font-semibold text-gray-900 dark:text-gray-100">{name}</span>
-        <span aria-hidden="true" className="truck-leader text-gray-400 dark:text-gray-600" />
-        <span
-          className={`shrink-0 text-right text-sm ${
-            hours
-              ? 'font-medium tabular-nums text-gray-900 dark:text-gray-100'
-              : 'text-gray-600 dark:text-gray-400'
-          }`}
-        >
-          {hours ?? 'Time not listed'}
-        </span>
-      </p>
-      {(open || over || truck?.serves) && (
-        <p className="text-sm text-gray-700 dark:text-gray-300">
-          {open && (
-            <span className="font-medium text-emerald-700 dark:text-emerald-400">
-              <span
-                aria-hidden="true"
-                className="mr-1.5 inline-block size-2 rounded-full bg-current align-[1px]"
-              />
-              Open now
-            </span>
-          )}
-          {over && <span className="font-medium">Done for today</span>}
-          {(open || over) && truck?.serves && ' · '}
-          {truck?.serves}
-        </p>
-      )}
-      {truck?.note && <p className="text-sm text-gray-600 dark:text-gray-400">{truck.note}</p>}
-      {children}
-      {truck && <TruckLinks truck={truck} />}
-    </>
   );
 }

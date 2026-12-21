@@ -77,6 +77,15 @@ export async function getFoodTrucksData(): Promise<FoodTrucksData> {
   };
 }
 
+/** Could two rows be the same shift? Yes, unless both have times and those rule it out. */
+function overlap(a: StoredStop, b: StoredStop): boolean {
+  if (!a.startTime || !b.startTime) return true;
+  // An unknown end, or one after midnight, is as late as can be
+  const end = ({ startTime, endTime }: StoredStop) =>
+    endTime && endTime > startTime! ? endTime : '99';
+  return a.startTime < end(b) && b.startTime < end(a);
+}
+
 /**
  * The stops the page may show, one per truck, date and place (more when a source lists two shifts).
  * Drops stale rows, rows of a source that no longer exists, and names we don't know unless the
@@ -101,28 +110,31 @@ export function mergeStops(
     ])
   );
 
-  // The same stop's rows, by source
-  const groups = new Map<string, Map<StopSource, StoredStop[]>>();
+  // A truck's rows at one place on one day
+  const groups = new Map<string, StoredStop[]>();
   for (const row of rows) {
     const source = sourceByKey.get(row.source);
     if (!source || now.getTime() - Date.parse(row.checkedAt) > STALE_AFTER_MS) continue;
     if (!source.trusted && !truckByKey.has(row.truckKey ?? '')) continue;
     const key = stopKey(row);
-    const bySource = groups.get(key) ?? new Map<StopSource, StoredStop[]>();
-    bySource.set(source, [...(bySource.get(source) ?? []), row]);
-    groups.set(key, bySource);
+    groups.set(key, [...(groups.get(key) ?? []), row]);
   }
 
-  const stops = [...groups.values()].flatMap((bySource) => {
-    // A source with times first, then the venue's own calendar
-    const rank = ([source, listed]: [StopSource, StoredStop[]]) =>
-      (listed.some((row) => row.startTime) ? 2 : 0) + (source.placeKey ? 1 : 0);
-    const ranked = [...bySource].sort((a, b) => rank(b) - rank(a));
-    const links = ranked.map(([source, listed]) => ({
-      name: source.name,
-      url: listed[0].url ?? source.pageUrl,
-    }));
-    return ranked[0][1].map((row): TruckStop => {
+  const stops = [...groups.values()].flatMap((listed) => {
+    // A row with times first, then the venue's own calendar
+    const rank = (row: StoredStop) =>
+      (row.startTime ? 2 : 0) + (sourceByKey.get(row.source)!.placeKey ? 1 : 0);
+    const shifts: StoredStop[][] = [];
+    for (const row of listed.sort((a, b) => rank(b) - rank(a))) {
+      // Another source's row for the same shift, unless the times say it's a different one
+      const shift = shifts.find(
+        (rows) => rows.every(({ source }) => source !== row.source) && overlap(rows[0], row)
+      );
+      if (shift) shift.push(row);
+      else shifts.push([row]);
+    }
+    return shifts.map((rows): TruckStop => {
+      const [row] = rows;
       const truck = truckByKey.get(row.truckKey ?? '');
       return {
         truckKey: truck?.key ?? null,
@@ -138,7 +150,10 @@ export function mergeStops(
           lat: row.lat,
           lng: row.lng,
         },
-        sources: links,
+        sources: rows.map(({ source, url }) => {
+          const { name, pageUrl } = sourceByKey.get(source)!;
+          return { name, url: url ?? pageUrl };
+        }),
       };
     });
   });

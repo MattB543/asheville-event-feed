@@ -10,16 +10,23 @@ import {
   type TruckCategory,
   type TruckStop,
 } from '@/lib/food-trucks/types';
-import { reopensOn } from '@/lib/food-trucks/hours';
+import { currentHours, reopensOn } from '@/lib/food-trucks/hours';
 import { useDebounce } from '@/lib/hooks/useDebounce';
-import { directionsUrl, formatDay, formatHours, setUrlParams, weekHours } from './format';
+import { directionsUrl, formatDay, formatHours, setUrlParams, stopId, weekHours } from './format';
+import type { RareTrucks } from './rare';
+import { RareTag } from './TruckLine';
 import TruckLinks from './TruckLinks';
 
 /** Stops on a card before "N more stops" */
 const STOPS_SHOWN = 2;
 
+/** The chip beside the cuisines */
+const RARE = 'Not here every week';
+type Chip = TruckCategory | typeof RARE;
+const CHIPS: Chip[] = [RARE, ...TRUCK_CATEGORIES];
+
 /** 'Mexican & Latin' -> 'mexican-latin', for ?cuisine= */
-const slugOf = (category: TruckCategory) => category.toLowerCase().replace(/[^a-z]+/g, '-');
+const slugOf = (category: Chip) => category.toLowerCase().replace(/[^a-z]+/g, '-');
 
 /** Lowercase, without accents or apostrophes, so "joses" finds "José's" */
 const searchable = (text: string) =>
@@ -47,16 +54,17 @@ function chipClasses(active: boolean): string {
 interface TruckDirectoryProps {
   data: FoodTrucksData;
   today: string;
-  /** Shows that day at the top of the page */
-  onPickDay: (date: string) => void;
+  rare: RareTrucks;
+  /** Shows that stop in its day's list */
+  onPickStop: (stop: TruckStop) => void;
 }
 
 /** Every truck, with search and cuisine chips. Both live in the URL (?q=, ?cuisine=). */
-export default function TruckDirectory({ data, today, onPickDay }: TruckDirectoryProps) {
+export default function TruckDirectory({ data, today, rare, onPickStop }: TruckDirectoryProps) {
   const searchParams = useSearchParams();
   const [query, setQuery] = useState(() => searchParams.get('q') ?? '');
-  const [cuisine, setCuisine] = useState<TruckCategory | null>(
-    () => TRUCK_CATEGORIES.find((c) => slugOf(c) === searchParams.get('cuisine')) ?? null
+  const [cuisine, setCuisine] = useState<Chip | null>(
+    () => CHIPS.find((c) => slugOf(c) === searchParams.get('cuisine')) ?? null
   );
   const settledQuery = useDebounce(query, 300);
   const searchId = useId();
@@ -96,7 +104,9 @@ export default function TruckDirectory({ data, today, onPickDay }: TruckDirector
   // Search first, so each chip says how many it would show for this search
   const words = searchable(query).split(/\s+/).filter(Boolean);
   const searched = entries.filter((entry) => matches(entry.text, words));
-  const shown = searched.filter((entry) => !cuisine || entry.truck.category === cuisine);
+  const inChip = ({ truck }: (typeof entries)[number], chip: Chip) =>
+    chip === RARE ? rare.has(truck.key) : truck.category === chip;
+  const shown = searched.filter((entry) => !cuisine || inChip(entry, cuisine));
   const placed = shown.filter((entry) => entry.stops.length > 0 || entry.truck.usualSpot);
   const unplaced = shown.filter((entry) => entry.stops.length === 0 && !entry.truck.usualSpot);
 
@@ -115,7 +125,8 @@ export default function TruckDirectory({ data, today, onPickDay }: TruckDirector
           truck={truck}
           stops={stops}
           today={today}
-          onPickDay={onPickDay}
+          rare={rare.has(truck.key)}
+          onPickStop={onPickStop}
         />
       ))}
     </ul>
@@ -166,7 +177,7 @@ export default function TruckDirectory({ data, today, onPickDay }: TruckDirector
       {/* Phones: one row that scrolls sideways to the screen's edge. sm and up: the chips wrap. */}
       <div
         role="group"
-        aria-label="Filter by cuisine"
+        aria-label="Filter the trucks"
         className="-mx-3 mt-3 flex gap-2 overflow-x-auto px-3 py-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden"
       >
         <button
@@ -177,19 +188,19 @@ export default function TruckDirectory({ data, today, onPickDay }: TruckDirector
         >
           All <span className="font-normal">{searched.length}</span>
         </button>
-        {TRUCK_CATEGORIES.map((category) => {
-          const count = searched.filter((entry) => entry.truck.category === category).length;
-          const active = cuisine === category;
+        {CHIPS.map((chip) => {
+          const count = searched.filter((entry) => inChip(entry, chip)).length;
+          const active = cuisine === chip;
           if (count === 0 && !active) return null;
           return (
             <button
-              key={category}
+              key={chip}
               type="button"
               aria-pressed={active}
-              onClick={() => setCuisine(active ? null : category)}
+              onClick={() => setCuisine(active ? null : chip)}
               className={chipClasses(active)}
             >
-              {category} <span className="font-normal">{count}</span>
+              {chip} <span className="font-normal">{count}</span>
             </button>
           );
         })}
@@ -233,23 +244,26 @@ function TruckCard({
   truck,
   stops,
   today,
-  onPickDay,
+  rare,
+  onPickStop,
 }: {
   truck: FoodTruck;
   stops: TruckStop[];
   today: string;
-  onPickDay: (date: string) => void;
+  rare: boolean;
+  onPickStop: (stop: TruckStop) => void;
 }) {
   const spot = truck.usualSpot;
+  const hours = spot ? currentHours(spot, today) : [];
   const reopens = spot && reopensOn(spot, today);
   const extra = stops.length - STOPS_SHOWN;
   const stopItem = (stop: TruckStop) => {
     const hours = formatHours(stop.start, stop.end);
     return (
-      <li key={`${stop.date} ${stop.place.name} ${stop.start}`}>
+      <li key={stopId(stop)}>
         <button
           type="button"
-          onClick={() => onPickDay(stop.date)}
+          onClick={() => onPickStop(stop)}
           className="cursor-pointer text-left truck-link"
         >
           {formatDay(stop.date)}
@@ -266,6 +280,7 @@ function TruckCard({
     <li className="flex min-w-0 flex-col rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
       <h3 className="font-semibold text-gray-900 dark:text-gray-100">{truck.name}</h3>
       <p className="text-sm text-gray-600 dark:text-gray-400">{truck.serves ?? truck.category}</p>
+      {rare && <RareTag reason={truck.rare!} />}
       {truck.note && <p className="mt-1 text-sm text-gray-700 dark:text-gray-300">{truck.note}</p>}
 
       {stops.length > 0 && (
@@ -301,10 +316,10 @@ function TruckCard({
                 Closed until {formatDay(reopens)}
               </p>
             )}
-            {weekHours(spot.hours).map((line) => (
+            {weekHours(hours).map((line) => (
               <p key={line}>{line}</p>
             ))}
-            {spot.hours.length === 0 && (
+            {hours.length === 0 && (
               <a
                 href={spot.sourceUrl}
                 target="_blank"

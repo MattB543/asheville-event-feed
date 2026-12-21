@@ -27,14 +27,21 @@ describe('checkStops', () => {
     expect(check(stop({ weekday: null }))).toHaveLength(1);
   });
 
-  it('drops misread dates, dates out of range, repeats and private stops', () => {
+  it('drops misread dates, dates out of range and private stops', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(check(stop({ weekday: 'Thursday' }))).toEqual([]);
     expect(check(stop({ date: '2027-02-30', weekday: null }))).toEqual([]);
     expect(check(stop({ date: '2026-12-19', weekday: null }))).toEqual([]);
     expect(check(stop({ date: '2027-02-19', weekday: null }))).toEqual([]);
     expect(check(stop({ place: 'Private event' }))).toEqual([]);
-    expect(check(stop(), stop({ place: 'NEW BELGIUM' }))).toHaveLength(1);
+    expect(check(stop({ place: 'The Smiths', address: '42 Dogwood Ln, Asheville' }))).toEqual([]);
+    expect(check(stop({ place: '42 Dogwood Ln, Asheville' }))).toEqual([]);
+  });
+
+  it('keeps lunch and dinner at one place, and a new place that sounds public', () => {
+    expect(check(stop(), stop({ start: '17:00', end: '21:00' }))).toHaveLength(2);
+    expect(check(stop({ place: 'Fox Taproom', address: '9 Oak St, Sylva' }))).toHaveLength(1);
+    expect(check(stop({ place: 'Bobcat Corner' }))).toHaveLength(1);
   });
 
   it('keeps times only when they make sense', () => {
@@ -80,6 +87,14 @@ describe('readSchedule', () => {
       await expect(
         read({ isSchedule: true, stops: [stop({ place })] }, page)
       ).resolves.toMatchObject([{ placeName: 'Home Base (Across from Waynesville Tire)' }]);
+    }
+  });
+
+  it('drops a stop whose words in brackets say it is private', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const place of ['Birch Hill', 'New Belgium']) {
+      const reply = { isSchedule: true, stops: [stop({ place })] };
+      await expect(read(reply, `${place} (Staff only)`)).resolves.toEqual([]);
     }
   });
 

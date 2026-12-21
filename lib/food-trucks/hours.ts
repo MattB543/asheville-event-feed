@@ -1,5 +1,5 @@
 import { getDateStringEastern } from '@/lib/utils/timezone';
-import type { OpenHours, UsualSpot } from './types';
+import type { OpenHours, TruckStop, UsualSpot } from './types';
 
 /**
  * Date and opening-hours arithmetic for /food-trucks. No I/O, so the page can use it in the browser.
@@ -44,9 +44,20 @@ export function hoursOn(hours: OpenHours[], date: string): OpenHours[] {
     .sort((a, b) => a.open.localeCompare(b.open) || a.close.localeCompare(b.close));
 }
 
+/** The usual spot's week, empty once its hours are no longer known */
+export function currentHours({ hours, hoursUntil }: UsualSpot, date: string): OpenHours[] {
+  return hoursUntil && date > hoursUntil ? [] : hours;
+}
+
 /** The usual spot's periods on `date`, none while it's closed for a break */
-export function spotHoursOn({ hours, closed = [] }: UsualSpot, date: string): OpenHours[] {
-  return closed.some(({ from, to }) => date >= from && date <= to) ? [] : hoursOn(hours, date);
+export function spotHoursOn(spot: UsualSpot, date: string): OpenHours[] {
+  const onBreak = spot.closed?.some(({ from, to }) => date >= from && date <= to);
+  return onBreak ? [] : hoursOn(currentHours(spot, date), date);
+}
+
+/** Has nobody checked the schedules since `hours` ago? `updatedAt` is null before the first check. */
+export function isOverdue(updatedAt: string | null, now: Date, hours = 36): boolean {
+  return !updatedAt || now.getTime() - Date.parse(updatedAt) > hours * 60 * 60 * 1000;
 }
 
 /** While the usual spot is closed for a break, the day it opens again; null when it isn't on one */
@@ -87,4 +98,12 @@ export function isStopOpenNow(
 ): boolean {
   if (!stop.start || !stop.end) return false;
   return isRunning(stop.date, stop.start, stop.end, now);
+}
+
+/** A stop, or a usual spot's hours, that ended earlier today. One that runs past midnight hasn't. */
+export function isOver(
+  { date, start, end }: Pick<TruckStop, 'date' | 'start' | 'end'>,
+  now: EasternNow
+): boolean {
+  return date === now.date && !!end && (!start || end > start) && now.time >= end;
 }

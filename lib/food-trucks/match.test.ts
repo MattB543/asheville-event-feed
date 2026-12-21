@@ -58,6 +58,13 @@ describe('placeMatcher', () => {
     expect(match({ name: 'highland brewing', address: '1 Elsewhere Ave' })?.key).toBe('highland');
   });
 
+  it('believes the address when it is another place’s', () => {
+    expect(match({ name: 'Highland Brewing', address: '12 N Main St, Marshall' })?.key).toBe(
+      'main-marshall'
+    );
+    expect(match({ name: 'Mill A', address: '5 Mill Rd' })?.key).toBe('mill-a');
+  });
+
   it.each([
     '12 Old Charlotte Hwy',
     '12 Old Charlotte Hwy., Asheville, NC 28803, USA',

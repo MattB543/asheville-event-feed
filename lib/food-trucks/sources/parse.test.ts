@@ -149,6 +149,7 @@ describe('publicPlace', () => {
       placeName: 'Sly Grog Lounge',
       address: '271 Haywood St, Asheville',
     });
+    expect(publicPlace('Dinner', '185 King Street')?.placeName).toBe('185 King Street');
     // A map link is no address
     expect(publicPlace('New Belgium', 'https://maps.app.goo.gl/x')?.address).toBeUndefined();
   });
@@ -162,6 +163,10 @@ describe('publicPlace', () => {
       publicPlace('Riverstone Apts', 'Riverstone Apartments, 231 Greenville Ave, Arden, NC, USA')
     ).toEqual({ placeName: 'Riverstone Apartments', address: '231 Greenville Ave, Arden, NC' });
     expect(publicPlace('Guidon Brewing Co')?.placeName).toBe('Guidon Brewing Co');
+    expect(publicPlace('Lunch', 'Fox Brewing Co, 1 Main St, Sylva, NC')).toEqual({
+      placeName: 'Fox Brewing Co',
+      address: '1 Main St, Sylva, NC',
+    });
     expect(publicPlace('Blind Elk Tap Room')?.placeName).toBe('Blind Elk Tap Room');
     expect(publicPlace('5 Points Flea Market')?.placeName).toBe('5 Points Flea Market');
   });
@@ -176,6 +181,12 @@ describe('publicPlace', () => {
     ['42 Park Ave, Asheville'],
     ['Linamar', '490 Ferncliff Park Dr, Fletcher, NC'],
     ['Highland Brewing', '', 'Private party in the event barn'],
+    ['Highland Brewing', '', 'Staff only'],
+    ['Highland Brewing', '', 'Not open to the public'],
+    ['Sarah & Tom @ 42 Market St, Asheville'],
+    ['Sarah & Tom, 42 Market St'],
+    ['Sarah & Tom', 'Park Ave, Asheville, NC'],
+    ['Sarah & Tom on Market St'],
   ])('leaves out %j at %j', (title, location?: string, notes?: string) => {
     expect(publicPlace(title, location, notes)).toBeNull();
   });

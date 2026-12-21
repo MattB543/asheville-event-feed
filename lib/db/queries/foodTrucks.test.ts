@@ -106,6 +106,23 @@ describe('mergeStops', () => {
     expect(stops.map((stop) => stop.start)).toEqual(['11:00', '17:00']);
   });
 
+  it('keeps a shift only one source lists, and links each shift to its own listing', () => {
+    const stops = merge([
+      row({
+        source: 'truck',
+        startTime: '11:00',
+        endTime: '14:00',
+        url: 'https://t.example/lunch',
+      }),
+      row({ source: 'truck', startTime: '17:30', endTime: null, url: 'https://t.example/dinner' }),
+      row({ url: 'https://venue.example/dinner' }),
+    ]);
+    expect(stops.map((stop) => [stop.start, stop.sources.map((link) => link.url)])).toEqual([
+      ['11:00', ['https://t.example/lunch']],
+      ['17:00', ['https://venue.example/dinner', 'https://t.example/dinner']],
+    ]);
+  });
+
   it('shows a name we do not know only from a trusted source', () => {
     const unknown = { truckKey: null, truckName: 'Babysitting' };
     expect(merge([row(unknown)])).toEqual([]);

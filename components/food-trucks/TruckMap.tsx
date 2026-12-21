@@ -12,6 +12,8 @@ export interface MapPoint {
   directionsUrl: string;
   /** False when all its trucks are just at their usual spot */
   hasStop: boolean;
+  /** A rare truck is visiting */
+  rare: boolean;
   trucks: { name: string; hours: string; serves: string | null }[];
 }
 
@@ -19,6 +21,9 @@ export interface MapPoint {
 const ASHEVILLE: L.LatLngTuple = [35.587, -82.552];
 const TRUCK_ICON =
   '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>';
+
+const STAR_ICON =
+  '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.3l6.9-1z"/></svg>';
 
 /** Built from text nodes, never HTML: the names come from other people's calendars. */
 function popupContent(point: MapPoint): HTMLElement {
@@ -89,16 +94,17 @@ export default function TruckMap({ points }: { points: MapPoint[] }) {
       });
     }
     const markers = points.map((point) => {
-      const size = point.hasStop ? 32 : 24;
+      const kind = point.rare ? 'rare' : point.hasStop ? 'stop' : 'spot';
+      const size = { rare: 38, stop: 32, spot: 24 }[kind];
       const count = point.trucks.length;
       const label = `${point.name}: ${point.trucks.map((truck) => truck.name).join(', ')}`;
       const marker = L.marker([point.lat, point.lng], {
         title: label,
-        zIndexOffset: point.hasStop ? 1000 : 0,
+        zIndexOffset: { rare: 2000, stop: 1000, spot: 0 }[kind],
         icon: L.divIcon({
-          className: `truck-pin ${point.hasStop ? 'truck-pin-stop' : 'truck-pin-spot'}`,
+          className: `truck-pin truck-pin-${kind}`,
           iconSize: [size, size],
-          html: `<span>${count > 1 ? count : point.hasStop ? TRUCK_ICON : ''}</span>`,
+          html: `<span>${point.rare ? STAR_ICON : count > 1 ? count : point.hasStop ? TRUCK_ICON : ''}</span>`,
         }),
       })
         .bindPopup(popupContent(point), { maxWidth: 240, closeButton: true })

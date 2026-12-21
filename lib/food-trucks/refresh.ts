@@ -4,7 +4,7 @@ import { foodTruckStops } from '@/lib/db/schema';
 import { getDateStringEastern } from '@/lib/utils/timezone';
 import { addDays } from './hours';
 import { normalizeName, placeMatcher, truckMatcher } from './match';
-import { isRealDate } from './sources/parse';
+import { clockTime, isRealDate } from './sources/parse';
 import type { FoodTruck, Place, RawStop, StopSource } from './types';
 
 /**
@@ -191,10 +191,8 @@ async function withTimeout<T>(ms: number, read: (signal: AbortSignal) => Promise
 }
 
 function stopTimes({ start, end }: RawStop): { startTime: string | null; endTime: string | null } {
-  const time = (value: string | null) =>
-    value && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : null;
   // Calendars write an end that nobody set as the start again
-  return { startTime: time(start), endTime: end === start ? null : time(end) };
+  return { startTime: clockTime(start), endTime: end === start ? null : clockTime(end) };
 }
 
 /** One truck, date and place, whoever lists it */

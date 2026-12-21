@@ -5,7 +5,7 @@ import Header from '@/components/Header';
 import FooterCredit from '@/components/FooterCredit';
 import FoodTruckFinder from '@/components/food-trucks/FoodTruckFinder';
 import { getFoodTrucksData } from '@/lib/db/queries/foodTrucks';
-import { easternNow } from '@/lib/food-trucks/hours';
+import { easternNow, isOverdue } from '@/lib/food-trucks/hours';
 import type { FoodTrucksData } from '@/lib/food-trucks/types';
 import { SITE_URL } from '@/lib/seo/site';
 import { formatDateEastern } from '@/lib/utils/timezone';
@@ -61,6 +61,13 @@ export default async function FoodTrucksPage() {
             Who&apos;s out around Asheville, where, and what they&apos;re serving. Plans change with
             the weather, so check the truck&apos;s own page before you drive far.
           </p>
+
+          {data && isOverdue(data.updatedAt, new Date()) && (
+            <p className="mt-3 text-sm font-medium text-amber-800 dark:text-amber-300">
+              We couldn&apos;t check the trucks&apos; schedules lately, so some stops may be
+              missing.
+            </p>
+          )}
 
           {data && data.trucks.length + data.stops.length > 0 ? (
             <Suspense fallback={null}>

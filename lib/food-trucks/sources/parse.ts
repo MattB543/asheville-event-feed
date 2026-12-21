@@ -81,6 +81,10 @@ export function easternTimes(
   return { date, start: time, end: end && end > start ? easternNow(end).time : null };
 }
 
+/** The time when it is a real `HH:MM`, else null */
+export const clockTime = (value: string | null) =>
+  value && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : null;
+
 const HOUR = String.raw`(?<![\d:/])(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*`;
 const HALF = String.raw`([ap])\.?m\b`;
 const TIME = new RegExp(`^\\s*${HOUR}${HALF}\\.?\\s*$`, 'i');
@@ -108,11 +112,14 @@ export function timeRange(text: string): { start: string | null; end: string | n
 
 // Names and places ----------------------------------------------------------------------------
 
+/** Says a stop is for invited people only, in a title or in its notes */
+const PRIVATE = String.raw`private|weddings?|rehearsal|birthday|corporate|residence|invitation|(?:staff|employees?|residents?|members?|guests?|invite)[- ]only|not (?:open to the )?public`;
+
 /** Private jobs, workplaces and schools (their own people only), days off, errands */
 const NOT_PUBLIC = new RegExp(
-  String.raw`^off\b|\b(?:middle|primary)$|\b(?:${[
-    'private|weddings?|rehearsal|reception|shower|birthday|party of \\d+|potluck|residence',
-    'corporate|offices?|staff|employees?|night shift|member stay|meeting',
+  String.raw`^off\b|\b(?:middle|primary|family)$|\b(?:${[
+    PRIVATE,
+    'reception|shower|party of \\d+|potluck|reunion|offices?|staff|employees?|night shift|member stay|meeting',
     'school|elementary|academy|hospital|health(?:care)?|medical|surgery|department of|dss',
     'closed|closing|cancel+ed|postponed|blocked|unavailable|reserve[sd]|tb[ad]',
     'day off|vacation|no (?:food )?(?:trucks?|service)|maint(?:enance)?|repairs?|inspection',
@@ -146,13 +153,29 @@ export function isPublicStop(text: string): boolean {
 const findPlace = placeMatcher(FOOD_TRUCK_PLACES);
 export const isKnownPlace = (name: string) => findPlace({ name }) !== null;
 
-/** Words that say a name is somewhere the public goes */
-const PUBLIC_PLACE =
-  /\b(?:brew\w*|beer|beverage|cider\w*|tap ?room|tavern|pub|bar|winery|vineyards?|distiller\w*|taqueria|cafe|creamery|grocery|nursery|market|mall|fair|block party|fest\w*|concert|yards|park|farms?|orchard|music|theat(?:er|re)|arcade|foundation|apartments|apts?|store|center|hall)\b/i;
-
+const STREET =
+  'st|street|ave|avenue|rd|road|dr|drive|ln|lane|wa?y|ct|court|cir|circle|blvd|hwy|trl|trail|pl|loop';
 /** "42 Market St" and "42 Dogwood Ln, Asheville", but not "5 Points Flea Market" */
-const STREET_ADDRESS =
-  /^\d+\w?\s.*(?:,|\b(?:st|street|ave|avenue|rd|road|dr|drive|ln|lane|wa?y|ct|court|cir|circle|blvd|hwy|trl|trail|pl|loop)\b)/i;
+const STREET_ADDRESS = new RegExp(String.raw`^\d+\w?\s.*(?:,|\b(?:${STREET})\b)`, 'i');
+
+const DRINKS =
+  'brew\\w*|beer|beverage|cider\\w*|tap ?room|tavern|pub|winery|vineyards?|distiller\\w*';
+const DRINKS_PLACE = new RegExp(`\\b(?:${DRINKS})\\b`, 'i');
+/** Words that say a name is somewhere the public goes, unless they name a street */
+const PUBLIC_PLACE = new RegExp(
+  String.raw`\b(?:${DRINKS}|bar|taqueria|cafe|creamery|grocery|nursery|market|mall|fair|block party|fest\w*|concert|yards|park|farms?|orchard|music|theat(?:er|re)|arcade|foundation|apartments|apts?|store|station|center|hall)\b(?!\s+(?:${STREET})\b)`,
+  'i'
+);
+
+/**
+ * Whether a stop on a schedule a truck writes for its customers is public. An unknown name with a
+ * street address may be someone's home, so its words have to say it isn't.
+ */
+export function isPublicPlace(name: string, address = ''): boolean {
+  if (!isPublicStop(name)) return false;
+  if (isKnownPlace(name) || isKnownPlace(address)) return true;
+  return !STREET_ADDRESS.test(name) && (PUBLIC_PLACE.test(name) || !/^\s*\d/.test(address));
+}
 
 /**
  * Where an entry of a truck's own calendar is: "Highland Brewing", "Orange Peel - Josh Ritter",
@@ -166,20 +189,19 @@ export function publicPlace(
 ): { placeName: string; address?: string } | null {
   const where = /^https?:/.test(location) ? '' : location.replace(/, (?:USA|United States)$/, '');
   // Google writes a place it knows as "Woodfin Tavern, 235 Weaverville Rd Ste E, Woodfin, NC"
-  const named = /^([^,\d][^,]*)(?:, (\d.*))?/.exec(where);
-  if (!isPublicStop(title) || (named && !isPublicStop(named[1]))) return null;
-  if (/\b(?:private|weddings?)\b/i.test(notes)) return null;
+  const [, venue = '', street] = /^([^,\d][^,]*)(?:, (\d.*))?/.exec(where) ?? [];
+  if (!isPublicStop(title) || (venue && !isPublicStop(venue))) return null;
+  if (new RegExp(`\\b(?:${PRIVATE}|cater(?:ing|ed))\\b`, 'i').test(notes)) return null;
 
-  const address = (named?.[2] ?? where) || undefined;
-  const parts = title.split(/\s*@\s*|\s+[-–]\s+|:\s+/).filter(Boolean);
-  const known = [title, ...parts, named?.[1] ?? ''].find(isKnownPlace);
+  const { name, address: inTitle } = splitNameAndAddress(title);
+  const address = (street ?? where) || inTitle;
+  const parts = name.split(/\s*@\s*|\s+[-–]\s+|:\s+/);
+  const known = [title, name, ...parts, venue, where].find(isKnownPlace);
   if (known) return { placeName: known, address };
-  if (!PUBLIC_PLACE.test(title) || STREET_ADDRESS.test(title)) return null;
-  if (named?.[2]) return { placeName: named[1], address };
-  const [event, after = event] = title.split(/\s*@\s*/);
-  return STREET_ADDRESS.test(after)
-    ? { placeName: event, address: address ?? after }
-    : { placeName: after, address };
+  // The title's words can be an event at the place, the location's only the place itself
+  const isPublic = PUBLIC_PLACE.test(name) && !STREET_ADDRESS.test(name);
+  if (street && (isPublic || DRINKS_PLACE.test(venue))) return { placeName: venue, address };
+  return isPublic ? { placeName: name.split(/\s*@\s*/).pop()!, address } : null;
 }
 
 /** "Whistle Hop Brewing - 1288 Charlotte Hwy Fairview, NC 28730" as its name and its address */
@@ -188,9 +210,9 @@ export function splitNameAndAddress(text: string): { name: string; address?: str
     .replace(/\b(?:from\s+)?\d{1,2}(?::\d{2})?\s*(?:to|-)\s*\d{1,2}(?::\d{2})?\s*[ap]m\b/i, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  const match = /^(.*?)[\s,|(–-]*(\b\d{1,5}\s+(?!\d).*)$/.exec(plain);
-  // Only a street that goes on to a town, or in brackets: "5 Points Flea Market" is all name
-  if (!match || !/[,)]/.test(match[2])) return { name: plain };
+  const match = /^(.*?)[\s,|(@–-]*(\b\d{1,5}\s+(?!\d).*)$/.exec(plain);
+  // Only a street, or what's in brackets: "5 Points Flea Market" is all name
+  if (!match || !(STREET_ADDRESS.test(match[2]) || match[2].includes(')'))) return { name: plain };
   const address = match[2].replace(/[\s,)]+$/, '');
   return { name: match[1].trim() || address, address };
 }

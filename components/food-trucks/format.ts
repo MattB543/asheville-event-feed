@@ -1,3 +1,4 @@
+import { addDays } from '@/lib/food-trucks/hours';
 import type { OpenHours, TruckStop, UsualSpot } from '@/lib/food-trucks/types';
 
 /** Dates, times and links as /food-trucks shows them. No I/O: the server and the browser both use it. */
@@ -20,6 +21,16 @@ export function formatDay(date: string): string {
   const { weekday, monthDay } = dayParts(date);
   return `${weekday}, ${monthDay}`;
 }
+
+/** 'Today', 'Tomorrow' or 'Saturday, December 26'. Last night's, still on after midnight, is today's. */
+export function dayName(date: string, today: string): string {
+  if (date <= today) return 'Today';
+  return date === addDays(today, 1) ? 'Tomorrow' : formatDay(date);
+}
+
+/** A stop's id in the page */
+export const stopId = ({ truckName, date, start, place }: TruckStop) =>
+  `${truckName} ${date} ${start} ${place.name}`.replace(/[^\p{L}\d]+/gu, '-');
 
 /** '16:30' -> ['4:30', 'PM'] */
 function clock(time: string): [string, string] {
@@ -97,9 +108,7 @@ export function setUrlParams(changes: Record<string, string | null>) {
   const query = params.toString();
   if (query === window.location.search.replace(/^\?/, '')) return;
   const { pathname, hash } = window.location;
-  window.history.replaceState(
-    window.history.state,
-    '',
-    `${pathname}${query && `?${query}`}${hash}`
-  );
+  // With a null state Next takes the new URL on. Given its own state back it ignores the change, and
+  // the next router.refresh() would restore the old URL.
+  window.history.replaceState(null, '', `${pathname}${query && `?${query}`}${hash}`);
 }

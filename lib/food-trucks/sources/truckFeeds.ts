@@ -5,11 +5,11 @@ import type { RawStop } from '../types';
 import { readSpotHopper, type ElfsightWidget, type IcsEntry } from './calendarFeeds';
 import {
   easternTimes,
+  isPublicPlace,
   isPublicStop,
   monthNumber,
   nearestDate,
   publicPlace,
-  splitNameAndAddress,
   timeRange,
 } from './parse';
 
@@ -44,15 +44,14 @@ function calmCapitals(name: string): string {
 export function readElfsightEvents({ settings }: ElfsightWidget): TruckStop[] {
   if (!Array.isArray(settings?.events)) throw new Error('The calendar widget has changed');
   return (settings.events as ElfsightEvent[]).flatMap((event) => {
-    const { name, address } = splitNameAndAddress(event.name);
-    const place = isPublicStop(event.name) && publicPlace(name);
+    const place = publicPlace(event.name);
     if (!place) return [];
     return {
       date: event.start.date,
       start: (!event.isAllDay && event.start.time) || null,
       end: (!event.isAllDay && event.end?.time) || null,
       placeName: calmCapitals(place.placeName),
-      address,
+      address: place.address,
     };
   });
 }
@@ -109,7 +108,7 @@ export function readSquarespace(json: string, pageUrl: string): TruckStop[] {
     const title = stripHtml(event.title);
     const { addressTitle, addressLine1, addressLine2, markerLat, markerLng } = event.location ?? {};
     const placeName = addressTitle?.trim() || title.split('@').pop()!.trim();
-    if (!isPublicStop(title) || !isPublicStop(placeName)) return [];
+    if (!isPublicStop(title) || !isPublicPlace(placeName, addressLine1)) return [];
     return {
       ...easternTimes(new Date(event.startDate), event.endDate ? new Date(event.endDate) : null),
       placeName,
@@ -130,7 +129,9 @@ export function readSquarespace(json: string, pageUrl: string): TruckStop[] {
 
 export function readMunchys(html: string, today: string): TruckStop[] {
   if (!/days are shown/i.test(html)) throw new Error('The schedule page has changed');
-  return [...html.matchAll(/<article class="event">([\s\S]*?)<\/article>/g)].flatMap(([, item]) => {
+  const items = [...html.matchAll(/<article class="event">([\s\S]*?)<\/article>/g)];
+  if (items.length === 0 && /\d [ap]m/i.test(html)) throw new Error('No stops could be read');
+  return items.flatMap(([, item]) => {
     const day = /class="date">(\w+), (\w+) (\d{1,2})</.exec(item);
     const date = day && nearestDate(monthNumber(day[2]), Number(day[3]), today, day[1]);
     if (!date) throw new Error('An unreadable date on the schedule page');
@@ -138,7 +139,7 @@ export function readMunchys(html: string, today: string): TruckStop[] {
     const [time = '', address = ''] = [...item.matchAll(/<p>([\s\S]*?)<\/p>/g)].map((match) =>
       stripHtml(match[1])
     );
-    if (!isPublicStop(placeName)) return [];
+    if (!isPublicPlace(placeName, address)) return [];
     return {
       date,
       ...timeRange(time),

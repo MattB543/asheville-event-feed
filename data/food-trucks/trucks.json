@@ -149,6 +149,7 @@
     "facebookUrl": "https://www.facebook.com/profile.php?id=100090060274714",
     "orderUrl": null,
     "usualSpot": null,
+    "rare": "Based in Hendersonville",
     "note": null
   },
   {
@@ -177,7 +178,8 @@
     "facebookUrl": "https://www.facebook.com/154644791871804",
     "orderUrl": null,
     "usualSpot": null,
-    "note": "The menu is from their restaurant at 3028 Jonathan Creek Rd, Waynesville. The truck may carry less."
+    "rare": "Visits from Waynesville",
+    "note": "The menu is from its restaurant at 3028 Jonathan Creek Rd, Waynesville. The truck may carry less."
   },
   {
     "key": "bennys-bd-pizza",
@@ -275,7 +277,8 @@
     "facebookUrl": "https://www.facebook.com/profile.php?id=61576803511711",
     "orderUrl": null,
     "usualSpot": null,
-    "note": null
+    "note": null,
+    "rare": "Here a few times a month"
   },
   {
     "key": "btm",
@@ -312,6 +315,7 @@
     "facebookUrl": "https://www.facebook.com/bullhdedpeanutco/",
     "orderUrl": null,
     "usualSpot": null,
+    "rare": "Here about once a month",
     "note": null
   },
   {
@@ -429,6 +433,7 @@
     "facebookUrl": "https://www.facebook.com/profile.php?id=100077182742826",
     "orderUrl": null,
     "usualSpot": null,
+    "rare": "Based in Rutherford County",
     "note": "Has vegan cheese and gluten-free bread. Free pup cups for dogs."
   },
   {
@@ -443,6 +448,7 @@
     "facebookUrl": "https://www.facebook.com/CarolinaAceBbq/",
     "orderUrl": null,
     "usualSpot": null,
+    "rare": "Based in Hendersonville",
     "note": "Also sells from 29 Clear Creek Park Dr, Hendersonville. They post each week's stops on Facebook."
   },
   {
@@ -524,7 +530,8 @@
     "facebookUrl": "https://www.facebook.com/CharleyKingsLLC",
     "orderUrl": null,
     "usualSpot": null,
-    "note": null
+    "note": null,
+    "rare": "Here a couple of times a month"
   },
   {
     "key": "che-fai",
@@ -791,7 +798,8 @@
     "facebookUrl": "https://www.facebook.com/walkeraderhold828taco/",
     "orderUrl": null,
     "usualSpot": null,
-    "note": null
+    "note": null,
+    "rare": "Here a few times a month"
   },
   {
     "key": "dlk-rollin-wings",
@@ -833,6 +841,7 @@
     "facebookUrl": "https://www.facebook.com/ElQuerubinAVL/",
     "orderUrl": null,
     "usualSpot": null,
+    "rare": "Often at Southern Appalachian Brewery in Hendersonville",
     "note": null
   },
   {
@@ -901,6 +910,7 @@
     "facebookUrl": "https://www.facebook.com/p/Faithful-Flames-BBQ-61576417172744/",
     "orderUrl": null,
     "usualSpot": null,
+    "rare": "Usually around Hendersonville",
     "note": null
   },
   {
@@ -992,6 +1002,7 @@
     "facebookUrl": "https://www.facebook.com/people/Garage-BBQ-Food-Truck-and-Catering/61573112697336/",
     "orderUrl": null,
     "usualSpot": null,
+    "rare": "Here a couple of times a month",
     "note": null
   },
   {
@@ -1034,6 +1045,7 @@
     "facebookUrl": null,
     "orderUrl": null,
     "usualSpot": null,
+    "rare": "Usually around Hendersonville",
     "note": null
   },
   {
@@ -1083,7 +1095,8 @@
     "facebookUrl": "https://www.facebook.com/108128905895682",
     "orderUrl": null,
     "usualSpot": null,
-    "note": "Also a sit-down restaurant at 630 Greenville Hwy, Hendersonville."
+    "rare": "Based in Hendersonville",
+    "note": "Also a sit-down restaurant at 630 Greenville Hwy."
   },
   {
     "key": "heidi-ho-on-the-go",
@@ -1097,6 +1110,7 @@
     "facebookUrl": "https://www.facebook.com/heidihoonthegofoodtruck",
     "orderUrl": null,
     "usualSpot": null,
+    "rare": "Usually around Hendersonville",
     "note": null
   },
   {
@@ -1215,37 +1229,11 @@
       "town": "Fletcher",
       "lat": 35.43667,
       "lng": -82.49378,
-      "hours": [
-        {
-          "day": 1,
-          "open": "11:00",
-          "close": "14:00"
-        },
-        {
-          "day": 2,
-          "open": "11:00",
-          "close": "14:00"
-        },
-        {
-          "day": 3,
-          "open": "11:00",
-          "close": "14:00"
-        },
-        {
-          "day": 4,
-          "open": "11:00",
-          "close": "14:00"
-        },
-        {
-          "day": 5,
-          "open": "11:00",
-          "close": "14:00"
-        }
-      ],
+      "hours": [],
       "sourceUrl": "https://www.villagefoodtruckpark.com/",
       "checkedOn": "2026-12-20"
     },
-    "note": "The hours shown are the park's lunch hours, and its trucks change by the day. Check Instagram."
+    "note": "The trucks at this park change by the day, so check Instagram first."
   },
   {
     "key": "jamaican-fireside-food",
@@ -1694,7 +1682,7 @@
     "facebookUrl": "https://www.facebook.com/lobsterdogsasheville",
     "orderUrl": null,
     "usualSpot": null,
-    "note": "A Charlotte-area chain. Its Asheville truck is closed for now, but Dry Falls Brewing still lists it on the third Thursday of each month."
+    "note": "A Charlotte-area chain. Its Asheville truck is closed for now."
   },
   {
     "key": "los-3-jalapenos",
@@ -1878,6 +1866,7 @@
           "close": "19:00"
         }
       ],
+      "hoursUntil": "2027-02-28",
       "sourceUrl": "https://masterbbqusa.com/wp-content/uploads/2026/11/Business-Hours-15.png",
       "checkedOn": "2026-12-20",
       "closed": [
@@ -1937,6 +1926,7 @@
           "close": "20:00"
         }
       ],
+      "hoursUntil": "2027-02-28",
       "sourceUrl": "https://masterbbqusa.com/wp-content/uploads/2026/11/Business-Hours-15.png",
       "checkedOn": "2026-12-20",
       "closed": [
@@ -2125,6 +2115,7 @@
     "facebookUrl": null,
     "orderUrl": null,
     "usualSpot": null,
+    "rare": "Usually around Hendersonville",
     "note": null
   },
   {
@@ -2167,6 +2158,7 @@
     "facebookUrl": "https://www.facebook.com/neverbluefoodtruck/",
     "orderUrl": null,
     "usualSpot": null,
+    "rare": "Usually around Hendersonville",
     "note": null
   },
   {
@@ -2273,7 +2265,8 @@
     "facebookUrl": "https://www.facebook.com/people/North-Meats-South-LLC/100091402010527/",
     "orderUrl": null,
     "usualSpot": null,
-    "note": null
+    "note": null,
+    "rare": "Here a few times a month"
   },
   {
     "key": "olde-london-road",
@@ -2629,6 +2622,7 @@
     "facebookUrl": "https://www.facebook.com/profile.php?id=61579580462699",
     "orderUrl": null,
     "usualSpot": null,
+    "rare": "Usually around Hendersonville",
     "note": null
   },
   {
@@ -2976,6 +2970,7 @@
     "facebookUrl": "https://www.facebook.com/p/Taste-of-Pea-Ridge-Llc-100087899346740/",
     "orderUrl": null,
     "usualSpot": null,
+    "rare": "Usually around Hendersonville",
     "note": null
   },
   {
@@ -2990,7 +2985,8 @@
     "facebookUrl": null,
     "orderUrl": "https://order.toasttab.com/online/taste-of-tampa-llc",
     "usualSpot": null,
-    "note": "Mostly around Waynesville and Dillsboro."
+    "rare": "Mostly around Waynesville and Dillsboro",
+    "note": null
   },
   {
     "key": "the-blue-cardinal",
@@ -3083,6 +3079,7 @@
     "facebookUrl": null,
     "orderUrl": null,
     "usualSpot": null,
+    "rare": "Usually around Hendersonville",
     "note": null
   },
   {
@@ -3111,7 +3108,8 @@
     "facebookUrl": "https://www.facebook.com/ThePurplePeopleFeederAsheville/",
     "orderUrl": null,
     "usualSpot": null,
-    "note": "Posts where it will be on Facebook."
+    "note": "Posts where it will be on Facebook.",
+    "rare": "Here a few times a month"
   },
   {
     "key": "the-rice-wagon",
@@ -3125,7 +3123,8 @@
     "facebookUrl": null,
     "orderUrl": null,
     "usualSpot": null,
-    "note": "Usually about an hour west of Asheville: 90 Everett St in Bryson City and 35 Big Cove Rd in Cherokee, daily 11:30 to 8. It comes to Asheville now and then."
+    "rare": "Usually in Bryson City and Cherokee",
+    "note": "Open daily 11:30 to 8 at 90 Everett St in Bryson City and 35 Big Cove Rd in Cherokee."
   },
   {
     "key": "the-royall-vegan",
@@ -3233,6 +3232,7 @@
     "facebookUrl": null,
     "orderUrl": null,
     "usualSpot": null,
+    "rare": "Based in Tryon",
     "note": null
   },
   {

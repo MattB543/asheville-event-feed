@@ -7,7 +7,14 @@ import { claudeChatCompletion, parseJsonFromModel } from '@/lib/ai/provider-clie
 import { FOOD_TRUCK_PLACES } from '../directory';
 import { weekdayOf } from '../hours';
 import { normalizeName, placeMatcher } from '../match';
-import { isPublicStop, isRealDate, weekdayNumber, type ReadRange } from './parse';
+import {
+  clockTime,
+  isPublicPlace,
+  isPublicStop,
+  isRealDate,
+  weekdayNumber,
+  type ReadRange,
+} from './parse';
 import type { TruckStop } from './truckFeeds';
 
 export interface ScheduleContent {
@@ -98,12 +105,9 @@ const askClaude: Ask = async ({ truckName, text, images = [] }, { today, until, 
   return reply;
 };
 
-const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
-
 /** Both times, only when they make sense together: an end before the start can only be past midnight */
 function checkedTimes(stop: ReadStop): Pick<TruckStop, 'start' | 'end'> {
-  const start = stop.start && TIME.test(stop.start) ? stop.start : null;
-  const end = stop.end && TIME.test(stop.end) ? stop.end : null;
+  const [start, end] = [clockTime(stop.start), clockTime(stop.end)];
   if (start && end && end <= start && end > '03:00') return { start: null, end: null };
   return { start, end };
 }
@@ -114,7 +118,6 @@ export function checkStops(
   stops: ReadStop[],
   { today, until }: Pick<ReadRange, 'today' | 'until'>
 ): TruckStop[] {
-  const seen = new Set<string>();
   return stops.flatMap((stop) => {
     if (
       !isRealDate(stop.date) ||
@@ -124,17 +127,19 @@ export function checkStops(
       return [];
     }
     const placeName = stop.place.trim();
-    const key = `${stop.date}|${placeName.toLowerCase()}`;
-    if (stop.date < today || stop.date > until || !isPublicStop(placeName) || seen.has(key)) {
+    const address = stop.address?.trim() || undefined;
+    if (stop.date < today || stop.date > until) return [];
+    if (!isPublicPlace(placeName, address)) {
+      // A real place that lands here goes in places.json
+      console.warn(`[Food trucks] ${truckName}: dropped a private place`, stop);
       return [];
     }
-    seen.add(key);
     return [
       {
         date: stop.date,
         ...checkedTimes(stop),
         placeName,
-        address: stop.address?.trim() || undefined,
+        address,
       },
     ];
   });
@@ -146,19 +151,21 @@ const lettersOf = (text: string) => normalizeName(text).replaceAll(' ', '');
 /**
  * The place as the page's text has it, or null when it isn't there. Any name we know the place by
  * will do ("Diatribe Brewing" for "Diatribe"). One we don't know takes the words in brackets after
- * it, which Claude may leave out: "Home Base (Across from Waynesville Tire)".
+ * it, which Claude may leave out: "Home Base (Across from Waynesville Tire)". Null too when those
+ * words are "Staff only".
  */
 function nameOnPage(name: string, page: string): string | null {
   const known = findPlace({ name });
   const names = [name, ...(known ? [known.name, ...known.aliases] : [])];
   if (!names.some((spelling) => lettersOf(page).includes(lettersOf(spelling)))) return null;
   const words = name.match(/[\p{L}\p{N}]+/gu) ?? [];
-  if (known || name.includes('(')) return name;
   const inBrackets = new RegExp(
     `${words.join('[^\\p{L}\\p{N}]+')}\\s*(\\([^()\\d][^()]*\\))`,
     'iu'
   );
-  return [name, inBrackets.exec(page)?.[1]].filter(Boolean).join(' ');
+  const full = [name, inBrackets.exec(page)?.[1]].filter(Boolean).join(' ');
+  if (!isPublicStop(full)) return null;
+  return known ? name : full;
 }
 
 export async function readSchedule(
@@ -177,7 +184,7 @@ export async function readSchedule(
   return stops.flatMap((stop) => {
     const placeName = nameOnPage(stop.placeName ?? '', text);
     if (placeName) return [{ ...stop, placeName }];
-    console.warn(`[Food trucks] ${truckName}: dropped a misread place`, stop);
+    console.warn(`[Food trucks] ${truckName}: dropped a misread or private place`, stop);
     return [];
   });
 }

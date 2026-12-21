@@ -3,7 +3,9 @@
  * the part it reads is missing, so a redesign never looks like "no trucks".
  */
 
+import { FOOD_TRUCKS } from '../directory';
 import { addDays, weekdayOf } from '../hours';
+import { truckMatcher } from '../match';
 import type { RawStop } from '../types';
 import { readSpotHopper } from './calendarFeeds';
 import {
@@ -49,16 +51,16 @@ export function readWhistleHop(json: string): RawStop[] {
 
 /** New Belgium: a carousel of dated slides, between one for events and one of photos. */
 export function readNewBelgium(html: string): RawStop[] {
-  return section(html, /upcoming food trucks/i, /carousel__inner/)
-    .split(/<li\b[^>]*glide__slide/i)
-    .slice(1)
-    .map((slide) => {
-      const date = textOf(slide, /<p class="date\b[^>]*>/).match(/(\w+) (\d{1,2}), (\d{4})/);
-      const day = date && isoDate(Number(date[3]), monthNumber(date[1]), Number(date[2]));
-      const truckName = textOf(slide, /<p class="[^"]*\bheader-title\b[^>]*>/);
-      if (!day || !truckName) throw new Error('A food truck slide has no readable date or name');
-      return { truckName, date: day, ...NO_TIMES };
-    });
+  const trucks = section(html, /upcoming food trucks/i, /carousel__inner/);
+  const slides = trucks.split(/<li\b[^>]*glide__slide/i).slice(1);
+  if (slides.length === 0 && /\d, \d{4}/.test(trucks)) throw new Error('No slides could be read');
+  return slides.map((slide) => {
+    const date = textOf(slide, /<p class="date\b[^>]*>/).match(/(\w+) (\d{1,2}), (\d{4})/);
+    const day = date && isoDate(Number(date[3]), monthNumber(date[1]), Number(date[2]));
+    const truckName = textOf(slide, /<p class="[^"]*\bheader-title\b[^>]*>/);
+    if (!day || !truckName) throw new Error('A food truck slide has no readable date or name');
+    return { truckName, date: day, ...NO_TIMES };
+  });
 }
 
 /**
@@ -71,10 +73,12 @@ export function readSouthernAppalachian(html: string, month: string): RawStop[] 
     throw new Error(`Asked for ${month}, got a calendar for "${shown.join('-')}"`);
   }
   // Each event sits in a <div id='event_15039-3'>, ending in the day of the month
-  const events = html.matchAll(
-    /<div id='event_\d+-(\d{1,2})'[^>]*>\s*<a href="([^"]+)">([\s\S]*?)<\/a>/g
-  );
-  return [...events]
+  const events = [
+    ...html.matchAll(/<div id='event_\d+-(\d{1,2})'[^>]*>\s*<a href="([^"]+)">([\s\S]*?)<\/a>/g),
+  ];
+  if (events.length === 0 && /food truck\s*</i.test(html))
+    throw new Error('No events could be read');
+  return events
     .filter(([, , , title]) => /food truck\s*$/i.test(title))
     .map(([, day, url, title]) => ({
       truckName: title,
@@ -135,6 +139,22 @@ export function readTurguaPosts(posts: { url: string; html: string }[], today: s
   return dated.flat();
 }
 
+const matchTruck = truckMatcher(FOOD_TRUCKS);
+
+/** "El Bodegon & Delish" is two trucks, but "Mac & Cheese Hound" is one. Only commas part unknown ones. */
+function splitTrucks(text: string): string[] {
+  const parts = text.split(/\s*(,|&|\band\b)\s*/i);
+  for (let size = parts.length; size > 0; size -= 2) {
+    for (let i = 0; i + size <= parts.length; i += 2) {
+      const name = parts.slice(i, i + size).join(' ');
+      if (!matchTruck(name)) continue;
+      const rest = [parts.slice(0, Math.max(i - 1, 0)), parts.slice(i + size + 1)];
+      return [name, ...rest.flatMap((words) => splitTrucks(words.join(' ')))];
+    }
+  }
+  return text.split(/\s*,\s*/).filter(Boolean);
+}
+
 /** Sideways: a Square site, with its text in the page's state as Quill documents. */
 export function readSideways(html: string, today: string): RawStop[] {
   const state = html.match(/window\.__BOOTSTRAP_STATE__ = (\{.*\});?\s*$/m);
@@ -153,12 +173,15 @@ export function readSideways(html: string, today: string): RawStop[] {
 
   const days = datedDays(lines, today);
   if (!days) throw new Error('No days on the schedule page');
+  const text = lines.join('\n');
+  if (/food truck/i.test(text) && !/^\s*food trucks?\s*:|:\s*food trucks?\s*:/im.test(text)) {
+    throw new Error('No food truck lines could be read');
+  }
   return days.flatMap(({ date, text, below }) =>
     [text, ...below].flatMap((line) => {
       const truck = line.match(/^food truck(s?)\s*:\s*(.*)$/i);
       if (!truck) return [];
-      // "Food Trucks: A & B" is two, "Food Truck: Mac & Cheese Hound" is one
-      const names = truck[1] ? truck[2].split(/\s*(?:,|&|\band\b)\s*/) : [truck[2]];
+      const names = truck[1] ? splitTrucks(truck[2]) : [truck[2]];
       return names.map((truckName) => ({ truckName, date, ...NO_TIMES }));
     })
   );
@@ -195,16 +218,16 @@ export function readLookout(html: string): RawStop[] {
 export function readBurningBlush(html: string, today: string): RawStop[] {
   const lines = htmlLines(section(html, /modal-heading">Food Trucks<\/h3>/, /"modal-header"/));
   const week = lines
-    .map((line) => line.match(/^([a-z]{3,9})\.? (\d{1,2})(?:st|nd|rd|th)? ?[–—-]/i))
-    .find(Boolean);
-  // A holiday week can start on another day: "Dec 26th - Dec 27th"
+    .join('\n')
+    .match(/^([a-z]{3,9})\.? (\d{1,2})[a-z]* ?[–—-] ?(?:([a-z]{3,9})\.? )?(\d{1,2})/im);
+  // A holiday week can be a short one: "Dec 26th - Dec 27th"
   const first = week && nearestDate(monthNumber(week[1]), Number(week[2]), today);
-  const monday = first && addDays(first, -((weekdayOf(first) + 6) % 7));
+  const last = week && nearestDate(monthNumber(week[3] ?? week[1]), Number(week[4]), today);
   const stops = lines.flatMap((line) => {
     const day = line.match(new RegExp(`^(${WEEKDAY})\\s*[–—-]\\s*(.*)$`, 'i'));
-    if (!day || !monday) return [];
-    const date = addDays(monday, (weekdayNumber(day[1]) + 6) % 7);
-    return [{ truckName: day[2], date, ...NO_TIMES }];
+    if (!day || !first || !last) return [];
+    const date = addDays(first, (weekdayNumber(day[1]) - weekdayOf(first) + 7) % 7);
+    return date > last ? [] : [{ truckName: day[2], date, ...NO_TIMES }];
   });
   if (stops.length === 0) throw new Error('No Monday-to-Sunday list on the page');
   return stops;

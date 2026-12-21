@@ -43,6 +43,8 @@ it('New Belgium: reads the truck carousel and not the ones around it', () => {
     <div class="image-carousel__inner"><li class="glide__slide"><img></li></div>`;
   expect(listed(readNewBelgium(html))).toEqual(["2026-12-20 Dirty Gertie's Taco Stand"]);
   expect(() => readNewBelgium('<h2>Events</h2>')).toThrow('not on the page');
+  expect(() => readNewBelgium(html.replaceAll('glide__slide', 'slide'))).toThrow('No slides');
+  expect(readNewBelgium('<h2>UPCOMING FOOD TRUCKS</h2><p>None right now</p>')).toEqual([]);
 });
 
 it('Southern Appalachian: reads the month asked for, and refuses another', () => {
@@ -60,6 +62,8 @@ it('Southern Appalachian: reads the month asked for, and refuses another', () =>
     },
   ]);
   expect(() => readSouthernAppalachian(html, '2027-01')).toThrow('Asked for 2027-01');
+  const redesigned = html.replaceAll("id='event_", "id='item_");
+  expect(() => readSouthernAppalachian(redesigned, '2026-12')).toThrow('No events');
 });
 
 it('Turgua: reads the dated lines of a weekly post', () => {
@@ -88,6 +92,7 @@ it('Sideways: takes each day’s trucks from under its heading', () => {
     'Thursday 12/24: CLOSED',
     'Saturday 12/26: \tFood Trucks: El Bodegon & Taqueria Lupita',
     'Sunday 12/27: \tFood Truck: Mac & Cheese Hound',
+    'Saturday 1/2: \tFood Trucks: Mac & Cheese Hound, Fire & Ice and Delish',
     'Friday 1/1: \tFood Truck: Indian',
     'Friday : CLOSED',
     '\tFood Truck: Nobody',
@@ -101,8 +106,13 @@ it('Sideways: takes each day’s trucks from under its heading', () => {
     '2026-12-26 El Bodegon',
     '2026-12-26 Taqueria Lupita',
     '2026-12-27 Mac & Cheese Hound',
+    '2027-01-02 Mac & Cheese Hound',
+    '2027-01-02 Delish',
+    '2027-01-02 Fire & Ice',
   ]);
   expect(() => readSideways('<html></html>', TODAY)).toThrow('embedded state');
+  const redesigned = html.replace(/(Food Trucks?):/g, '$1 -');
+  expect(() => readSideways(redesigned, TODAY)).toThrow('No food truck lines');
 });
 
 it('Lookout: finds the events that are trucks, on every day they repeat', () => {
@@ -143,7 +153,7 @@ it('Burning Blush: turns weekday names into that week’s dates', () => {
   // A holiday week that starts on a Saturday
   expect(
     listed(readBurningBlush(html.replace('Dec 28th - Jan 3rd', 'Jan 2nd - Jan 3rd'), TODAY))
-  ).toEqual(['2026-12-28 Beefie Boys', "2027-01-03 Bric's Dip & Roll"]);
+  ).toEqual(["2027-01-03 Bric's Dip & Roll"]);
   expect(() => readBurningBlush('<h3 class="modal-heading">Food Trucks</h3>', TODAY)).toThrow();
 });
 

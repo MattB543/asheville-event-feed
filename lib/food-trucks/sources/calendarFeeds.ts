@@ -18,9 +18,7 @@ const DAY_MS = 86_400_000;
 /** When something is, as the page will show it */
 type Slot = Pick<RawStop, 'date' | 'start' | 'end'>;
 
-// ---------------------------------------------------------------------------
-// Google Calendar
-// ---------------------------------------------------------------------------
+// Google Calendar ---------------------------------------------------------------------------------
 
 /**
  * Two things in these calendars that ordinary iCal reading loses:
@@ -28,13 +26,17 @@ type Slot = Pick<RawStop, 'date' | 'start' | 'end'>;
  * - Dry Falls keeps blank weekly "Food Truck:" series and books trucks over single dates. Many of
  *   those bookings claim to replace an occurrence in 1969, so readers drop them. Here every
  *   replacement becomes an entry of its own, and its series skips the date it replaces.
- * - An all-day entry still names a truck and a day. It becomes noon UTC, 7 or 8 AM the same Eastern
- *   day, so that a day stays 24 hours long when the clocks change.
+ * - An all-day entry still names a truck and a day. It becomes the 24 hours from noon UTC, 7 or 8 AM
+ *   the same Eastern day, whatever the clocks do and whether or not it says when it ends.
  */
 export function detachReplacements(ics: string): string {
   const text = ics
     .replace(/\r?\n[ \t]/g, '')
-    .replace(/^(DTSTART|DTEND|EXDATE|RECURRENCE-ID);VALUE=DATE:(\d{8})/gm, '$1:$2T120000Z')
+    .replace(/^DTEND;VALUE=DATE:.*\r?\n/gm, '')
+    .replace(/^DTSTART;VALUE=DATE:\d{8}/gm, '$&\nDURATION:P1D')
+    .replace(/^([\w-]+);VALUE=DATE:.*/gm, (line) =>
+      line.replace(';VALUE=DATE', '').replace(/\d{8}/g, '$&T120000Z')
+    )
     // An all-day series runs through its last date, not up to its midnight
     .replace(/^(RRULE:.*UNTIL=\d{8})(?!T)/gm, '$1T235959Z');
   const uidOf = (block: string) => block.match(/^UID:(.*)$/m)?.[1].trim() ?? '';
@@ -99,9 +101,7 @@ export async function googleCalendar(id: string, range: ReadRange): Promise<IcsE
   return readIcs(await fetchText(url, range.signal), range);
 }
 
-// ---------------------------------------------------------------------------
-// The Events Calendar (WordPress)
-// ---------------------------------------------------------------------------
+// The Events Calendar (WordPress) -----------------------------------------------------------------
 
 export interface TribePage {
   events: {
@@ -152,9 +152,7 @@ export function tribe(site: string, except?: RegExp): Reader {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Elfsight (a widget holds its own events, or is a window onto a private Google Calendar)
-// ---------------------------------------------------------------------------
+// Elfsight (a widget holds its own events, or is a window onto a private Google Calendar) ---------
 
 export interface ElfsightWidget {
   public_widget_token?: string;
@@ -212,15 +210,13 @@ export function elfsight(id: string, page: string): Reader {
   };
 }
 
-// ---------------------------------------------------------------------------
-// SpotHopper (restaurant sites)
-// ---------------------------------------------------------------------------
+// SpotHopper (restaurant sites) -------------------------------------------------------------------
 
 /** Every event of the page's calendar, which draws each day with the repeats filled in. */
 export function readSpotHopper(html: string): (Slot & { title: string; eventId: string })[] {
   const days = html.split(/class="day-card/).slice(1);
   if (days.length < 28) throw new Error('The calendar is not on the page');
-  return days.flatMap((day) => {
+  const found = days.flatMap((day) => {
     const date = /data-date="([\d-]+)"/.exec(day)?.[1] ?? '';
     const events = day.matchAll(
       /data-event-id="(\d+)"[\s\S]*?class="ev-time">([^<]*)<[\s\S]*?class="ev-title">([^<]*)</g
@@ -232,4 +228,7 @@ export function readSpotHopper(html: string): (Slot & { title: string; eventId: 
       ...timeRange(time),
     }));
   });
+  if (found.length === 0 && /ev-|event-id/.test(days.join('')))
+    throw new Error('No events could be read');
+  return found;
 }

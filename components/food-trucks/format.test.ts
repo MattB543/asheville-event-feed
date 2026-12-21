@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addressLine, directionsUrl, formatHours } from './format';
+import { addressLine, dayName, directionsUrl, formatHours } from './format';
 
 const place = (extra: object) => ({
   key: null,
@@ -26,6 +26,16 @@ describe('formatHours', () => {
   ])('%s to %s is %s', (start, end, text) => {
     expect(formatHours(start, end)).toBe(text);
   });
+});
+
+it('names today and tomorrow', () => {
+  const days = ['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'];
+  expect(days.map((date) => dayName(date, '2026-12-31'))).toEqual([
+    'Today',
+    'Today',
+    'Tomorrow',
+    'Saturday, January 2',
+  ]);
 });
 
 describe('directionsUrl', () => {

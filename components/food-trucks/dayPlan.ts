@@ -2,6 +2,7 @@ import {
   addDays,
   isHoliday,
   isOpenNow,
+  isOver,
   isStopOpenNow,
   spotHoursOn,
   type EasternNow,
@@ -14,6 +15,7 @@ import type {
   UsualSpot,
 } from '@/lib/food-trucks/types';
 import { directionsUrl, formatHours } from './format';
+import { isRareVisit, type RareTrucks } from './rare';
 import type { MapPoint } from './TruckMap';
 
 export interface PlaceStops {
@@ -39,8 +41,6 @@ export interface DayPlan {
   stopCount: number;
   /** The usual hours may not hold */
   holiday: boolean;
-  /** Trucks in all. On a holiday only those with a stop. */
-  truckCount: number;
 }
 
 /** Could the truck be at this stop during its usual hours? Yes, unless the times rule it out. */
@@ -86,24 +86,13 @@ export function planDay({ trucks, stops }: FoodTrucksData, date: string, now: Ea
         a.truck.name.localeCompare(b.truck.name, 'en')
     );
 
-  const alsoAtSpot = spots.filter(({ truck }) => trucksWithStop.has(truck.key)).length;
-  const holiday = isHoliday(date);
   return {
     date,
     places: [...places.values()],
     spots,
     stopCount: trucksWithStop.size,
-    holiday,
-    truckCount: trucksWithStop.size + (holiday ? 0 : spots.length - alsoAtSpot),
+    holiday: isHoliday(date),
   };
-}
-
-/** A stop, or a usual spot's hours, that ended earlier today. One that runs past midnight hasn't. */
-export function isOver(
-  { date, start, end }: Pick<TruckStop, 'date' | 'start' | 'end'>,
-  now: EasternNow
-): boolean {
-  return date === now.date && !!end && (!start || end > start) && now.time >= end;
 }
 
 /** "Open now" and "Done for today" at a usual spot. Neither on a holiday, when its hours may not hold. */
@@ -127,41 +116,52 @@ export function periodsText(periods: OpenHours[]): string {
 /** The day's pins: trucks within about 10 meters of each other share one. No usual spots on a holiday. */
 export function mapPoints(
   { places, spots, holiday }: DayPlan,
-  trucksByKey: Map<string, FoodTruck>
+  trucksByKey: Map<string, FoodTruck>,
+  rare: RareTrucks
 ): MapPoint[] {
   const points = new Map<string, MapPoint>();
   const add = (
     place: TruckStop['place'] | UsualSpot,
-    hasStop: boolean,
+    pin: Pick<MapPoint, 'hasStop' | 'rare'>,
     truck: MapPoint['trucks'][number]
   ) => {
     const { lat, lng, name } = place;
     if (lat === null || lng === null) return;
     const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
     const point = points.get(key);
-    if (point) point.trucks.push(truck);
-    else {
+    if (point) {
+      point.trucks.push(truck);
+      point.rare ||= pin.rare;
+    } else {
       points.set(key, {
         lat,
         lng,
         name,
         directionsUrl: directionsUrl(place),
-        hasStop,
+        ...pin,
         trucks: [truck],
       });
     }
   };
   for (const { place, stops } of places) {
     for (const stop of stops) {
-      add(place, true, {
-        name: stop.truckName,
-        hours: formatHours(stop.start, stop.end) ?? 'time not listed',
-        serves: trucksByKey.get(stop.truckKey ?? '')?.serves ?? null,
-      });
+      add(
+        place,
+        { hasStop: true, rare: isRareVisit(rare, stop) },
+        {
+          name: stop.truckName,
+          hours: formatHours(stop.start, stop.end) ?? 'time not listed',
+          serves: trucksByKey.get(stop.truckKey ?? '')?.serves ?? null,
+        }
+      );
     }
   }
   for (const { truck, spot, periods } of holiday ? [] : spots) {
-    add(spot, false, { name: truck.name, hours: periodsText(periods), serves: truck.serves });
+    add(
+      spot,
+      { hasStop: false, rare: false },
+      { name: truck.name, hours: periodsText(periods), serves: truck.serves }
+    );
   }
   return [...points.values()];
 }

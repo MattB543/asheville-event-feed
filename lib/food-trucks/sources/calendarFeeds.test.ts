@@ -103,6 +103,20 @@ describe('readIcs', () => {
     ]);
   });
 
+  it('skips every cancelled date of an all-day series, and gives it no hours without an end', async () => {
+    const ics = feed([
+      'UID:a',
+      'DTSTART;VALUE=DATE:20261222',
+      'RRULE:FREQ=WEEKLY;UNTIL=20270112;BYDAY=TU',
+      'EXDATE;VALUE=DATE:20261229,20270105',
+      'SUMMARY:X',
+    ]);
+    expect(summary(await readIcs(ics, range))).toEqual([
+      '2026-12-22 null-null X',
+      '2027-01-12 null-null X',
+    ]);
+  });
+
   it('gives a start alone to an entry with no length', async () => {
     const ics = feed(['UID:a', 'DTSTART:20261221T210000Z', 'DTEND:20261221T210000Z', 'SUMMARY:X']);
     expect(summary(await readIcs(ics, range))).toEqual(['2026-12-21 16:00-null X']);

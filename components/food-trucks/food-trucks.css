@@ -34,6 +34,63 @@
     repeat-x;
 }
 
+/* The specials board: rare trucks, chalk on slate in both themes */
+.truck-board {
+  background: #26332f;
+  color: #fdf0eb;
+}
+
+.dark .truck-board {
+  background: #1b2622;
+}
+
+.truck-board-date {
+  cursor: pointer;
+  border-radius: 4px;
+  color: #ffd27a;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: rgb(255 210 122 / 0.4);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.truck-board-date:hover {
+  text-decoration-color: currentcolor;
+}
+
+.truck-board-date:focus-visible {
+  outline: 2px solid currentcolor;
+  outline-offset: 2px;
+}
+
+.truck-rare-tag {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #ffd27a;
+  color: #4a2a08;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* A stop the page was asked to show. The margin keeps the place's name in view above it. */
+.truck-stop {
+  scroll-margin-top: 80px;
+  border-radius: 4px;
+  outline-offset: 6px;
+}
+
+.truck-stop:focus {
+  outline: 2px solid var(--color-brand-500);
+}
+
 /* Links. Named here because the page has hundreds, and the utilities spelled out on each one added
    130 KB of HTML. */
 .truck-link {
@@ -126,6 +183,13 @@
   width: 32px;
   height: 32px;
   background: #b4532f;
+}
+
+.truck-map .truck-pin-rare span {
+  width: 38px;
+  height: 38px;
+  background: #ffc94d;
+  color: #4a2a08;
 }
 
 .truck-map .truck-pin-spot span {

@@ -122,7 +122,9 @@ const VENUES: Venue[] = [
     pageUrl: 'https://www.dryfallsbrewing.com/#events',
     read: google(
       '055caf729cd77abfaec26f69603e9c155a7f7c8c4f745d0e9016fd84c7d39ff5@group.calendar.google.com',
-      /^\s*food truck\s*:/i
+      // Lobster Dogs' monthly series is out of date: its own site says the Asheville truck is
+      // "Closed until further notice" (December 2026)
+      /^\s*food truck\s*:(?!\s*lobster d)/i
     ),
   },
   {

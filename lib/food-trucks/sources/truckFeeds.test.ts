@@ -84,6 +84,9 @@ it('SpotHopper: keeps the truck nights and drops the site’s holiday promos', (
     },
   ]);
   expect(readTruckNights(month(''))).toEqual([]);
+  expect(() => readTruckNights(month(last).replaceAll('ev-title', 'name'))).toThrow(
+    /could be read/
+  );
   expect(() => readTruckNights('<html></html>')).toThrow(/not on the page/);
 });
 
@@ -122,6 +125,12 @@ it('Squarespace: no default map pin when the event has no address', () => {
         fullUrl: '/calendar/currywurst',
         location: { markerLat: 40.72, markerLng: -74 },
       },
+      {
+        title: 'Smith Family',
+        startDate: Date.parse('2026-12-28T21:00:00Z'),
+        fullUrl: '/calendar/smith',
+        location: { addressTitle: 'The Smiths', addressLine1: '42 Dogwood Ln' },
+      },
     ],
   });
   expect(readSquarespace(json, 'https://www.curry273.com/calendar')).toEqual([
@@ -140,9 +149,10 @@ it("Munchy's: dates without a year, closed days dropped", () => {
     `<article class="event"><div class="date">${date}</div><div><strong>${name}</strong>${lines.map((l) => `<p>${l}</p>`).join('')}</div></article>`;
   const html =
     item('Thu, Dec 24', 'closed', 'All day') +
+    item('Sat, Dec 26', 'The Smiths', '3:00 PM – 9:00 PM', '42 Dogwood Ln, Asheville, NC') +
     item(
       'Fri, Jan 1',
-      'Shell',
+      'Shell Gas Station',
       '3:00 PM &ndash; 9:00 PM',
       '605 Swannanoa River Rd, Asheville, NC, USA'
     ) +
@@ -152,9 +162,11 @@ it("Munchy's: dates without a year, closed days dropped", () => {
       date: '2027-01-01',
       start: '15:00',
       end: '21:00',
-      placeName: 'Shell',
+      placeName: 'Shell Gas Station',
       address: '605 Swannanoa River Rd, Asheville, NC',
     },
   ]);
   expect(() => readMunchys('<html></html>', today)).toThrow(/changed/);
+  const redesigned = html.replaceAll('class="event"', 'class="stop"');
+  expect(() => readMunchys(redesigned, today)).toThrow(/could be read/);
 });

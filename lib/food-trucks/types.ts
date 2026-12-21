@@ -36,6 +36,8 @@ export interface UsualSpot {
   lng: number | null;
   /** Empty when the hours aren't published */
   hours: OpenHours[];
+  /** The last day the hours are good for, `YYYY-MM-DD`: winter hours, say. After it they're unknown. */
+  hoursUntil?: string;
   /** Dates it's closed whatever the hours say, inclusive: a holiday break, or its off season */
   closed?: { from: string; to: string }[];
   /** Where the spot and hours were read */
@@ -60,6 +62,8 @@ export interface FoodTruck {
   facebookUrl: string | null;
   orderUrl: string | null;
   usualSpot: UsualSpot | null;
+  /** Set when it isn't in Asheville every week: why, as visitors read it ("Usually in Waynesville and Dillsboro") */
+  rare?: string;
   /** A caveat worth showing: "Mostly private catering", "Closed until March" */
   note: string | null;
 }

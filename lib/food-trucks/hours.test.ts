@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   addDays,
+  currentHours,
   easternNow,
   hoursOn,
   isHoliday,
   isOpenNow,
+  isOverdue,
   isStopOpenNow,
   reopensOn,
   spotHoursOn,
@@ -117,6 +119,23 @@ describe('days the usual hours don’t hold', () => {
     expect(spotHoursOn(spot, '2027-01-01')).toHaveLength(2);
   });
 
+  it('stops using hours after the last day they are good for', () => {
+    const spot = {
+      name: 'The lot',
+      address: null,
+      town: null,
+      lat: null,
+      lng: null,
+      hours: HOURS,
+      hoursUntil: '2026-12-18',
+      sourceUrl: '',
+      checkedOn: '2026-12-01',
+    };
+    expect(spotHoursOn(spot, '2026-12-18')).toHaveLength(2);
+    expect(spotHoursOn(spot, '2026-12-25')).toEqual([]);
+    expect(currentHours(spot, '2026-12-19')).toEqual([]);
+  });
+
   it('knows the holidays', () => {
     const days = [
       '2026-12-25',
@@ -128,4 +147,11 @@ describe('days the usual hours don’t hold', () => {
     ];
     expect(days.map(isHoliday)).toEqual([true, true, true, true, false, false]);
   });
+});
+
+it('calls the schedules overdue before the first check and 36 hours after the last', () => {
+  const now = new Date('2026-12-20T15:00:00Z');
+  expect(isOverdue(null, now)).toBe(true);
+  expect(isOverdue('2026-12-19T03:01:00.000Z', now)).toBe(false);
+  expect(isOverdue('2026-12-19T02:59:00.000Z', now)).toBe(true);
 });

@@ -94,8 +94,9 @@ export function truckMatcher(trucks: FoodTruck[]): (name: string) => FoodTruck |
 }
 
 /**
- * Matches a place by name. One given only as an address (in either field) matches on the number
- * and street, unless the address names another town or two places share it.
+ * Matches a place by name, unless the address is another place's: that one wins. One given only as
+ * an address (in either field) matches on the number and street, unless the address names another
+ * town or two places share it.
  */
 export function placeMatcher(
   places: Place[]
@@ -118,7 +119,7 @@ export function placeMatcher(
 
   return ({ name, address }) => {
     const named = name ? byName.get(normalizeName(name)) : undefined;
-    if (named) return named;
+    if (named) return (address && byAddress(address)) || named;
     // A name we don't know is some other place, even at an address we do
     if (name && !normalizeStreet(name)) return null;
     const street = name || address;

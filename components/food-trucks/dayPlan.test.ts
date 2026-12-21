@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FoodTruck, FoodTrucksData, OpenHours, TruckStop } from '@/lib/food-trucks/types';
 import { mapPoints, periodsText, planDay, spotStatus } from './dayPlan';
+import type { RareTrucks } from './rare';
 
 // 2026-12-18 is a Friday
 const truck = (key: string, hours: OpenHours[], closed?: { from: string; to: string }[]) =>
@@ -103,14 +104,21 @@ describe('spotStatus', () => {
 describe('mapPoints', () => {
   const trucks = [night, lunch, { ...lunch, key: 'rover', usualSpot: null } as FoodTruck];
   const byKey = new Map(trucks.map((entry) => [entry.key, entry]));
-  const pointsOn = (date: string) =>
-    mapPoints(planDay(data(trucks, [stop({ date })]), date, at('2026-12-17', '12:00')), byKey);
+  const visit = (date: string) => stop({ date });
+  const pointsOn = (date: string, visits = [visit(date)], rare: RareTrucks = new Map()) =>
+    mapPoints(planDay(data(trucks, visits), date, at('2026-12-17', '12:00')), byKey, rare);
 
   it('says what each truck serves, and trucks at one spot share a pin', () => {
     expect(pointsOn('2026-12-18')).toMatchObject([
       { name: 'Pub', hasStop: true, trucks: [{ name: 'Rover', serves: 'Hot dogs' }] },
       { hasStop: false, trucks: [{ name: 'lunch', serves: 'Hot dogs' }, { name: 'night' }] },
     ]);
+  });
+
+  it('marks the pin of a rare truck on a visit', () => {
+    const visits = [visit('2026-12-18')];
+    const points = pointsOn('2026-12-18', visits, new Map([['rover', visits]]));
+    expect(points.map((point) => point.rare)).toEqual([true, false]);
   });
 
   it('leaves usual spots off on a holiday', () => {

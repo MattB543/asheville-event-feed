@@ -8,7 +8,6 @@ import LetterBody, {
   LetterSourceList,
   LetterTitle,
 } from '@/components/plan/LetterBody';
-import CandidateGrid from '@/components/plan/CandidateGrid';
 import SignLetterForm from '@/components/plan/SignLetterForm';
 import SignatureReview from '@/components/plan/SignatureReview';
 import {
@@ -17,7 +16,6 @@ import {
   getReviewQueue,
 } from '@/lib/db/queries/letterSignatures';
 import {
-  isSigningOpen,
   type LetterPageData,
   type OwnSignature,
   type PublicSigner,
@@ -29,7 +27,7 @@ import { SITE_URL } from '@/lib/seo/site';
 
 const pageUrl = `${SITE_URL}/plan`;
 const description =
-  'An open letter from Asheville residents asking Asheville leaders, and every candidate for Mayor and City Council, to commit to a plan for keeping water and food flowing through a weeks-long outage with little outside help.';
+  'An open letter from Asheville residents asking Asheville leaders to commit to a plan for keeping water and food flowing through a weeks-long outage with little outside help.';
 
 export const metadata: Metadata = {
   title: LETTER_TITLE,
@@ -129,20 +127,6 @@ export default async function PlanPage() {
             <LetterBody />
           </div>
 
-          <section aria-labelledby="leaders" className="mt-10">
-            <h2
-              id="leaders"
-              className="font-display text-xl font-semibold text-gray-900 sm:text-2xl dark:text-white"
-            >
-              Where the leaders stand
-            </h2>
-            <p className="mt-1 mb-4 text-sm text-gray-600 dark:text-gray-400">
-              We&apos;ve asked the officials who lead emergency planning, and every candidate for
-              Mayor and City Council on the November 3 ballot, to answer the six commitments above.
-            </p>
-            <CandidateGrid />
-          </section>
-
           {/* ph-no-capture: PostHog autocapture and replay never record names, typed or shown */}
           <section
             id="sign"
@@ -151,7 +135,6 @@ export default async function PlanPage() {
             <SignLetterForm
               ownerId={user?.id ?? null}
               initialSignature={ownSignature ?? null}
-              signingOpen={isSigningOpen()}
               unavailable={unavailable}
             />
           </section>

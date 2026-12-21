@@ -65,7 +65,7 @@ function statusLine(signature: OwnSignature) {
     : 'Your name will appear after a quick review.';
 }
 
-/** How the signature reads, for the confirmation card and the closed note */
+/** How the signature reads, for the confirmation card */
 function SignatureSummary({ signature }: { signature: OwnSignature }) {
   const detail = [signature.neighborhood, signature.role].filter(Boolean).join(' · ');
   return (
@@ -344,7 +344,7 @@ function SignatureForm({ user, existing, onSaved, onCancel }: SignatureFormProps
             onChange={(e) => setWantsUpdates(e.target.checked)}
             className="mt-0.5 h-4 w-4 accent-brand-600 cursor-pointer"
           />
-          Email me when officials&apos; responses are published.
+          Email me updates about this letter.
         </label>
       </div>
 
@@ -390,7 +390,6 @@ interface SignLetterFormProps {
   /** The signed-in user the page was rendered for (null when signed out) */
   ownerId: string | null;
   initialSignature: OwnSignature | null;
-  signingOpen: boolean;
   /** The signatures couldn't be read, so the page doesn't know whether this visitor signed */
   unavailable: boolean;
 }
@@ -399,7 +398,6 @@ interface SignLetterFormProps {
 export default function SignLetterForm({
   ownerId,
   initialSignature,
-  signingOpen,
   unavailable,
 }: SignLetterFormProps) {
   const { user, isLoading } = useAuth();
@@ -494,22 +492,6 @@ export default function SignLetterForm({
       <p className="text-gray-600 dark:text-gray-400">
         Signing is unavailable right now. Please try again in a few minutes.
       </p>
-    );
-  } else if (!signingOpen) {
-    body = (
-      <div className="space-y-4">
-        <p className="text-gray-600 dark:text-gray-400">
-          Signing is closed. Thank you to everyone who added their name.
-        </p>
-        {signature && (
-          <div className="rounded-lg border border-gray-200 dark:border-gray-800 p-4 space-y-3">
-            <p className="text-sm text-gray-600 dark:text-gray-400">{statusLine(signature)}</p>
-            <SignatureSummary signature={signature} />
-            {/* Taking a name off stays open after signing closes */}
-            <div className="flex flex-wrap gap-3">{removeControls}</div>
-          </div>
-        )}
-      </div>
     );
   } else if (isLoading || stale) {
     // stale: the page is about to refresh for this account, so no form shows meanwhile

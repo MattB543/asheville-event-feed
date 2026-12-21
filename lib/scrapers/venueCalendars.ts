@@ -294,6 +294,7 @@ export const VENUES: readonly VenueCalendar[] = [
     address: '2 Beverly Rd, Asheville, NC',
     zip: '28805',
     only: /2 Beverly R/,
+    localOnly: true,
   },
   {
     name: 'The Whale :: West Asheville',
@@ -303,6 +304,7 @@ export const VENUES: readonly VenueCalendar[] = [
     address: '507 Haywood Rd, Asheville, NC',
     zip: '28806',
     only: /507 Haywood R/,
+    localOnly: true,
   },
 
   // Squarespace
@@ -496,6 +498,7 @@ export const VENUES: readonly VenueCalendar[] = [
     url: 'https://www.saludaoutfitters.com/saluda-polk-county-saluda-outfitters-events',
     address: '435 E Main St, Saluda, NC',
     zip: '28773',
+    localOnly: true,
   },
   {
     name: 'RAD Brewing Co',
@@ -506,6 +509,7 @@ export const VENUES: readonly VenueCalendar[] = [
     zip: '28801',
     // Modelface Comedy lists the cellar's shows by name on Eventbrite
     except: /playoff|^comedy in the cellar$/i,
+    localOnly: true,
   },
   {
     name: 'Copper Penny Grill',
@@ -516,6 +520,7 @@ export const VENUES: readonly VenueCalendar[] = [
     zip: '28139',
     // The Yeti's calendar entry says December 25, its own text the 23rd
     except: /prime rib|penny the yeti/i,
+    localOnly: true,
   },
   {
     name: "Eda's Hide-a-Way",

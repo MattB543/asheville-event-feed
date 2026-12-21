@@ -1,0 +1,244 @@
+/* The awning over the day's trucks: 28px stripes, each ending in its own scallop */
+.truck-awning {
+  --stripe: 28px;
+  --drop: 13px;
+  height: 40px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--awning-a) 0 var(--stripe),
+    var(--awning-b) var(--stripe) calc(var(--stripe) * 2)
+  );
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - var(--drop)) no-repeat,
+    radial-gradient(
+        ellipse 50% var(--drop) at 50% calc(100% - var(--drop)),
+        #000 97%,
+        transparent 100%
+      )
+      0 0 / var(--stripe) 100% repeat-x;
+  --awning-a: #d4623c;
+  --awning-b: #fdf0eb;
+}
+
+.dark .truck-awning {
+  --awning-a: #b4532f;
+  --awning-b: #e9d5c9;
+}
+
+/* A menu board's dots between a truck and its hours */
+.truck-leader {
+  flex: 1 1 1rem;
+  min-width: 1rem;
+  height: 0.3em;
+  background: radial-gradient(circle, currentcolor 1px, transparent 1.4px) right center / 6px 4px
+    repeat-x;
+}
+
+/* The specials board: rare trucks, chalk on slate in both themes */
+.truck-board {
+  background: #26332f;
+  color: #fdf0eb;
+}
+
+.dark .truck-board {
+  background: #1b2622;
+}
+
+.truck-board-date {
+  cursor: pointer;
+  border-radius: 4px;
+  color: #ffd27a;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: rgb(255 210 122 / 0.4);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.truck-board-date:hover {
+  text-decoration-color: currentcolor;
+}
+
+.truck-board-date:focus-visible {
+  outline: 2px solid currentcolor;
+  outline-offset: 2px;
+}
+
+.truck-rare-tag {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #ffd27a;
+  color: #4a2a08;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* A stop the page was asked to show. The margin keeps the place's name in view above it. */
+.truck-stop {
+  scroll-margin-top: 80px;
+  border-radius: 4px;
+  outline-offset: 6px;
+}
+
+.truck-stop:focus {
+  outline: 2px solid var(--color-brand-500);
+}
+
+/* Links. Named here because the page has hundreds, and the utilities spelled out on each one added
+   130 KB of HTML. */
+.truck-link {
+  color: var(--color-brand-700);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentcolor 35%, transparent);
+  text-underline-offset: 2px;
+}
+
+.truck-social {
+  display: flex;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-gray-600);
+}
+
+.truck-link,
+.truck-social {
+  border-radius: 4px;
+}
+
+.truck-link:focus-visible,
+.truck-social:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+}
+
+.truck-link:hover {
+  text-decoration-color: currentcolor;
+}
+
+.truck-social:hover {
+  color: var(--color-brand-700);
+}
+
+.dark .truck-social {
+  color: var(--color-gray-400);
+}
+
+.dark .truck-link,
+.dark .truck-social:hover {
+  color: var(--color-brand-300);
+}
+
+/* Map. The .truck-map prefix outranks leaflet.css, which loads later with the map */
+.truck-map .leaflet-container {
+  font: inherit;
+  background: #e5e7eb;
+}
+
+.dark .truck-map .leaflet-container {
+  background: #1f2937;
+}
+
+.dark .truck-map .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) saturate(0.5) contrast(0.85);
+}
+
+.truck-map .leaflet-container:focus-visible,
+.truck-map .leaflet-marker-icon:focus-visible,
+.truck-map .leaflet-popup-content:focus-visible {
+  outline: 3px solid var(--color-brand-500);
+  outline-offset: 1px;
+}
+
+.truck-map .leaflet-container a {
+  color: var(--color-brand-700);
+}
+
+.truck-map .truck-pin {
+  display: grid;
+  place-items: center;
+}
+
+.truck-map .truck-pin span {
+  display: grid;
+  place-items: center;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.45);
+}
+
+.truck-map .truck-pin-stop span {
+  width: 32px;
+  height: 32px;
+  background: #b4532f;
+}
+
+.truck-map .truck-pin-rare span {
+  width: 38px;
+  height: 38px;
+  background: #ffc94d;
+  color: #4a2a08;
+}
+
+.truck-map .truck-pin-spot span {
+  width: 18px;
+  height: 18px;
+  font-size: 10px;
+  background: var(--color-brand-600);
+}
+
+.truck-map .leaflet-popup-content {
+  margin: 12px 28px 12px 14px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.truck-map .leaflet-control-attribution {
+  font-size: 11px;
+}
+
+.truck-map .leaflet-popup-content li {
+  margin-top: 4px;
+}
+
+.truck-map .leaflet-popup-content small {
+  display: block;
+  font-size: 13px;
+  opacity: 0.8;
+}
+
+.dark .truck-map .leaflet-popup-content-wrapper,
+.dark .truck-map .leaflet-popup-tip,
+.dark .truck-map .leaflet-bar a {
+  background: #111827;
+  color: #f3f4f6;
+}
+
+.dark .truck-map .leaflet-bar a {
+  border-color: #374151;
+}
+
+.dark .truck-map .leaflet-popup-content a {
+  color: var(--color-brand-300);
+}
+
+.dark .truck-map .leaflet-control-attribution {
+  background: rgb(17 24 39 / 0.85);
+  color: #d1d5db;
+}
+
+.dark .truck-map .leaflet-control-attribution a {
+  color: var(--color-brand-300);
+}

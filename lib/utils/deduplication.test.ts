@@ -15,17 +15,22 @@ const event = (over: Partial<EventForDedup>): EventForDedup => ({
 });
 
 describe('findDuplicates', () => {
-  it('pairs the same show from two sources and keeps the one with a price', () => {
+  it('keeps the venue’s own row with a copy’s price, and between copies the one with a price', () => {
+    const venue = event({ id: 'venue', price: 'Unknown' });
+    const listing = event({ id: 'mx', source: 'MOUNTAIN_X', price: '$15' });
     // A listed price beats a longer description
-    const venue = event({
-      id: 'venue',
+    const longer = event({
+      id: 'avl',
+      source: 'AVL_TODAY',
       price: 'Unknown',
       description: 'An evening of jazz, at length.',
     });
-    const listing = event({ id: 'mx', source: 'MOUNTAIN_X', price: '$15' });
-    const [group] = findDuplicates([venue, listing]);
-    expect(group.keep.id).toBe('mx');
-    expect(group.remove.map((e) => e.id)).toEqual(['venue']);
+    expect(findDuplicates([listing, venue])).toMatchObject([
+      { keep: { id: 'venue' }, remove: [{ id: 'mx' }], fieldUpdates: { price: '$15' } },
+    ]);
+    expect(findDuplicates([longer, listing])).toMatchObject([
+      { keep: { id: 'mx' }, remove: [{ id: 'avl' }] },
+    ]);
   });
 
   it('leaves different shows at the same time apart', () => {
@@ -54,13 +59,10 @@ describe('findDuplicates', () => {
       'Hall Fletcher Elementary School, 60 Ridgelawn Rd, Asheville, NC'
     );
     expect(findDuplicates([herring, fletcher])).toEqual([]);
-    // The same pair from a source without the guard does merge
-    expect(
-      findDuplicates([
-        { ...herring, source: 'MEETUP' },
-        { ...fletcher, source: 'MEETUP' },
-      ])
-    ).toHaveLength(1);
+    // Two other sources may just have two addresses for one place, but a single source doesn't
+    const meetup = { ...herring, source: 'MEETUP' };
+    expect(findDuplicates([meetup, { ...fletcher, source: 'EVENTBRITE' }])).toHaveLength(1);
+    expect(findDuplicates([meetup, { ...fletcher, source: 'MEETUP' }])).toEqual([]);
   });
 
   const atVenue = (id: string, organizer: string, street: string, title: string) =>
@@ -169,6 +171,75 @@ describe('findDuplicates', () => {
     ]) {
       expect(findDuplicates(rows).flatMap((group) => group.remove.map((r) => r.id))).toEqual(['c']);
     }
+  });
+
+  it('keeps one venue’s showings on a day apart, but not a copy with the wrong hour', () => {
+    // 2026-11-05 at that hour, Eastern
+    const show = (id: string, source: string, title: string, hour: number, minute = 0) =>
+      event({
+        id,
+        source,
+        title,
+        organizer: source === 'EVENTBRITE' ? 'Modelface Comedy' : 'RAD Brewing Co',
+        location: 'RAD Brewing Co, 13 Mystery St, Asheville, NC',
+        startDate: new Date(Date.UTC(2026, 10, 5, hour + 5, minute)),
+      });
+    const merged = (...rows: ReturnType<typeof show>[]) => findDuplicates(rows).length > 0;
+
+    // One word in common, besides the venue's name
+    const mic = show('mic', 'MEETUP', 'Comedy Open Mic at RAD Brewing', 18, 30);
+    expect(merged(mic, show('a', 'EVENTBRITE', 'RAD Brewing: Comedy Insurrection', 20))).toBe(
+      false
+    );
+    // Labelled as one of two, by either source
+    const early = show('early', 'AVL_TODAY', 'Drew Morgan Comedy Special', 18);
+    const late = show('late', 'EVENTBRITE', 'Drew Morgan Comedy Special (late show)', 20, 30);
+    expect(merged(early, late)).toBe(false);
+    // One source lists it twice
+    expect(merged(early, { ...early, id: 'b', startDate: late.startDate })).toBe(false);
+
+    // Two sources disagreeing on the hour, one giving none (midnight), or doors against showtime
+    expect(merged(early, show('c', 'EVENTBRITE', 'Drew Morgan Comedy Special', 20))).toBe(true);
+    expect(merged(late, show('d', 'AVL_TODAY', 'Drew Morgan', 0))).toBe(true);
+    const dateOnly = show('d', 'AVL_TODAY', 'Drew Morgan', 9);
+    expect(merged(late, dateOnly)).toBe(false);
+    expect(merged(late, { ...dateOnly, timeUnknown: true })).toBe(true);
+    expect(merged(late, show('e', 'AVL_TODAY', 'Drew Morgan', 19, 30))).toBe(true);
+  });
+
+  it('still has a matinee and an evening show after several runs', () => {
+    const show = (id: string, source: string, hour: number, price = 'Unknown') =>
+      event({
+        id,
+        source,
+        price,
+        title: 'A Christmas Carol',
+        startDate: new Date(Date.UTC(2026, 11, 5, hour + 5)),
+      });
+    let rows = [
+      show('matinee', 'GREY_EAGLE', 14),
+      show('evening', 'GREY_EAGLE', 19),
+      show('copy', 'MOUNTAIN_X', 14, '$30'),
+      { ...show('undated', 'AVL_TODAY', 9, '$30'), timeUnknown: true },
+    ];
+    for (let run = 0; run < 3; run++) {
+      const removed = findDuplicates(rows).flatMap((group) => group.remove.map((r) => r.id));
+      rows = rows.filter((r) => !removed.includes(r.id));
+    }
+    expect(rows.map((r) => r.id)).toEqual(['matinee', 'evening']);
+  });
+
+  it('needs more than the occasion in common to match two places', () => {
+    const party = (id: string, title: string, place: string) =>
+      event({ id, title, organizer: place, location: `${place}, Asheville, NC`, source: id });
+    const lookout = party('a', "New Year's Eve 2027 at Lookout!", 'Lookout Brewing');
+    const still = party('b', "New Year's Eve 2027 at Wildwood Still", 'Wildwood Still');
+    expect(findDuplicates([lookout, still])).toEqual([]);
+    // The act is the same: one source just has another name for the place
+    const act = "New Year's Eve with Abbey Elmore Band";
+    expect(findDuplicates([party('a', act, 'Oklawaha'), party('b', act, 'Downtown')])).toHaveLength(
+      1
+    );
   });
 
   it('keeps the venue’s own listing over a copy of it, filling its gaps', () => {

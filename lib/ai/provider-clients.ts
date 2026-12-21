@@ -332,6 +332,8 @@ export interface ClaudeChatCompletionOptions {
    * classification and extraction). Calls that remove or rank rows pass medium.
    */
   effort?: ClaudeEffort;
+  /** The caller's own: once aborted, the call stops and isn't retried */
+  signal?: AbortSignal;
 }
 
 export interface ClaudeChatCompletionResult {
@@ -398,31 +400,34 @@ export async function claudeChatCompletion(
 
   const timeoutMs = options?.timeoutMs ?? DEFAULT_CLAUDE_TIMEOUT_MS;
   const askOnce = () =>
-    withClaudeDeadline(timeoutMs, (signal) =>
-      client.beta.messages
-        .stream(
-          {
-            model: options?.model ?? getClaudeModel(),
-            max_tokens: options?.maxTokens ?? DEFAULT_MAX_TOKENS,
-            system: [
-              {
-                type: 'text',
-                text: options?.jsonMode ? `${systemPrompt}\n\n${JSON_ONLY}` : systemPrompt,
-                cache_control: { type: 'ephemeral' },
+    withClaudeDeadline(
+      timeoutMs,
+      (signal) =>
+        client.beta.messages
+          .stream(
+            {
+              model: options?.model ?? getClaudeModel(),
+              max_tokens: options?.maxTokens ?? DEFAULT_MAX_TOKENS,
+              system: [
+                {
+                  type: 'text',
+                  text: options?.jsonMode ? `${systemPrompt}\n\n${JSON_ONLY}` : systemPrompt,
+                  cache_control: { type: 'ephemeral' },
+                },
+              ],
+              messages: [{ role: 'user', content: userContent }],
+              output_config: {
+                effort: options?.effort ?? 'low',
+                ...(options?.jsonSchema
+                  ? { format: { type: 'json_schema', schema: options.jsonSchema } }
+                  : {}),
               },
-            ],
-            messages: [{ role: 'user', content: userContent }],
-            output_config: {
-              effort: options?.effort ?? 'low',
-              ...(options?.jsonSchema
-                ? { format: { type: 'json_schema', schema: options.jsonSchema } }
-                : {}),
+              ...CLAUDE_REFUSAL_FALLBACK,
             },
-            ...CLAUDE_REFUSAL_FALLBACK,
-          },
-          { signal, timeout: timeoutMs }
-        )
-        .finalMessage()
+            { signal, timeout: timeoutMs }
+          )
+          .finalMessage(),
+      options?.signal
     );
 
   // Nothing constrains the reply to JSON the way Azure's JSON mode did, and the
@@ -451,7 +456,10 @@ export async function claudeChatCompletion(
         baseDelay: 2000,
         maxDelay: 20000,
         shouldRetry: (error) =>
-          error instanceof UnparsedJsonReply ? unparsed.length === 1 : shouldRetryModelError(error),
+          !options?.signal?.aborted &&
+          (error instanceof UnparsedJsonReply
+            ? unparsed.length === 1
+            : shouldRetryModelError(error)),
       }
     );
   } catch (error) {

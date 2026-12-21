@@ -1,0 +1,3370 @@
+[
+  {
+    "key": "abbiocco",
+    "name": "Abbiocco Pizzeria",
+    "aliases": ["Abbiocco"],
+    "category": "Pizza & Italian",
+    "serves": "12-inch pizzas, salads and cannoli",
+    "menuUrl": "https://www.abbiocconc.com",
+    "websiteUrl": "https://www.abbiocconc.com",
+    "instagramUrl": "https://www.instagram.com/abbiocco_nc/",
+    "facebookUrl": "https://www.facebook.com/profile.php?id=100094357962857",
+    "orderUrl": "https://abbiocco-nc.square.site",
+    "usualSpot": {
+      "name": "Peri Social House",
+      "address": "406 W State St",
+      "town": "Black Mountain",
+      "lat": 35.61483,
+      "lng": -82.32471,
+      "hours": [
+        {
+          "day": 3,
+          "open": "16:00",
+          "close": "20:00"
+        },
+        {
+          "day": 4,
+          "open": "16:00",
+          "close": "20:00"
+        },
+        {
+          "day": 5,
+          "open": "12:00",
+          "close": "20:00"
+        },
+        {
+          "day": 6,
+          "open": "12:00",
+          "close": "20:00"
+        },
+        {
+          "day": 0,
+          "open": "12:00",
+          "close": "20:00"
+        }
+      ],
+      "sourceUrl": "https://www.abbiocconc.com",
+      "checkedOn": "2026-12-20",
+      "closed": [
+        {
+          "from": "2026-12-23",
+          "to": "2026-12-28"
+        },
+        {
+          "from": "2027-01-05",
+          "to": "2027-01-14"
+        }
+      ]
+    },
+    "note": "Closes early if they sell out. Closed Dec 23-28 and Jan 5-14."
+  },
+  {
+    "key": "adventure-dad-tacos",
+    "name": "Adventure Dad Tacos",
+    "aliases": [],
+    "category": "Mexican & Latin",
+    "serves": "Breakfast tacos",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/adventuredadtacos/",
+    "facebookUrl": "https://www.facebook.com/adventuredadtacos",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "In Hendersonville: Saturdays at Jackson Park and weekdays at Echo Mountain Inn. It doesn't post often, so check first."
+  },
+  {
+    "key": "ahaara-indian-kitchen",
+    "name": "Ahaara Indian Kitchen",
+    "aliases": ["Ahaara"],
+    "category": "Asian & Indian",
+    "serves": "Butter chicken, biryani, frankie wraps and samosas",
+    "menuUrl": "https://ahaaraindiankitchen.com",
+    "websiteUrl": "https://ahaaraindiankitchen.com",
+    "instagramUrl": "https://www.instagram.com/ahaaraindiankitchen/",
+    "facebookUrl": "https://www.facebook.com/ahaaraindiankitchen",
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "1417 Patton Avenue",
+      "address": "1417 Patton Ave",
+      "town": "Asheville",
+      "lat": 35.580636,
+      "lng": -82.608095,
+      "hours": [],
+      "sourceUrl": "https://ahaaraindiankitchen.com",
+      "checkedOn": "2026-12-20"
+    },
+    "note": "They post their hours on Instagram and Facebook, so look before you drive over."
+  },
+  {
+    "key": "amazing-grace-bbq",
+    "name": "Amazing Grace BBQ",
+    "aliases": [],
+    "category": "BBQ & Southern",
+    "serves": "Barbecue",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/profile.php?id=100057568624946",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Fletcher area. Check Facebook for where and when."
+  },
+  {
+    "key": "appalachian-smoke-bbq",
+    "name": "Appalachian Smoke BBQ",
+    "aliases": ["Appalachian Smoke"],
+    "category": "BBQ & Southern",
+    "serves": "BBQ sandwiches, nachos, BBQ egg rolls and loaded potatoes",
+    "menuUrl": "https://streetfoodfinder.com/appalachiansmokebbq?tab=menu",
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/appalachiansmokebbq",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Mostly around Waynesville. They post the day's stop on Facebook."
+  },
+  {
+    "key": "arca-vegan-burgers",
+    "name": "Arca Vegan Burgers",
+    "aliases": ["Arca Vegan Burger", "Arca Vegan"],
+    "category": "Burgers & American",
+    "serves": "Vegan burgers",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/profile.php?id=61588959664596",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Check Facebook to see if they're open."
+  },
+  {
+    "key": "basecamp-grub",
+    "name": "BaseCamp Grub",
+    "aliases": ["Base Camp Grub"],
+    "category": "Burgers & American",
+    "serves": "Smash burgers, chicken sandwiches, vegan black bean bowls and tallow fries",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/profile.php?id=100090060274714",
+    "orderUrl": null,
+    "usualSpot": null,
+    "rare": "Based in Hendersonville",
+    "note": null
+  },
+  {
+    "key": "beefie-boys",
+    "name": "Beefie Boys Food Truck",
+    "aliases": [],
+    "category": "Burgers & American",
+    "serves": "Boston-style roast beef and Chicago Italian beef sandwiches",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/beefieboysfoodtruck/",
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "bens-backdraft-barbecue",
+    "name": "Ben's Backdraft Barbecue",
+    "aliases": ["Ben's Backdraft BBQ", "Ben's Backdraft"],
+    "category": "BBQ & Southern",
+    "serves": "Texas-style barbecue with a North Carolina twist",
+    "menuUrl": "https://bensbackdraftbbq.com/food-menu",
+    "websiteUrl": "https://bensbackdraftbbq.com/",
+    "instagramUrl": "https://www.instagram.com/bensbackdraftbbq1/",
+    "facebookUrl": "https://www.facebook.com/154644791871804",
+    "orderUrl": null,
+    "usualSpot": null,
+    "rare": "Visits from Waynesville",
+    "note": "The menu is from its restaurant at 3028 Jonathan Creek Rd, Waynesville. The truck may carry less."
+  },
+  {
+    "key": "bennys-bd-pizza",
+    "name": "Benny's bd Pizza",
+    "aliases": [],
+    "category": "Pizza & Italian",
+    "serves": "Pizza",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/profile.php?id=61565314917134",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "bigfoot-longs",
+    "name": "Bigfoot-Longs",
+    "aliases": ["Bigfoot-Long", "Big Foot Longs"],
+    "category": "Burgers & American",
+    "serves": "Hot dogs and loaded nachos",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/bigfootlongs828/",
+    "facebookUrl": "https://www.facebook.com/people/Bigfoot-Longs/100083319513599/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "bistro-betty",
+    "name": "Bistro Betty",
+    "aliases": [],
+    "category": "Everything else",
+    "serves": null,
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "blu-mtn-steamn-dogs",
+    "name": "Blu Mtn. Steam'n Dogs & Catering",
+    "aliases": ["Blu Mtn Steam N Dogs", "Blu Mtn Steam'n Dogs", "Blu Mtn Steam N Dogs & Catering"],
+    "category": "Burgers & American",
+    "serves": "Hot dogs",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/profile.php?id=100057690870436",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "They post the day's spot on Facebook the same day."
+  },
+  {
+    "key": "blue-collar-diner",
+    "name": "Blue Collar Diner",
+    "aliases": ["Blue Collar"],
+    "category": "Burgers & American",
+    "serves": "Diner food: meatloaf sandwiches, grilled cheese, Frito pie",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/bluecollardiner/",
+    "facebookUrl": "https://www.facebook.com/bluecollardiner/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "bluebird-bubble-tea",
+    "name": "Bluebird Bubble Tea",
+    "aliases": ["Boba Bus", "Bluebird Boba Bus"],
+    "category": "Coffee & Drinks",
+    "serves": "Bubble tea, lemonades and iced teas",
+    "menuUrl": "https://bluebirdbubbletea.com/",
+    "websiteUrl": "https://bluebirdbubbletea.com/",
+    "instagramUrl": "https://www.instagram.com/bluebird_bubble_tea/",
+    "facebookUrl": "https://www.facebook.com/profile.php?id=100055726537674",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "The bus mostly works farmers markets, so expect little in winter. Their shop is at 117 Sweeten Creek Rd, Asheville."
+  },
+  {
+    "key": "brics-original-dip-and-roll",
+    "name": "Bric's Original Dip & Roll",
+    "aliases": ["Bric's Dip n' Roll", "Bric's Dip & Roll", "Bric's"],
+    "category": "Burgers & American",
+    "serves": "Chicago-style Italian beef and loaded hot dogs",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/brics_dipandroll/",
+    "facebookUrl": "https://www.facebook.com/profile.php?id=61576803511711",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null,
+    "rare": "Here a few times a month"
+  },
+  {
+    "key": "btm",
+    "name": "BTM Food Truck",
+    "aliases": ["Biscuits, Tacos & More", "B.T.M. Biscuits, Tacos & More"],
+    "category": "Mexican & Latin",
+    "serves": "Breakfast biscuits and burritos, birria tacos, cheesesteaks and burgers",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/BTMfoodtruck",
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "Hendersonville Rd, Fletcher",
+      "address": "3699 Hendersonville Rd",
+      "town": "Fletcher",
+      "lat": 35.431329,
+      "lng": -82.501737,
+      "hours": [],
+      "sourceUrl": "https://www.facebook.com/BTMfoodtruck",
+      "checkedOn": "2026-12-20"
+    },
+    "note": "Some listings put it at 3579 Hendersonville Rd, so check Facebook if you don't see it."
+  },
+  {
+    "key": "bullhded-peanut-co",
+    "name": "Bullhded Peanut Co.",
+    "aliases": ["Bullhded Peanut", "Bullhded Peanuts", "Bullheaded Peanut Co"],
+    "category": "Everything else",
+    "serves": "Boiled peanuts",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/bullhdedpeanutco/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "rare": "Here about once a month",
+    "note": null
+  },
+  {
+    "key": "burger-billy",
+    "name": "Burger Billy",
+    "aliases": ["Burger Boy"],
+    "category": "Burgers & American",
+    "serves": "Smashburgers",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "Wedge Brewing at Foundation",
+      "address": "5 Foundy St",
+      "town": "Asheville",
+      "lat": 35.57751,
+      "lng": -82.56604,
+      "hours": [
+        {
+          "day": 3,
+          "open": "15:00",
+          "close": "20:00"
+        },
+        {
+          "day": 4,
+          "open": "15:00",
+          "close": "20:00"
+        },
+        {
+          "day": 5,
+          "open": "12:00",
+          "close": "21:00"
+        },
+        {
+          "day": 6,
+          "open": "12:00",
+          "close": "21:00"
+        },
+        {
+          "day": 0,
+          "open": "12:00",
+          "close": "20:00"
+        }
+      ],
+      "sourceUrl": "https://wedgebrewing.com/",
+      "checkedOn": "2026-12-20"
+    },
+    "note": "Run by the Taco Billy people. Open Wednesday to Sunday, during taproom hours."
+  },
+  {
+    "key": "burriton",
+    "name": "Burriton",
+    "aliases": [],
+    "category": "Mexican & Latin",
+    "serves": "Tacos, burritos, quesabirria, birria ramen and churros",
+    "menuUrl": "https://burriton.b12sites.com",
+    "websiteUrl": "https://burriton.b12sites.com",
+    "instagramUrl": "https://www.instagram.com/burritonavl/",
+    "facebookUrl": "https://www.facebook.com/burriton.avl",
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "124 Charlotte Hwy",
+      "address": "124 Charlotte Hwy",
+      "town": "Asheville",
+      "lat": 35.555303,
+      "lng": -82.482689,
+      "hours": [
+        {
+          "day": 1,
+          "open": "11:00",
+          "close": "22:00"
+        },
+        {
+          "day": 2,
+          "open": "11:00",
+          "close": "22:00"
+        },
+        {
+          "day": 3,
+          "open": "11:00",
+          "close": "22:00"
+        },
+        {
+          "day": 4,
+          "open": "11:00",
+          "close": "22:00"
+        },
+        {
+          "day": 5,
+          "open": "11:00",
+          "close": "22:00"
+        },
+        {
+          "day": 6,
+          "open": "11:00",
+          "close": "22:00"
+        }
+      ],
+      "sourceUrl": "https://burriton.b12sites.com",
+      "checkedOn": "2026-12-20"
+    },
+    "note": null
+  },
+  {
+    "key": "cactus-rainbow",
+    "name": "Cactus Rainbow",
+    "aliases": ["Rainbow Cactus"],
+    "category": "Burgers & American",
+    "serves": "Big grilled cheese sandwiches, soup and mac and cheese",
+    "menuUrl": "https://www.cactusrainbow.com/menu",
+    "websiteUrl": "https://www.cactusrainbow.com/",
+    "instagramUrl": "https://www.instagram.com/cactus_rainbow/",
+    "facebookUrl": "https://www.facebook.com/profile.php?id=100077182742826",
+    "orderUrl": null,
+    "usualSpot": null,
+    "rare": "Based in Rutherford County",
+    "note": "Has vegan cheese and gluten-free bread. Free pup cups for dogs."
+  },
+  {
+    "key": "carolina-ace-bbq",
+    "name": "Carolina Ace BBQ",
+    "aliases": ["Carolina Ace", "Carolina Ace BBQ Restaurant"],
+    "category": "BBQ & Southern",
+    "serves": "Pulled pork, brisket, smoked wings, nachos and fried okra",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/CarolinaAceBbq/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "rare": "Based in Hendersonville",
+    "note": "Also sells from 29 Clear Creek Park Dr, Hendersonville. They post each week's stops on Facebook."
+  },
+  {
+    "key": "carolina-fusion-q",
+    "name": "Carolina Fusion Q",
+    "aliases": [],
+    "category": "BBQ & Southern",
+    "serves": null,
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/profile.php?id=61559850504514",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Mostly catering."
+  },
+  {
+    "key": "cassia",
+    "name": "Cassia",
+    "aliases": ["Cassia AVL"],
+    "category": "Asian & Indian",
+    "serves": "Thai food: curries, papaya salad, firecracker shrimp and wings",
+    "menuUrl": "https://www.cassia-avl.com/menu",
+    "websiteUrl": "https://www.cassia-avl.com/",
+    "instagramUrl": "https://www.instagram.com/cassia.avl/",
+    "facebookUrl": "https://www.facebook.com/cassia.avl",
+    "orderUrl": "https://cassia-avl.square.site",
+    "usualSpot": {
+      "name": "Cellarest Beer Project",
+      "address": "395 Haywood Rd",
+      "town": "Asheville",
+      "lat": 35.57797,
+      "lng": -82.57941,
+      "hours": [
+        {
+          "day": 5,
+          "open": "14:00",
+          "close": "20:00"
+        },
+        {
+          "day": 6,
+          "open": "14:00",
+          "close": "20:00"
+        },
+        {
+          "day": 0,
+          "open": "14:00",
+          "close": "20:00"
+        }
+      ],
+      "sourceUrl": "https://www.cassia-avl.com/",
+      "checkedOn": "2026-12-20"
+    },
+    "note": "The menu changes every few weeks."
+  },
+  {
+    "key": "cecilias-kitchen",
+    "name": "Cecilia's Kitchen",
+    "aliases": ["Cecilia's", "Ceci's Culinary Tour"],
+    "category": "Mexican & Latin",
+    "serves": "Empanadas, tamales and crêpes",
+    "menuUrl": "https://www.ceciliaskitchen.com/our-locations",
+    "websiteUrl": "https://www.ceciliaskitchen.com/",
+    "instagramUrl": "https://www.instagram.com/ceciliaskitchenavl/",
+    "facebookUrl": "https://www.facebook.com/CecisCulinaryTour",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "There's also a restaurant at 870 Merrimon Ave, Asheville."
+  },
+  {
+    "key": "charley-kings-jamaican-cuisine",
+    "name": "Charley King's Jamaican Cuisine",
+    "aliases": ["Charley King's", "Charley Kings Jamaican", "Charlie King's Jamaican Cuisine"],
+    "category": "Caribbean & African",
+    "serves": "Jamaican food and sauces",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/CharleyKingsLLC",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null,
+    "rare": "Here a couple of times a month"
+  },
+  {
+    "key": "che-fai",
+    "name": "Che Fai",
+    "aliases": ["Che Fai Black Mountain"],
+    "category": "Pizza & Italian",
+    "serves": "Handmade pasta, chicken parm and sandwiches",
+    "menuUrl": "https://chefaiblackmountain.com/#menu",
+    "websiteUrl": "https://chefaiblackmountain.com/",
+    "instagramUrl": "https://www.instagram.com/che_fai_black_mountain/",
+    "facebookUrl": "https://www.facebook.com/chefaiblackmountain",
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "Next to Old Town District bar",
+      "address": "110 Black Mountain Ave",
+      "town": "Black Mountain",
+      "lat": 35.614389,
+      "lng": -82.320668,
+      "hours": [],
+      "sourceUrl": "https://chefaiblackmountain.com/",
+      "checkedOn": "2026-12-20"
+    },
+    "note": "Orange trailer. Open Thursday to Monday from 4pm; they don't post a closing time."
+  },
+  {
+    "key": "chubwagon",
+    "name": "CHUBwagon",
+    "aliases": ["Oskar Blues CHUBwagon", "Oskar Blues Cantina Chubwagon", "Chub Wagon"],
+    "category": "Burgers & American",
+    "serves": "Burgers and fries",
+    "menuUrl": null,
+    "websiteUrl": "https://oskarblues.com/location/brevard-food-truck/",
+    "instagramUrl": "https://www.instagram.com/chubwagon/",
+    "facebookUrl": "https://www.facebook.com/OskarBluesNC",
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "Oskar Blues Brewery",
+      "address": "342 Mountain Industrial Dr",
+      "town": "Brevard",
+      "lat": 35.25338,
+      "lng": -82.70711,
+      "hours": [
+        {
+          "day": 1,
+          "open": "12:00",
+          "close": "21:00"
+        },
+        {
+          "day": 2,
+          "open": "12:00",
+          "close": "21:00"
+        },
+        {
+          "day": 3,
+          "open": "12:00",
+          "close": "21:00"
+        },
+        {
+          "day": 4,
+          "open": "12:00",
+          "close": "21:00"
+        },
+        {
+          "day": 5,
+          "open": "12:00",
+          "close": "22:00"
+        },
+        {
+          "day": 6,
+          "open": "12:00",
+          "close": "22:00"
+        },
+        {
+          "day": 0,
+          "open": "12:00",
+          "close": "20:00"
+        }
+      ],
+      "sourceUrl": "https://oskarblues.com/location/brevard-food-truck/",
+      "checkedOn": "2026-12-20"
+    },
+    "note": "The truck stops serving 30 minutes before the taproom closes."
+  },
+  {
+    "key": "cooking-with-comedy",
+    "name": "Cooking With Comedy",
+    "aliases": ["Soul on the Road", "Cooking with Comedy Catering"],
+    "category": "BBQ & Southern",
+    "serves": "Southern food with a twist: fried chicken, salmon, loaded bowls, fried okra",
+    "menuUrl": "https://cookingwithcomedyavl.com/#foodtruck",
+    "websiteUrl": "https://cookingwithcomedyavl.com/",
+    "instagramUrl": "https://www.instagram.com/cooking_withcomedy/",
+    "facebookUrl": "https://www.facebook.com/CookingComedyCatering",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "The bus says \"Soul on the Road\". The online menu is from 2024, so prices may have changed."
+  },
+  {
+    "key": "cream-works",
+    "name": "Cream Works",
+    "aliases": ["Creamworks"],
+    "category": "Sweets & Bakery",
+    "serves": "Ice cream, sundaes, cobblers and hot dogs",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/creamworkshendersonville",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Mostly catering."
+  },
+  {
+    "key": "cultura-latin-grill",
+    "name": "Cultura Latin Grill",
+    "aliases": ["Cultura"],
+    "category": "Mexican & Latin",
+    "serves": "Colombian empanadas and burgers, salchipapas and chicken bowls",
+    "menuUrl": "https://brand.site/CulturaLatinGrill/menu",
+    "websiteUrl": "https://brand.site/CulturaLatinGrill",
+    "instagramUrl": null,
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "curry-on-cart",
+    "name": "Curry on Cart",
+    "aliases": [
+      "Indian Aroma",
+      "Indian Aroma Bistro",
+      "Indian Aroma Curry on Cart",
+      "Aroma Bistro"
+    ],
+    "category": "Asian & Indian",
+    "serves": "Butter chicken, biryani and vegan curries",
+    "menuUrl": null,
+    "websiteUrl": "https://www.indianaromabistro.com/curry-on-cart.php",
+    "instagramUrl": "https://www.instagram.com/curry_oncart",
+    "facebookUrl": "https://www.facebook.com/profile.php?id=61571412136083",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "The truck of Indian Aroma Bistro in Hendersonville."
+  },
+  {
+    "key": "curry273",
+    "name": "Curry273",
+    "aliases": ["Curry 273"],
+    "category": "Mediterranean & European",
+    "serves": "German currywurst, curry fries and a vegan curry bean version",
+    "menuUrl": "https://www.curry273.com/menu",
+    "websiteUrl": "https://www.curry273.com/",
+    "instagramUrl": "https://www.instagram.com/curry273nc/",
+    "facebookUrl": "https://www.facebook.com/curry273nc",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "A 1965 Airstream. Their website has a calendar of stops."
+  },
+  {
+    "key": "deanies-weanies",
+    "name": "Deanies Weanies",
+    "aliases": ["Deanies Weenies"],
+    "category": "Burgers & American",
+    "serves": "Hot dogs",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/profile.php?id=61577327288380",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Has set up in Marshall at lunchtime. Check Facebook for the day."
+  },
+  {
+    "key": "defiance-cafe",
+    "name": "Defiance Cafe",
+    "aliases": [],
+    "category": "Everything else",
+    "serves": "Hot hand pies, mac and cheese, coconut rice and treats",
+    "menuUrl": "https://www.defiance.cafe/menu",
+    "websiteUrl": "https://www.defiance.cafe/",
+    "instagramUrl": null,
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Veteran-owned, from Swannanoa. The schedule is on their home page."
+  },
+  {
+    "key": "delish-venezuelan",
+    "name": "Delish Venezuelan Food Truck",
+    "aliases": ["Delish", "Delish Empanadas", "Delish Foodtruck NC"],
+    "category": "Mexican & Latin",
+    "serves": "Venezuelan arepas, empanadas, tequeños, cachapas and patacones",
+    "menuUrl": null,
+    "websiteUrl": "https://www.delishnc.com/",
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/delishfoodtruck",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "They also have a shop at 3871 Sweeten Creek Rd, Arden."
+  },
+  {
+    "key": "dinas-tacos",
+    "name": "Dina's Tacos Food Truck",
+    "aliases": ["Dina Taco's", "Dina Taco's #2"],
+    "category": "Mexican & Latin",
+    "serves": "Tacos, pupusas and quesadillas",
+    "menuUrl": "https://www.dinastacosfoodtruck.com/dinas-tacos-food-truck/",
+    "websiteUrl": "https://www.dinastacosfoodtruck.com",
+    "instagramUrl": "https://www.instagram.com/dinastacos_/",
+    "facebookUrl": "https://www.facebook.com/dinastacos.nc",
+    "orderUrl": "https://www.dinastacosfoodtruck.com/dinas-tacos-food-truck/",
+    "usualSpot": {
+      "name": "Lowe's parking lot",
+      "address": "100 Liner Cove Rd",
+      "town": "Waynesville",
+      "lat": 35.52066,
+      "lng": -82.95702,
+      "hours": [
+        {
+          "day": 1,
+          "open": "10:30",
+          "close": "19:30"
+        },
+        {
+          "day": 2,
+          "open": "10:30",
+          "close": "19:30"
+        },
+        {
+          "day": 3,
+          "open": "10:30",
+          "close": "19:30"
+        },
+        {
+          "day": 4,
+          "open": "10:30",
+          "close": "19:30"
+        },
+        {
+          "day": 5,
+          "open": "10:30",
+          "close": "19:30"
+        },
+        {
+          "day": 6,
+          "open": "11:00",
+          "close": "15:30"
+        }
+      ],
+      "sourceUrl": "https://www.dinastacosfoodtruck.com",
+      "checkedOn": "2026-12-20"
+    },
+    "note": null
+  },
+  {
+    "key": "dirty-gerties-taco-stand",
+    "name": "Dirty Gertie's Taco Stand",
+    "aliases": ["Dirty Gertie's"],
+    "category": "Mexican & Latin",
+    "serves": "Simple traditional tacos",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/dirtygertiestacostand/",
+    "facebookUrl": "https://www.facebook.com/walkeraderhold828taco/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null,
+    "rare": "Here a few times a month"
+  },
+  {
+    "key": "dlk-rollin-wings",
+    "name": "DLK Rollin Wings",
+    "aliases": ["Roll-N-Wings", "Dreadlife Kitchen"],
+    "category": "BBQ & Southern",
+    "serves": "Wings and soul food",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/dlk_rollin_wings/",
+    "facebookUrl": "https://www.facebook.com/dreadlifekitchen",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "From Dreadlife Kitchen in the Hendersonville area. Check Facebook for where it is."
+  },
+  {
+    "key": "el-bodegon-street-food",
+    "name": "El Bodegón Street Food",
+    "aliases": ["El Bodegon", "Bodegon Street Food"],
+    "category": "Mexican & Latin",
+    "serves": "Argentine and Venezuelan food: milanesa sandwiches and baked empanadas",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/el_bodegon_street_food/",
+    "facebookUrl": "https://www.facebook.com/elbodegonstreetfood/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "el-querubin",
+    "name": "El Querubin",
+    "aliases": ["El Querubin Mexican Food Truck"],
+    "category": "Mexican & Latin",
+    "serves": "Mexican food",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/ElQuerubinAVL/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "rare": "Often at Southern Appalachian Brewery in Hendersonville",
+    "note": null
+  },
+  {
+    "key": "el-tapatio-la-taqueria",
+    "name": "El Tapatio la Taqueria",
+    "aliases": ["El Tapatio Taqueria", "El Tapatio"],
+    "category": "Mexican & Latin",
+    "serves": "Tacos, birria, burritos, fajitas and quesadillas",
+    "menuUrl": "https://eltapatiolataquerianc.com/el-tapatio-la-taqueria/menu/",
+    "websiteUrl": "https://eltapatiolataquerianc.com/",
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/61577010683307",
+    "orderUrl": "https://eltapatiolataquerianc.com/el-tapatio-la-taqueria/menu/",
+    "usualSpot": {
+      "name": "1506 Charlotte Hwy",
+      "address": "1506 Charlotte Hwy",
+      "town": "Fairview",
+      "lat": 35.518494,
+      "lng": -82.403273,
+      "hours": [
+        {
+          "day": 1,
+          "open": "11:00",
+          "close": "20:00"
+        },
+        {
+          "day": 2,
+          "open": "11:00",
+          "close": "20:00"
+        },
+        {
+          "day": 3,
+          "open": "11:00",
+          "close": "20:00"
+        },
+        {
+          "day": 4,
+          "open": "11:00",
+          "close": "20:00"
+        },
+        {
+          "day": 5,
+          "open": "11:00",
+          "close": "20:00"
+        },
+        {
+          "day": 6,
+          "open": "11:00",
+          "close": "20:00"
+        }
+      ],
+      "sourceUrl": "https://eltapatiolataquerianc.com/",
+      "checkedOn": "2026-12-20"
+    },
+    "note": null
+  },
+  {
+    "key": "faithful-flames-bbq",
+    "name": "Faithful Flames BBQ",
+    "aliases": ["Faithful Flames", "Faithful Flame BBQ"],
+    "category": "BBQ & Southern",
+    "serves": "Barbecue",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/p/Faithful-Flames-BBQ-61576417172744/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "rare": "Usually around Hendersonville",
+    "note": null
+  },
+  {
+    "key": "fire-on-the-mountain-bbq",
+    "name": "Fire On The Mountain BBQ",
+    "aliases": ["Fire On The Mountain", "FOTM BBQ"],
+    "category": "BBQ & Southern",
+    "serves": "Barbecue",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/FOTMBBQ",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Posts its stops on Facebook."
+  },
+  {
+    "key": "frios-gourmet-pops",
+    "name": "Frios Gourmet Pops",
+    "aliases": ["Frios Pops", "Frios", "Frios Gourmet Pops WNC"],
+    "category": "Sweets & Bakery",
+    "serves": "Fruit and cream popsicles",
+    "menuUrl": "https://friospops.com/flavors/",
+    "websiteUrl": "https://friospops.com/locations/wnc/",
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/frioswnc",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Mostly does events and private parties."
+  },
+  {
+    "key": "gabys-food-truck",
+    "name": "Gaby's Food Truck",
+    "aliases": ["Gaby's Food Truck 828"],
+    "category": "Mexican & Latin",
+    "serves": "Tacos, birria, burritos, quesadillas and taco salad",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/profile.php?id=61558372766983",
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "4 Elysinia Ave",
+      "address": "4 Elysinia Ave",
+      "town": "Waynesville",
+      "lat": 35.47896,
+      "lng": -83.005919,
+      "hours": [
+        {
+          "day": 2,
+          "open": "11:00",
+          "close": "20:00"
+        },
+        {
+          "day": 3,
+          "open": "11:00",
+          "close": "20:00"
+        },
+        {
+          "day": 4,
+          "open": "11:00",
+          "close": "20:00"
+        },
+        {
+          "day": 5,
+          "open": "11:00",
+          "close": "20:00"
+        },
+        {
+          "day": 6,
+          "open": "11:00",
+          "close": "20:00"
+        }
+      ],
+      "sourceUrl": "https://www.restaurantji.com/nc/waynesville/gaby-s-food-truck-/",
+      "checkedOn": "2026-12-20"
+    },
+    "note": null
+  },
+  {
+    "key": "garage-bbq",
+    "name": "Garage BBQ",
+    "aliases": ["Garage Barbecue", "Garage BBQ Food Truck and Catering"],
+    "category": "BBQ & Southern",
+    "serves": "Barbecue sliders and sides with homemade sauces",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/garagebbqnc/",
+    "facebookUrl": "https://www.facebook.com/people/Garage-BBQ-Food-Truck-and-Catering/61573112697336/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "rare": "Here a couple of times a month",
+    "note": null
+  },
+  {
+    "key": "gogos-cinnamon-rolls",
+    "name": "GoGo's Cinnamon Rolls",
+    "aliases": ["GoGo's", "Gogo's Oven"],
+    "category": "Sweets & Bakery",
+    "serves": "Cinnamon rolls and oatmeal cream pies",
+    "menuUrl": "https://www.gogosoven.com/menu",
+    "websiteUrl": "https://www.gogosoven.com/",
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/gogoscinnamon",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "The trailer mostly does weekday mornings at hospitals, schools and offices; the monthly schedule is on its website. The bakery is at 212 E Main St, Old Fort."
+  },
+  {
+    "key": "grassroots-pizza",
+    "name": "GrassRoots Pizza",
+    "aliases": ["Grass Roots Pizza"],
+    "category": "Pizza & Italian",
+    "serves": "Wood-fired pizza on sourdough crust",
+    "menuUrl": "https://grassrootspizza.com/menu",
+    "websiteUrl": "https://grassrootspizza.com/",
+    "instagramUrl": "https://www.instagram.com/grassrootspizza/",
+    "facebookUrl": "https://www.facebook.com/profile.php?id=61591651640882",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "groovy-grubbery",
+    "name": "Groovy Grubbery",
+    "aliases": [],
+    "category": "Everything else",
+    "serves": null,
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "rare": "Usually around Hendersonville",
+    "note": null
+  },
+  {
+    "key": "grushs-cajun-dino-grill",
+    "name": "Grush's Cajun Dino Grill",
+    "aliases": ["Grush's", "Cajun Grush"],
+    "category": "BBQ & Southern",
+    "serves": "Po boys, jambalaya, burgers and dino nuggets",
+    "menuUrl": "https://grushscajundinogrill.com/menu/",
+    "websiteUrl": "https://grushscajundinogrill.com/",
+    "instagramUrl": "https://www.instagram.com/grushs.cajun.dino.grill/",
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "habibi-village",
+    "name": "Habibi Village",
+    "aliases": ["Habibi Village Food Trailer"],
+    "category": "Mediterranean & European",
+    "serves": "Lebanese wraps on saj flatbread",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/habibivillage/",
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "haus-heidelberg",
+    "name": "Haus Heidelberg",
+    "aliases": [
+      "Haus Heidelberg On Wheels",
+      "Haus Heidelburg",
+      "Haus Heidlberg",
+      "Haus Heidlburg",
+      "Haus Hidelburg",
+      "Haus Heidelburtg"
+    ],
+    "category": "Mediterranean & European",
+    "serves": "Schnitzel, bratwurst and other German food",
+    "menuUrl": "https://www.hausheidelberg.com/foodtruck-menu",
+    "websiteUrl": "https://www.hausheidelberg.com",
+    "instagramUrl": "https://www.instagram.com/hausheidelberg/",
+    "facebookUrl": "https://www.facebook.com/108128905895682",
+    "orderUrl": null,
+    "usualSpot": null,
+    "rare": "Based in Hendersonville",
+    "note": "Also a sit-down restaurant at 630 Greenville Hwy."
+  },
+  {
+    "key": "heidi-ho-on-the-go",
+    "name": "Heidi Ho On The Go",
+    "aliases": ["Heidi Ho", "Heidi"],
+    "category": "Burgers & American",
+    "serves": "Burgers and pretzels",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/heidihoonthegofoodtruck/",
+    "facebookUrl": "https://www.facebook.com/heidihoonthegofoodtruck",
+    "orderUrl": null,
+    "usualSpot": null,
+    "rare": "Usually around Hendersonville",
+    "note": null
+  },
+  {
+    "key": "high-ridge-bbq",
+    "name": "High Ridge BBQ",
+    "aliases": ["Hra BBQ", "High Ridge Adventures", "High Ridge Adventures BBQ"],
+    "category": "BBQ & Southern",
+    "serves": "Pulled pork, brisket, burgers and funnel cake fries",
+    "menuUrl": "https://highridgeadventures.com/food-truck-menu",
+    "websiteUrl": "https://highridgeadventures.com/",
+    "instagramUrl": "https://www.instagram.com/high_ridge_adventures/",
+    "facebookUrl": "https://www.facebook.com/333128673442716",
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "Zip N Slip",
+      "address": "10725 US 23 Hwy",
+      "town": "Mars Hill",
+      "lat": 35.906258,
+      "lng": -82.549491,
+      "hours": [],
+      "sourceUrl": "https://highridgeadventures.com/food-truck-menu",
+      "checkedOn": "2026-12-20",
+      "closed": [
+        {
+          "from": "2026-12-25",
+          "to": "2026-12-25"
+        }
+      ]
+    },
+    "note": "At the snow tubing park, so only when tubing is open: daily through January 4 except Christmas Day, then Friday to Sunday. The restaurant is at 4223 US 25-70 Hwy, Marshall."
+  },
+  {
+    "key": "hit-the-pit-bbq",
+    "name": "Hit the Pit BBQ Co.",
+    "aliases": ["Hit the Pit", "Hit the Pit BBQ"],
+    "category": "BBQ & Southern",
+    "serves": "Ribs, whole hog and other barbecue",
+    "menuUrl": null,
+    "websiteUrl": "https://www.hitthepitbbq.com/",
+    "instagramUrl": "https://www.instagram.com/hit_the_pit_bbq_co/",
+    "facebookUrl": "https://www.facebook.com/hitthepitbbq",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Mostly catering. Based in Clyde."
+  },
+  {
+    "key": "holy-cow",
+    "name": "Holy Cow",
+    "aliases": [],
+    "category": "Everything else",
+    "serves": "Free meals",
+    "menuUrl": null,
+    "websiteUrl": "https://www.haywoodpathwayscenter.org",
+    "instagramUrl": "https://www.instagram.com/holycowhpc/",
+    "facebookUrl": "https://www.facebook.com/HolyCowHPC",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Free meals for anyone, run by Haywood Pathways Center with churches around Haywood County. Stops are posted on Facebook and Instagram."
+  },
+  {
+    "key": "hotdog-pirate",
+    "name": "Hotdog Pirate",
+    "aliases": ["Hot Dog Pirate"],
+    "category": "Burgers & American",
+    "serves": "Hot dogs",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/61590706161519",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Check Facebook for where it's parked."
+  },
+  {
+    "key": "hubies",
+    "name": "Hubies",
+    "aliases": ["Hubies Food Service"],
+    "category": "Everything else",
+    "serves": null,
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/profile.php?id=61579201807346",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Based in Waynesville and does catering. Check Facebook for stops."
+  },
+  {
+    "key": "hunt-and-gather-wild-food",
+    "name": "Hunt and Gather Wild Food",
+    "aliases": ["Hunt and Gather"],
+    "category": "Everything else",
+    "serves": "Wild game and foraged food",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/p/Hunt-and-Gather-Wild-Food-61563328175421/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Based in Hot Springs. We haven't seen a post since June, so check before you go."
+  },
+  {
+    "key": "iron-sharpens-iron",
+    "name": "Iron Sharpens Iron",
+    "aliases": ["Iron Sharpens Iron Asheville", "Iron Sharpens Iron AVL"],
+    "category": "Burgers & American",
+    "serves": "Smash burgers and sandwiches",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/ironsharpensironavl/",
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "The Village Food Truck Park",
+      "address": "25 Fletcher Commercial Dr",
+      "town": "Fletcher",
+      "lat": 35.43667,
+      "lng": -82.49378,
+      "hours": [],
+      "sourceUrl": "https://www.villagefoodtruckpark.com/",
+      "checkedOn": "2026-12-20"
+    },
+    "note": "The trucks at this park change by the day, so check Instagram first."
+  },
+  {
+    "key": "jamaican-fireside-food",
+    "name": "Jamaican Fireside Food",
+    "aliases": ["Jamaican Fireside"],
+    "category": "Caribbean & African",
+    "serves": "Jamaican food",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/jamaican_fireside/",
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "The restaurant is at 1971 Asheville Hwy, Hendersonville. The truck goes out to other spots."
+  },
+  {
+    "key": "jd-fast-food",
+    "name": "JD Fast Food",
+    "aliases": [],
+    "category": "Mexican & Latin",
+    "serves": null,
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/jdfastfoodcol/",
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "1920 Four Seasons Blvd",
+      "address": "1920 Four Seasons Blvd",
+      "town": "Hendersonville",
+      "lat": 35.337313,
+      "lng": -82.444238,
+      "hours": [
+        {
+          "day": 3,
+          "open": "16:00",
+          "close": "22:00"
+        },
+        {
+          "day": 4,
+          "open": "16:00",
+          "close": "22:00"
+        }
+      ],
+      "sourceUrl": "https://www.instagram.com/jdfastfoodcol/",
+      "checkedOn": "2026-11-05"
+    },
+    "note": null
+  },
+  {
+    "key": "joses-taco-truck",
+    "name": "Jose's Taco Truck",
+    "aliases": ["Jose's Taco Trucks"],
+    "category": "Mexican & Latin",
+    "serves": "Tacos, burritos, tortas and breakfast burritos",
+    "menuUrl": "https://www.josestacotrucks.com/services/truck-1-joses-taco-truck",
+    "websiteUrl": "https://www.josestacotrucks.com/",
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/profile.php?id=100062693030151",
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "635 Russ Ave",
+      "address": "635 Russ Ave",
+      "town": "Waynesville",
+      "lat": 35.501824,
+      "lng": -82.988894,
+      "hours": [
+        {
+          "day": 0,
+          "open": "11:00",
+          "close": "16:00"
+        },
+        {
+          "day": 1,
+          "open": "11:00",
+          "close": "21:00"
+        },
+        {
+          "day": 2,
+          "open": "11:00",
+          "close": "21:00"
+        },
+        {
+          "day": 3,
+          "open": "11:00",
+          "close": "21:00"
+        },
+        {
+          "day": 4,
+          "open": "11:00",
+          "close": "21:00"
+        },
+        {
+          "day": 5,
+          "open": "11:00",
+          "close": "21:00"
+        },
+        {
+          "day": 6,
+          "open": "11:00",
+          "close": "21:00"
+        }
+      ],
+      "sourceUrl": "https://www.josestacotrucks.com/",
+      "checkedOn": "2026-12-20"
+    },
+    "note": "It has three trucks. The website also lists 3164 Asheville Rd, Waynesville, and one truck does breakfast burritos in the mornings."
+  },
+  {
+    "key": "kennys-pizza",
+    "name": "Kenny's Pizza",
+    "aliases": [],
+    "category": "Pizza & Italian",
+    "serves": "Wood-fired pizza, square slices and garlic knots",
+    "menuUrl": "https://kennys.pizza",
+    "websiteUrl": "https://kennys.pizza",
+    "instagramUrl": "https://www.instagram.com/kennyspizza_avl/",
+    "facebookUrl": null,
+    "orderUrl": "https://kennyspizzaavl.square.site/",
+    "usualSpot": {
+      "name": "Cellarest Beer Project",
+      "address": "395 Haywood Rd",
+      "town": "Asheville",
+      "lat": 35.57797,
+      "lng": -82.57941,
+      "hours": [
+        {
+          "day": 1,
+          "open": "16:30",
+          "close": "20:30"
+        },
+        {
+          "day": 2,
+          "open": "16:30",
+          "close": "20:30"
+        },
+        {
+          "day": 3,
+          "open": "16:30",
+          "close": "20:30"
+        },
+        {
+          "day": 4,
+          "open": "16:30",
+          "close": "20:30"
+        }
+      ],
+      "sourceUrl": "https://www.instagram.com/kennyspizza_avl/",
+      "checkedOn": "2026-11-05"
+    },
+    "note": null
+  },
+  {
+    "key": "kidanes-falafel-and-frites",
+    "name": "Kidanes Falafel and Frites",
+    "aliases": ["Kidanes Mediterranean Food", "Kidanes"],
+    "category": "Mediterranean & European",
+    "serves": "Falafel and fries",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/kidanes_mediterranean_food/",
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "By the Old Town District",
+      "address": "110 Black Mountain Ave",
+      "town": "Black Mountain",
+      "lat": 35.614389,
+      "lng": -82.320668,
+      "hours": [
+        {
+          "day": 2,
+          "open": "16:00",
+          "close": "21:00"
+        },
+        {
+          "day": 3,
+          "open": "16:00",
+          "close": "21:00"
+        },
+        {
+          "day": 4,
+          "open": "16:00",
+          "close": "21:00"
+        },
+        {
+          "day": 5,
+          "open": "16:00",
+          "close": "21:00"
+        },
+        {
+          "day": 6,
+          "open": "16:00",
+          "close": "21:00"
+        }
+      ],
+      "sourceUrl": "https://www.instagram.com/kidanes_mediterranean_food/",
+      "checkedOn": "2026-11-05"
+    },
+    "note": "It doesn't post often, so check Instagram before you go."
+  },
+  {
+    "key": "kimmy-at-the-depot",
+    "name": "Kimmy at the Depot",
+    "aliases": ["Kimmy"],
+    "category": "Everything else",
+    "serves": null,
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/profile.php?id=61583948821778",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "In Etowah. Check Facebook for the days it's open."
+  },
+  {
+    "key": "la-michoacana",
+    "name": "La Michoacana",
+    "aliases": [
+      "La Michoacana Authentic Mexican Food Truck #1",
+      "La Michoacana Authentic Mexican Food Truck",
+      "La Michoacana Restaurant"
+    ],
+    "category": "Mexican & Latin",
+    "serves": "Tacos, burritos, tortas and quesadillas",
+    "menuUrl": "https://lamichoacanarestaurantnc.com/la-michoacana-restaurant/menu/",
+    "websiteUrl": "https://lamichoacanarestaurantnc.com/",
+    "instagramUrl": null,
+    "facebookUrl": null,
+    "orderUrl": "https://lamichoacanarestaurantnc.com/la-michoacana-restaurant/menu/",
+    "usualSpot": {
+      "name": "61 Millerville Ln",
+      "address": "61 Millerville Ln",
+      "town": "East Flat Rock",
+      "lat": 35.295461,
+      "lng": -82.417149,
+      "hours": [
+        {
+          "day": 1,
+          "open": "11:00",
+          "close": "20:00"
+        },
+        {
+          "day": 2,
+          "open": "11:00",
+          "close": "20:00"
+        },
+        {
+          "day": 3,
+          "open": "11:00",
+          "close": "20:00"
+        },
+        {
+          "day": 4,
+          "open": "11:00",
+          "close": "20:00"
+        },
+        {
+          "day": 5,
+          "open": "11:00",
+          "close": "20:00"
+        },
+        {
+          "day": 6,
+          "open": "11:00",
+          "close": "20:00"
+        }
+      ],
+      "sourceUrl": "https://lamichoacanarestaurantnc.com/",
+      "checkedOn": "2026-12-20"
+    },
+    "note": "Has covered picnic tables."
+  },
+  {
+    "key": "lady-liberty-pizza",
+    "name": "Lady Liberty Pizza",
+    "aliases": [],
+    "category": "Pizza & Italian",
+    "serves": "New York-style pizza",
+    "menuUrl": null,
+    "websiteUrl": "https://streetfoodfinder.com/ladylibertypizza",
+    "instagramUrl": "https://www.instagram.com/ladylibertypizza/",
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "In October it was at AF International Market, 1487 Charlotte Hwy, Fairview. Check Instagram before you go."
+  },
+  {
+    "key": "lauritas-kitchen",
+    "name": "Laurita's Kitchen",
+    "aliases": [
+      "Laurita Kitchen Mexican Food",
+      "Laurita's Kitchen Mexican Food",
+      "Laurita Kitchen"
+    ],
+    "category": "Mexican & Latin",
+    "serves": "Mexican food",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/lauritaskitchenmexicanfood/",
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "176 Clingman Ave",
+      "address": "176 Clingman Ave",
+      "town": "Asheville",
+      "lat": 35.587613,
+      "lng": -82.564305,
+      "hours": [
+        {
+          "day": 1,
+          "open": "16:00",
+          "close": "22:00"
+        },
+        {
+          "day": 2,
+          "open": "16:00",
+          "close": "22:00"
+        },
+        {
+          "day": 3,
+          "open": "16:00",
+          "close": "22:00"
+        },
+        {
+          "day": 4,
+          "open": "16:00",
+          "close": "22:00"
+        },
+        {
+          "day": 5,
+          "open": "16:00",
+          "close": "22:00"
+        }
+      ],
+      "sourceUrl": "https://www.instagram.com/lauritaskitchenmexicanfood/",
+      "checkedOn": "2026-11-05"
+    },
+    "note": null
+  },
+  {
+    "key": "le-bon-cafe",
+    "name": "Le Bon Café",
+    "aliases": [],
+    "category": "Coffee & Drinks",
+    "serves": "Coffee, tea and baked goods",
+    "menuUrl": null,
+    "websiteUrl": "https://streetfoodfinder.com/leboncafeasheville",
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/leboncafeasheville/",
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "425 Broadway St",
+      "address": "425 Broadway St",
+      "town": "Asheville",
+      "lat": 35.606107,
+      "lng": -82.562412,
+      "hours": [
+        {
+          "day": 0,
+          "open": "08:00",
+          "close": "15:00"
+        },
+        {
+          "day": 1,
+          "open": "08:00",
+          "close": "15:00"
+        },
+        {
+          "day": 2,
+          "open": "08:00",
+          "close": "15:00"
+        },
+        {
+          "day": 3,
+          "open": "08:00",
+          "close": "15:00"
+        },
+        {
+          "day": 4,
+          "open": "08:00",
+          "close": "15:00"
+        },
+        {
+          "day": 5,
+          "open": "08:00",
+          "close": "15:00"
+        },
+        {
+          "day": 6,
+          "open": "08:00",
+          "close": "15:00"
+        }
+      ],
+      "sourceUrl": "https://streetfoodfinder.com/leboncafeasheville",
+      "checkedOn": "2026-11-05"
+    },
+    "note": null
+  },
+  {
+    "key": "lets-cook",
+    "name": "Let's Cook",
+    "aliases": [],
+    "category": "Everything else",
+    "serves": null,
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "little-oven-pizzeria",
+    "name": "Little Oven Pizzeria",
+    "aliases": ["Little Oven Pizza", "Little Oven"],
+    "category": "Pizza & Italian",
+    "serves": "Neapolitan-style wood-fired pizza",
+    "menuUrl": "https://little-oven-pizzeria.square.site/",
+    "websiteUrl": "https://little-oven-pizzeria.square.site/",
+    "instagramUrl": "https://www.instagram.com/littleovenpizzeria/",
+    "facebookUrl": null,
+    "orderUrl": "https://little-oven-pizzeria.square.site/",
+    "usualSpot": {
+      "name": "Red Star Convenience",
+      "address": "1395 Charlotte Hwy",
+      "town": "Fairview",
+      "lat": 35.523182,
+      "lng": -82.408014,
+      "hours": [],
+      "sourceUrl": "https://little-oven-pizzeria.square.site/",
+      "checkedOn": "2026-12-20"
+    },
+    "note": "Also goes to breweries and events. The order page shows when pickup is open."
+  },
+  {
+    "key": "lobster-dogs",
+    "name": "Lobster Dogs",
+    "aliases": ["Lobster Dog", "Lobster Dawgs"],
+    "category": "Everything else",
+    "serves": "Lobster, crab and shrimp rolls",
+    "menuUrl": "https://www.lobsterdogsfoodtruck.com/menu/foodtruck-men/",
+    "websiteUrl": "https://www.lobsterdogsfoodtruck.com/",
+    "instagramUrl": "https://www.instagram.com/lobsterdogsfoodtruck/",
+    "facebookUrl": "https://www.facebook.com/lobsterdogsasheville",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "A Charlotte-area chain. Its Asheville truck is closed for now."
+  },
+  {
+    "key": "los-3-jalapenos",
+    "name": "Los 3 Jalapeños",
+    "aliases": ["Los Jalapeno's", "Los 3 Jalapenos Taqueria"],
+    "category": "Mexican & Latin",
+    "serves": "Tacos on handmade corn tortillas, birria, tortas and tamales",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/100070436076670",
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "Elijah Mountain Gem Mine",
+      "address": "2120 Brevard Rd",
+      "town": "Hendersonville",
+      "lat": 35.324508,
+      "lng": -82.503511,
+      "hours": [],
+      "sourceUrl": "https://www.restaurantji.com/nc/hendersonville/los-3-jalapenos-taqueria-llc-/",
+      "checkedOn": "2026-12-20"
+    },
+    "note": "Listings disagree on its hours, so check Facebook."
+  },
+  {
+    "key": "mac-and-cheese-hound",
+    "name": "Mac & Cheese Hound",
+    "aliases": [],
+    "category": "Burgers & American",
+    "serves": "Mac and cheese and comfort food",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/macandcheesehound/",
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "macs-burgers-and-cheesesteaks",
+    "name": "Mac's Burgers & Cheesesteaks",
+    "aliases": ["Mac's", "Mac's at Lookout", "Mac's Black Mountain", "Mac's at Lookout Brewing"],
+    "category": "Burgers & American",
+    "serves": "Burgers, cheesesteaks, fries and onion rings",
+    "menuUrl": "https://macsatlookout.square.site/",
+    "websiteUrl": "https://www.macsblackmountain.com",
+    "instagramUrl": "https://www.instagram.com/macs_black_mountain/",
+    "facebookUrl": "https://www.facebook.com/MacsBlackMountain",
+    "orderUrl": "https://macsatlookout.square.site/",
+    "usualSpot": {
+      "name": "Lookout Brewing",
+      "address": "103 S Ridgeway Ave",
+      "town": "Black Mountain",
+      "lat": 35.61932,
+      "lng": -82.31788,
+      "hours": [
+        {
+          "day": 0,
+          "open": "15:30",
+          "close": "20:00"
+        },
+        {
+          "day": 2,
+          "open": "15:30",
+          "close": "20:00"
+        },
+        {
+          "day": 3,
+          "open": "15:30",
+          "close": "20:00"
+        },
+        {
+          "day": 4,
+          "open": "15:30",
+          "close": "20:00"
+        },
+        {
+          "day": 5,
+          "open": "15:30",
+          "close": "20:00"
+        },
+        {
+          "day": 6,
+          "open": "15:30",
+          "close": "20:00"
+        }
+      ],
+      "sourceUrl": "https://www.macsblackmountain.com",
+      "checkedOn": "2026-12-20"
+    },
+    "note": "For lunch, go to its restaurant at 104 West St, Black Mountain."
+  },
+  {
+    "key": "madrona",
+    "name": "Madrona",
+    "aliases": ["Madrona Truck"],
+    "category": "Burgers & American",
+    "serves": "Smash burgers, sandwiches and hempeh",
+    "menuUrl": "https://madronatruck.com",
+    "websiteUrl": "https://madronatruck.com",
+    "instagramUrl": "https://www.instagram.com/madronafoodtruck/",
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "magik-eye-pizza-pie",
+    "name": "Magik Eye Pizza Pie",
+    "aliases": [],
+    "category": "Pizza & Italian",
+    "serves": "Pizza",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/magikeyepizza/",
+    "facebookUrl": "https://www.facebook.com/61578060803229",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Based in Hendersonville. We haven't seen a post since July, so check before you go."
+  },
+  {
+    "key": "maiz-y-amor",
+    "name": "Maíz y Amor",
+    "aliases": [],
+    "category": "Mexican & Latin",
+    "serves": "Mexican food",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/maiz_y_amor/",
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "master-bbq",
+    "name": "Master BBQ",
+    "aliases": [],
+    "category": "Asian & Indian",
+    "serves": "Filipino BBQ skewers, pork belly, lumpia and adobo",
+    "menuUrl": "https://masterbbqusa.com/food-truck-menu/",
+    "websiteUrl": "https://masterbbqusa.com/",
+    "instagramUrl": "https://www.instagram.com/masterbbqavl/",
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "Zillicoah Beer Co.",
+      "address": "870 Riverside Dr",
+      "town": "Woodfin",
+      "lat": 35.61722,
+      "lng": -82.57635,
+      "hours": [
+        {
+          "day": 1,
+          "open": "15:00",
+          "close": "20:00"
+        },
+        {
+          "day": 3,
+          "open": "15:00",
+          "close": "20:00"
+        },
+        {
+          "day": 4,
+          "open": "15:00",
+          "close": "20:00"
+        },
+        {
+          "day": 5,
+          "open": "12:00",
+          "close": "21:00"
+        },
+        {
+          "day": 6,
+          "open": "12:00",
+          "close": "21:00"
+        },
+        {
+          "day": 0,
+          "open": "12:00",
+          "close": "19:00"
+        }
+      ],
+      "hoursUntil": "2027-02-28",
+      "sourceUrl": "https://masterbbqusa.com/wp-content/uploads/2026/11/Business-Hours-15.png",
+      "checkedOn": "2026-12-20",
+      "closed": [
+        {
+          "from": "2026-12-25",
+          "to": "2026-12-25"
+        },
+        {
+          "from": "2026-12-31",
+          "to": "2027-01-10"
+        }
+      ]
+    },
+    "note": "Winter hours, good through Feb 28. Open noon to 8 on Dec 24; closed Dec 25 and Dec 31 to Jan 10. A second truck parks at RAD Brewing."
+  },
+  {
+    "key": "master-bbq-rad-brewing",
+    "name": "Master BBQ (RAD Brewing)",
+    "aliases": [],
+    "category": "Asian & Indian",
+    "serves": "Filipino BBQ skewers, pork belly, lumpia and adobo",
+    "menuUrl": "https://masterbbqusa.com/food-truck-menu/",
+    "websiteUrl": "https://masterbbqusa.com/",
+    "instagramUrl": "https://www.instagram.com/masterbbqavl/",
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "The RAD Brewing Co.",
+      "address": "13 Mystery St",
+      "town": "Asheville",
+      "lat": 35.587947,
+      "lng": -82.563197,
+      "hours": [
+        {
+          "day": 1,
+          "open": "17:00",
+          "close": "21:00"
+        },
+        {
+          "day": 2,
+          "open": "17:00",
+          "close": "21:00"
+        },
+        {
+          "day": 4,
+          "open": "17:00",
+          "close": "21:00"
+        },
+        {
+          "day": 5,
+          "open": "17:00",
+          "close": "21:00"
+        },
+        {
+          "day": 6,
+          "open": "12:00",
+          "close": "20:00"
+        }
+      ],
+      "hoursUntil": "2027-02-28",
+      "sourceUrl": "https://masterbbqusa.com/wp-content/uploads/2026/11/Business-Hours-15.png",
+      "checkedOn": "2026-12-20",
+      "closed": [
+        {
+          "from": "2026-12-23",
+          "to": "2027-01-10"
+        }
+      ]
+    },
+    "note": "Master BBQ's second truck. Winter hours, good through Feb 28. Closed Dec 23 to Jan 10."
+  },
+  {
+    "key": "mean-mandys",
+    "name": "Mean Mandy's",
+    "aliases": [],
+    "category": "Everything else",
+    "serves": "All-vegan wraps, gochujang broccoli wings, banh mi and poke bowls",
+    "menuUrl": "https://meanmandysfoodtruck.com/",
+    "websiteUrl": "https://meanmandysfoodtruck.com/",
+    "instagramUrl": "https://www.instagram.com/meanmandystruck/",
+    "facebookUrl": "https://www.facebook.com/meanmandystruck",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Its site has shown no stops since mid-November. It has taken winters off before."
+  },
+  {
+    "key": "mehfil",
+    "name": "Mehfil Food Truck",
+    "aliases": [
+      "Mehfil AVL",
+      "Mehfil Indian Food Truck",
+      "Mehfil Indian Cuisine",
+      "Mehfil on Wheels",
+      "Little Mow"
+    ],
+    "category": "Asian & Indian",
+    "serves": "Tandoori, biryani and other Indian plates",
+    "menuUrl": null,
+    "websiteUrl": "https://mehfilasheville.com/asheville-downtown-mehfil-food-truck",
+    "instagramUrl": "https://www.instagram.com/mehfilavl/",
+    "facebookUrl": "https://www.facebook.com/100484595956851",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "From the Mehfil restaurant. The truck now goes by Little Mow."
+  },
+  {
+    "key": "melt-your-heart",
+    "name": "Melt Your Heart",
+    "aliases": [],
+    "category": "Burgers & American",
+    "serves": "Grilled cheese sandwiches",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/meltyourheartavl/",
+    "facebookUrl": "https://www.facebook.com/people/Melt-Your-Heart/100063521291818/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "It may be off for the winter, so check Instagram first."
+  },
+  {
+    "key": "mi-sazon",
+    "name": "Mi Sazon",
+    "aliases": [],
+    "category": "Mexican & Latin",
+    "serves": null,
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/61556253428159",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Posts from downtown Weaverville. Check its Facebook page for days and hours."
+  },
+  {
+    "key": "mitchs-pit-bbq",
+    "name": "Mitch's Pit BBQ",
+    "aliases": ["Mitch's Pitt BBQ"],
+    "category": "BBQ & Southern",
+    "serves": "Smoked barbecue, scratch-made sides and sweets",
+    "menuUrl": null,
+    "websiteUrl": "https://www.hotspringsnc.org/business-directory/mitchs-pit-bbq/",
+    "instagramUrl": "https://www.instagram.com/mitchs.pit/",
+    "facebookUrl": "https://www.facebook.com/profile.php?id=61574508154195",
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "The Whisky Girl",
+      "address": "159 Bridge Street",
+      "town": "Hot Springs",
+      "lat": 35.893157,
+      "lng": -82.826917,
+      "hours": [
+        {
+          "day": 4,
+          "open": "12:00",
+          "close": "20:00"
+        },
+        {
+          "day": 5,
+          "open": "12:00",
+          "close": "20:00"
+        },
+        {
+          "day": 6,
+          "open": "12:00",
+          "close": "20:00"
+        },
+        {
+          "day": 0,
+          "open": "14:00",
+          "close": "20:00"
+        }
+      ],
+      "sourceUrl": "https://www.hotspringsnc.org/business-directory/mitchs-pit-bbq/",
+      "checkedOn": "2026-12-20"
+    },
+    "note": null
+  },
+  {
+    "key": "molka-gt",
+    "name": "Molka-GT Kitchen on Wheels",
+    "aliases": ["Molka-GT"],
+    "category": "Mexican & Latin",
+    "serves": "Birria tacos, quesadillas, tortas and nachos",
+    "menuUrl": "https://molkagtkitchen.net/",
+    "websiteUrl": "https://molkagtkitchen.net/",
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/molka.gt",
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "Upward Road",
+      "address": "404 Upward Rd",
+      "town": "East Flat Rock",
+      "lat": 35.296342,
+      "lng": -82.418524,
+      "hours": [
+        {
+          "day": 1,
+          "open": "10:00",
+          "close": "19:00"
+        },
+        {
+          "day": 2,
+          "open": "10:00",
+          "close": "19:00"
+        },
+        {
+          "day": 3,
+          "open": "10:00",
+          "close": "19:00"
+        },
+        {
+          "day": 4,
+          "open": "10:00",
+          "close": "19:00"
+        },
+        {
+          "day": 5,
+          "open": "10:00",
+          "close": "19:00"
+        },
+        {
+          "day": 6,
+          "open": "10:00",
+          "close": "19:00"
+        },
+        {
+          "day": 0,
+          "open": "10:00",
+          "close": "15:00"
+        }
+      ],
+      "sourceUrl": "https://molkagtkitchen.net/",
+      "checkedOn": "2026-12-20"
+    },
+    "note": null
+  },
+  {
+    "key": "mountain-man-bbq",
+    "name": "Mountain Man BBQ",
+    "aliases": ["Mtn Man BBQ", "Mtn Man BQQ"],
+    "category": "BBQ & Southern",
+    "serves": "Barbecue",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "rare": "Usually around Hendersonville",
+    "note": null
+  },
+  {
+    "key": "mountain-view-bbq",
+    "name": "Mountain View BBQ",
+    "aliases": ["Mountain View Barbecue", "Mountain View BBQ & Deli"],
+    "category": "BBQ & Southern",
+    "serves": "Brisket tacos, smoked wings and BBQ sandwiches",
+    "menuUrl": "https://mtnviewbbq.com/food-truck-standard-menu",
+    "websiteUrl": "https://mtnviewbbq.com/",
+    "instagramUrl": "https://www.instagram.com/mtnviewbbq/",
+    "facebookUrl": "https://www.facebook.com/MountainViewBBQ/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Also has a restaurant in Columbus, NC."
+  },
+  {
+    "key": "munchys",
+    "name": "Munchy's",
+    "aliases": [],
+    "category": "Burgers & American",
+    "serves": "Cheesesteaks, wraps, salads and all-day breakfast",
+    "menuUrl": "https://www.munchys.biz/menu.html",
+    "websiteUrl": "https://www.munchys.biz/",
+    "instagramUrl": "https://www.instagram.com/munchys2024/",
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "never-blue",
+    "name": "Never Blue",
+    "aliases": ["Never Blue Mobile Food Unit"],
+    "category": "Everything else",
+    "serves": "Tapas from all over",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/neverbluefoodtruck/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "rare": "Usually around Hendersonville",
+    "note": null
+  },
+  {
+    "key": "new-moon-donuts",
+    "name": "New Moon Donuts & Coffee",
+    "aliases": ["New Moon Donuts"],
+    "category": "Sweets & Bakery",
+    "serves": "Vegan cake donuts and coffee",
+    "menuUrl": null,
+    "websiteUrl": "https://newmoondonuts.com/",
+    "instagramUrl": "https://www.instagram.com/newmoondonuts/",
+    "facebookUrl": "https://www.facebook.com/NewMoonDonuts",
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "A-B Tech Enka campus parking lot",
+      "address": "1651 Sand Hill Rd",
+      "town": "Candler",
+      "lat": 35.545108,
+      "lng": -82.658526,
+      "hours": [
+        {
+          "day": 3,
+          "open": "08:00",
+          "close": "13:00"
+        },
+        {
+          "day": 4,
+          "open": "08:00",
+          "close": "13:00"
+        },
+        {
+          "day": 5,
+          "open": "08:00",
+          "close": "13:00"
+        },
+        {
+          "day": 0,
+          "open": "09:00",
+          "close": "13:00"
+        }
+      ],
+      "sourceUrl": "https://newmoondonuts.com/pages/contact",
+      "checkedOn": "2026-12-20"
+    },
+    "note": "Closes early when the donuts sell out."
+  },
+  {
+    "key": "night-dogs",
+    "name": "Night Dogs",
+    "aliases": [],
+    "category": "Burgers & American",
+    "serves": "Late-night hot dogs",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/avlnightdogs/",
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "Outside Off the Wagon",
+      "address": "22 N Market St",
+      "town": "Asheville",
+      "lat": 35.596742,
+      "lng": -82.55108,
+      "hours": [
+        {
+          "day": 5,
+          "open": "22:00",
+          "close": "02:00"
+        },
+        {
+          "day": 6,
+          "open": "22:00",
+          "close": "02:00"
+        }
+      ],
+      "sourceUrl": "https://www.instagram.com/avlnightdogs/",
+      "checkedOn": "2026-12-20"
+    },
+    "note": "Some nights it stays open until 3am."
+  },
+  {
+    "key": "norahs",
+    "name": "Norah's Food Truck",
+    "aliases": [],
+    "category": "Everything else",
+    "serves": null,
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "north-meats-south",
+    "name": "North Meats South",
+    "aliases": [],
+    "category": "Burgers & American",
+    "serves": "Philly cheesesteaks and hand-cut fries",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/northmeatssouthllc/",
+    "facebookUrl": "https://www.facebook.com/people/North-Meats-South-LLC/100091402010527/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "olde-london-road",
+    "name": "Olde London Road Food Truck",
+    "aliases": ["OLR Food Truck"],
+    "category": "Burgers & American",
+    "serves": "Burgers, wings and tacos",
+    "menuUrl": null,
+    "websiteUrl": "https://olrpub.com",
+    "instagramUrl": "https://www.instagram.com/olrfoodtruck/",
+    "facebookUrl": "https://www.facebook.com/oldelondonroad",
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "Olde London Road English Pub",
+      "address": "270 Depot St",
+      "town": "Asheville",
+      "lat": 35.584414,
+      "lng": -82.564863,
+      "hours": [],
+      "sourceUrl": "https://olrpub.com",
+      "checkedOn": "2026-12-20"
+    },
+    "note": "The pub's own truck. It doesn't post separate food hours. Burger and a beer is $12 on Mondays and Tuesdays."
+  },
+  {
+    "key": "papas-express",
+    "name": "Papa's Express",
+    "aliases": [],
+    "category": "Mexican & Latin",
+    "serves": "Burritos, tacos, quesadillas and seafood",
+    "menuUrl": "https://www.papasexpressfoodtruck.com/home",
+    "websiteUrl": "https://www.papasexpressfoodtruck.com/",
+    "instagramUrl": "https://www.instagram.com/papasexpressfoodtruck/",
+    "facebookUrl": "https://www.facebook.com/papasexpressfoodtruck",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "paperhouse-pizza",
+    "name": "Paperhouse Pizza",
+    "aliases": [],
+    "category": "Pizza & Italian",
+    "serves": "12-inch sourdough pizzas, fritters and slaw",
+    "menuUrl": "https://www.paperhousepizza.com/s/order",
+    "websiteUrl": "https://www.paperhousepizza.com/",
+    "instagramUrl": "https://www.instagram.com/paperhousepizza/",
+    "facebookUrl": null,
+    "orderUrl": "https://www.paperhousepizza.com/s/order",
+    "usualSpot": null,
+    "note": "The address shown when you order online isn't where the trailer is. Check that day's location first."
+  },
+  {
+    "key": "pasta-and-prana",
+    "name": "Pasta and Prana",
+    "aliases": ["Franny's Pasta & Prana"],
+    "category": "Pizza & Italian",
+    "serves": "Pasta made with hemp flour",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/pastaandprana/",
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "pepaws-bbq",
+    "name": "Pepaw's BBQ",
+    "aliases": [],
+    "category": "BBQ & Southern",
+    "serves": "Pulled pork, chicken and ribs, with brisket Fridays and Saturdays",
+    "menuUrl": "https://pepawsbbq.wordpress.com/",
+    "websiteUrl": "https://pepawsbbq.wordpress.com/",
+    "instagramUrl": "https://www.instagram.com/pepawsbbq/",
+    "facebookUrl": "https://www.facebook.com/pepawsbbq",
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "Kanuga Road",
+      "address": "1202 Kanuga Rd",
+      "town": "Hendersonville",
+      "lat": 35.297835,
+      "lng": -82.464392,
+      "hours": [
+        {
+          "day": 3,
+          "open": "11:00",
+          "close": "17:00"
+        },
+        {
+          "day": 4,
+          "open": "11:00",
+          "close": "17:00"
+        },
+        {
+          "day": 5,
+          "open": "11:00",
+          "close": "17:00"
+        },
+        {
+          "day": 6,
+          "open": "11:00",
+          "close": "17:00"
+        }
+      ],
+      "sourceUrl": "https://pepawsbbq.wordpress.com/contact-us/",
+      "checkedOn": "2026-12-20",
+      "closed": [
+        {
+          "from": "2027-01-01",
+          "to": "2027-04-30"
+        }
+      ]
+    },
+    "note": "Open May through December, then closed until May."
+  },
+  {
+    "key": "poppy-joes-kitchen",
+    "name": "Poppy Joe's Kitchen",
+    "aliases": [],
+    "category": "Everything else",
+    "serves": null,
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/poppy.joe.s.kitchen/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Has set up at Presnell's Produce in Clyde. Check Facebook for its next day out."
+  },
+  {
+    "key": "richards",
+    "name": "Richard's Food Truck",
+    "aliases": [],
+    "category": "Burgers & American",
+    "serves": "Burgers",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/profile.php?id=61593781874820",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Hendersonville-based. Check Facebook for where it is."
+  },
+  {
+    "key": "roam-coffee",
+    "name": "Roam Coffee & Bakery",
+    "aliases": ["Roam Coffee"],
+    "category": "Coffee & Drinks",
+    "serves": "Coffee and baked goods",
+    "menuUrl": null,
+    "websiteUrl": "https://www.roamcoffeebakery.com/",
+    "instagramUrl": "https://www.instagram.com/roamavl/",
+    "facebookUrl": "https://www.facebook.com/p/Roam-Coffee-61578690867491/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Mostly sets up at markets. Nothing on its calendar since late October."
+  },
+  {
+    "key": "rositas",
+    "name": "Rosita's Authentic Mexican Food",
+    "aliases": ["Rosita's"],
+    "category": "Mexican & Latin",
+    "serves": "Mexican food",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/p/Rositas-Authentic-Mexican-Food-61576213693534/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "sabora",
+    "name": "Sabora",
+    "aliases": [],
+    "category": "Burgers & American",
+    "serves": "Burgers and sandwiches, with vegan options",
+    "menuUrl": "https://www.saboratoflavor.com/menu-1",
+    "websiteUrl": "https://www.saboratoflavor.com",
+    "instagramUrl": "https://www.instagram.com/sabora_foodtruck/",
+    "facebookUrl": "https://www.facebook.com/Saborafoodtruck/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Usually at Turgua Brewing on Wednesdays."
+  },
+  {
+    "key": "silly-willies-hot-dogs",
+    "name": "Silly Willies Hotdogs",
+    "aliases": ["Silly Willies", "Silly Willies Hot Dogs"],
+    "category": "Burgers & American",
+    "serves": "Hot dogs",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/sillywillieshotdogs/",
+    "facebookUrl": "https://www.facebook.com/p/Silly-Willies-Hotdogs-61576194659303/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "sissys",
+    "name": "Sissy's Food Truck",
+    "aliases": ["Sissy's Family Food Truck"],
+    "category": "BBQ & Southern",
+    "serves": "BBQ, burgers, cheesesteaks and wings",
+    "menuUrl": "https://jandmfarmsnc.com/sissys-food-truck",
+    "websiteUrl": "https://jandmfarmsnc.com/sissys-food-truck",
+    "instagramUrl": "https://www.instagram.com/jandmfarmsnc/",
+    "facebookUrl": "https://www.facebook.com/sissysfarmnc/",
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "J&M Farm",
+      "address": "3016 Chimney Rock Road",
+      "town": "Hendersonville",
+      "lat": 35.366361,
+      "lng": -82.40719,
+      "hours": [
+        {
+          "day": 1,
+          "open": "10:00",
+          "close": "17:00"
+        },
+        {
+          "day": 2,
+          "open": "11:00",
+          "close": "21:00"
+        },
+        {
+          "day": 3,
+          "open": "11:00",
+          "close": "21:00"
+        },
+        {
+          "day": 4,
+          "open": "11:00",
+          "close": "21:00"
+        },
+        {
+          "day": 5,
+          "open": "11:00",
+          "close": "21:00"
+        },
+        {
+          "day": 6,
+          "open": "11:00",
+          "close": "21:00"
+        },
+        {
+          "day": 0,
+          "open": "11:00",
+          "close": "18:00"
+        }
+      ],
+      "sourceUrl": "https://jandmfarmsnc.com/sissys-food-truck",
+      "checkedOn": "2026-12-20"
+    },
+    "note": "Call 828-685-3311 to order to go."
+  },
+  {
+    "key": "smasheville",
+    "name": "Smasheville",
+    "aliases": ["Smashville"],
+    "category": "Burgers & American",
+    "serves": "Smash burgers, chicken sandwiches and hand-cut fries",
+    "menuUrl": "https://smashevilleavl.com/menu/",
+    "websiteUrl": "https://smashevilleavl.com/",
+    "instagramUrl": "https://www.instagram.com/sm_asheville/",
+    "facebookUrl": "https://www.facebook.com/smasheville/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "smokees-pizza",
+    "name": "Smokee's Pizza",
+    "aliases": ["Smokee's", "Smokee's Wood Fired Pizza", "Smokee's Wood Fired Pizza AVL"],
+    "category": "Pizza & Italian",
+    "serves": "Wood-fired pizza",
+    "menuUrl": "https://smokeesavl.com/food-menu",
+    "websiteUrl": "https://smokeesavl.com/",
+    "instagramUrl": "https://www.instagram.com/smokees_wnc/",
+    "facebookUrl": "https://www.facebook.com/109330378354397",
+    "orderUrl": "https://cash.app/$smokeesavl/l/CALL_CAESDUxURVFWS04yVlBLSDI/pickup",
+    "usualSpot": null,
+    "note": "At Wagbar on Tuesdays and Thursdays, 4 to 8pm."
+  },
+  {
+    "key": "smoothie-girl",
+    "name": "Smoothie Girl",
+    "aliases": [],
+    "category": "Coffee & Drinks",
+    "serves": "Smoothies and açaí bowls",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/smoothiegirl2025/",
+    "facebookUrl": "https://www.facebook.com/p/Smoothie-Girl-61578229370594/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Its last post was in mid-September, so it may be quiet for winter."
+  },
+  {
+    "key": "souly-flavor",
+    "name": "Souly Flavor",
+    "aliases": ["Souly Flavor Food Trailer"],
+    "category": "BBQ & Southern",
+    "serves": "Soul food and wings",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/souly_flavor/",
+    "facebookUrl": "https://www.facebook.com/p/Souly-Flavor-Food-Trailer-100083311833910/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Moves around Sylva, Cullowhee and Asheville. Check Facebook for the day's spot."
+  },
+  {
+    "key": "southern-hawg-bbq",
+    "name": "Southern Hawg BBQ",
+    "aliases": ["Southern Hawg BBQ and Catering", "Southern Hawg"],
+    "category": "BBQ & Southern",
+    "serves": "Barbecue",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/southernhawgbbq/",
+    "facebookUrl": "https://www.facebook.com/southernhawgbbq/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Posts where it will be on Facebook."
+  },
+  {
+    "key": "strictly-wings-south",
+    "name": "Strictly Wings South",
+    "aliases": ["Strictly Wings"],
+    "category": "BBQ & Southern",
+    "serves": "Wings, chicken and soul food",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/people/Strictly-Wings-South-Food-Truck/100064660914351/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Days change week to week and go up on Facebook."
+  },
+  {
+    "key": "sunrise-eats",
+    "name": "Sunrise Eats",
+    "aliases": ["SunriseEats"],
+    "category": "Burgers & American",
+    "serves": "All-day breakfast, Phillys, tortas and burgers",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/profile.php?id=61579580462699",
+    "orderUrl": null,
+    "usualSpot": null,
+    "rare": "Usually around Hendersonville",
+    "note": null
+  },
+  {
+    "key": "sweet-and-salty-time",
+    "name": "Sweet and Salty Time",
+    "aliases": [],
+    "category": "Mexican & Latin",
+    "serves": "Homemade empanadas and baked goods",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/sweet_and_salty_time/",
+    "facebookUrl": "https://www.facebook.com/people/Sweet-and-Salty-Time-LLC/100088272944044/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "We haven't seen a post since August, so check before you go."
+  },
+  {
+    "key": "sweet-cub",
+    "name": "Sweet Cub",
+    "aliases": ["Sweet Cub Soft Serve", "Sweet Cub - NC"],
+    "category": "Sweets & Bakery",
+    "serves": "Soft serve cones, cups and sundaes",
+    "menuUrl": "https://www.sweetcubavl.com/menu",
+    "websiteUrl": "https://www.sweetcubavl.com/",
+    "instagramUrl": "https://www.instagram.com/sweetcub_avl/",
+    "facebookUrl": "https://www.facebook.com/61574160515735/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "No public stops posted right now. Its site says it is opening soon and taking private events."
+  },
+  {
+    "key": "sweet-southern-funk",
+    "name": "Sweet Southern Funk",
+    "aliases": ["SSF Food Truck"],
+    "category": "BBQ & Southern",
+    "serves": "BBQ sloppy joes, fried bologna and chicken sandwiches, loaded fries",
+    "menuUrl": "https://sweetsouthernfunk.dine.online",
+    "websiteUrl": "https://www.sweetsouthernfunk.com/",
+    "instagramUrl": "https://www.instagram.com/ssffoodtruck/",
+    "facebookUrl": "https://www.facebook.com/sweetsouthernfunk/",
+    "orderUrl": "https://sweetsouthernfunk.dine.online",
+    "usualSpot": {
+      "name": "Sweet Southern Funk",
+      "address": "70 Pisgah Hwy",
+      "town": "Candler",
+      "lat": 35.540309,
+      "lng": -82.685021,
+      "hours": [
+        {
+          "day": 2,
+          "open": "11:30",
+          "close": "15:00"
+        },
+        {
+          "day": 2,
+          "open": "16:00",
+          "close": "19:30"
+        },
+        {
+          "day": 3,
+          "open": "11:30",
+          "close": "15:00"
+        },
+        {
+          "day": 3,
+          "open": "16:00",
+          "close": "19:30"
+        },
+        {
+          "day": 4,
+          "open": "11:30",
+          "close": "15:00"
+        },
+        {
+          "day": 4,
+          "open": "16:00",
+          "close": "19:30"
+        },
+        {
+          "day": 5,
+          "open": "11:30",
+          "close": "15:00"
+        },
+        {
+          "day": 5,
+          "open": "16:00",
+          "close": "19:30"
+        },
+        {
+          "day": 6,
+          "open": "11:30",
+          "close": "15:00"
+        },
+        {
+          "day": 6,
+          "open": "16:00",
+          "close": "19:30"
+        }
+      ],
+      "sourceUrl": "https://www.sweetsouthernfunk.com/opening-hours",
+      "checkedOn": "2026-12-20"
+    },
+    "note": "Closes from 3 to 4 between lunch and dinner."
+  },
+  {
+    "key": "taco-bus-cruz-linares",
+    "name": "Taco Bus Cruz Linares",
+    "aliases": [],
+    "category": "Mexican & Latin",
+    "serves": "Tacos",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/tacobusCL",
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "Taco Bus Cruz Linares",
+      "address": "1926 Spartanburg Hwy",
+      "town": "Hendersonville",
+      "lat": 35.294107,
+      "lng": -82.431104,
+      "hours": [],
+      "sourceUrl": "https://www.facebook.com/tacobusCL",
+      "checkedOn": "2026-12-20"
+    },
+    "note": "Posts the day's hours on Facebook."
+  },
+  {
+    "key": "taco-n-madre",
+    "name": "Taco'n Madre",
+    "aliases": ["Taco'N Madres"],
+    "category": "Mexican & Latin",
+    "serves": "Street tacos, burritos and tortas",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/p/Tacon-Madre-100064843058231/",
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "Taco'n Madre",
+      "address": "2334 Hendersonville Rd",
+      "town": "Arden",
+      "lat": 35.468123,
+      "lng": -82.517409,
+      "hours": [
+        {
+          "day": 1,
+          "open": "11:00",
+          "close": "21:00"
+        },
+        {
+          "day": 2,
+          "open": "11:00",
+          "close": "21:00"
+        },
+        {
+          "day": 3,
+          "open": "11:00",
+          "close": "21:00"
+        },
+        {
+          "day": 4,
+          "open": "11:00",
+          "close": "21:00"
+        },
+        {
+          "day": 5,
+          "open": "11:00",
+          "close": "22:00"
+        },
+        {
+          "day": 6,
+          "open": "11:00",
+          "close": "21:00"
+        }
+      ],
+      "sourceUrl": "https://www.restaurantji.com/nc/arden/taco-n-madre-/",
+      "checkedOn": "2026-12-20"
+    },
+    "note": null
+  },
+  {
+    "key": "taqueria-agus",
+    "name": "Taqueria Agus",
+    "aliases": [],
+    "category": "Mexican & Latin",
+    "serves": "Tacos, quesadillas and burritos",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/profile.php?id=100086170137924",
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "Taqueria Agus",
+      "address": "4802 Sugarloaf Rd",
+      "town": "Hendersonville",
+      "lat": 35.3509,
+      "lng": -82.361873,
+      "hours": [],
+      "sourceUrl": "https://startpage.mapquest.com/us/north-carolina/taqueria-agus-646040668",
+      "checkedOn": "2026-12-20"
+    },
+    "note": "Check Facebook for hours before you drive out."
+  },
+  {
+    "key": "taqueria-del-sol",
+    "name": "Taqueria Del Sol",
+    "aliases": [],
+    "category": "Mexican & Latin",
+    "serves": "Tacos, quesadillas and burritos",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "Taqueria Del Sol",
+      "address": "557 New Leicester Hwy",
+      "town": "Asheville",
+      "lat": 35.612457,
+      "lng": -82.630381,
+      "hours": [
+        {
+          "day": 0,
+          "open": "11:00",
+          "close": "22:00"
+        },
+        {
+          "day": 1,
+          "open": "11:00",
+          "close": "22:00"
+        },
+        {
+          "day": 2,
+          "open": "11:00",
+          "close": "22:00"
+        },
+        {
+          "day": 3,
+          "open": "11:00",
+          "close": "22:00"
+        },
+        {
+          "day": 4,
+          "open": "11:00",
+          "close": "22:00"
+        },
+        {
+          "day": 5,
+          "open": "11:00",
+          "close": "22:00"
+        },
+        {
+          "day": 6,
+          "open": "11:00",
+          "close": "22:00"
+        }
+      ],
+      "sourceUrl": "https://www.restaurantji.com/nc/asheville/taqueria-del-sol-/",
+      "checkedOn": "2026-12-20"
+    },
+    "note": null
+  },
+  {
+    "key": "taqueria-lupita",
+    "name": "Taqueria Lupita",
+    "aliases": [],
+    "category": "Mexican & Latin",
+    "serves": "Mexican food",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/profile.php?id=61564131836504",
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "Taqueria Lupita",
+      "address": "5360 Hendersonville Rd",
+      "town": "Fletcher",
+      "lat": 35.409584,
+      "lng": -82.512151,
+      "hours": [],
+      "sourceUrl": "https://www.facebook.com/people/Taquer%C3%ADa-Lupita/61564131836504/",
+      "checkedOn": "2026-12-20"
+    },
+    "note": "Also parks at Whistle Hop Brewing on Monday evenings."
+  },
+  {
+    "key": "taqueria-puebla",
+    "name": "Taqueria Puebla",
+    "aliases": [],
+    "category": "Mexican & Latin",
+    "serves": "Tacos, cemitas, and huitlacoche or squash-blossom quesadillas",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "Taqueria Puebla",
+      "address": "662 Haywood Rd",
+      "town": "Asheville",
+      "lat": 35.577985,
+      "lng": -82.590367,
+      "hours": [
+        {
+          "day": 2,
+          "open": "15:00",
+          "close": "22:00"
+        },
+        {
+          "day": 3,
+          "open": "15:00",
+          "close": "22:00"
+        },
+        {
+          "day": 4,
+          "open": "15:00",
+          "close": "22:00"
+        },
+        {
+          "day": 5,
+          "open": "15:00",
+          "close": "23:00"
+        },
+        {
+          "day": 6,
+          "open": "15:00",
+          "close": "23:00"
+        }
+      ],
+      "sourceUrl": "https://www.restaurantji.com/nc/asheville/taqueria-puebla-/",
+      "checkedOn": "2026-12-20"
+    },
+    "note": null
+  },
+  {
+    "key": "taste-of-pea-ridge",
+    "name": "Taste of Pea Ridge",
+    "aliases": [],
+    "category": "Burgers & American",
+    "serves": "Brisket and muffuletta sliders, loaded fries",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/p/Taste-of-Pea-Ridge-Llc-100087899346740/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "rare": "Usually around Hendersonville",
+    "note": null
+  },
+  {
+    "key": "taste-of-tampa",
+    "name": "Taste of Tampa",
+    "aliases": [],
+    "category": "Caribbean & African",
+    "serves": "Pressed Cuban sandwiches, empanadas and rice bowls",
+    "menuUrl": "https://tasteoftampafoodtruck.com/menu",
+    "websiteUrl": "https://tasteoftampafoodtruck.com/",
+    "instagramUrl": null,
+    "facebookUrl": null,
+    "orderUrl": "https://order.toasttab.com/online/taste-of-tampa-llc",
+    "usualSpot": null,
+    "rare": "Mostly around Waynesville and Dillsboro",
+    "note": null
+  },
+  {
+    "key": "the-blue-cardinal",
+    "name": "The Blue Cardinal",
+    "aliases": ["Blue Cardinal Catering", "Blue Cardinal Food Truck & Catering"],
+    "category": "BBQ & Southern",
+    "serves": "Southern food with an Appalachian twist",
+    "menuUrl": null,
+    "websiteUrl": "https://www.bluecardinalcatering.com/",
+    "instagramUrl": "https://www.instagram.com/bluecardinal_avl/",
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "the-chuckwagon",
+    "name": "The Chuckwagon",
+    "aliases": ["Mike's Chuckwagon"],
+    "category": "Burgers & American",
+    "serves": "Daily specials and fresh-baked pastries",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/people/The-Chuckwagon/100083019052467/",
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "The Chuckwagon",
+      "address": "94 Green River Rd",
+      "town": "Zirconia",
+      "lat": 35.216346,
+      "lng": -82.442778,
+      "hours": [],
+      "sourceUrl": "https://www.facebook.com/people/The-Chuckwagon/100083019052467/",
+      "checkedOn": "2026-12-20"
+    },
+    "note": "The truck's sign says Monday to Saturday, 7am to 7pm. Winter hours may be different."
+  },
+  {
+    "key": "the-garden",
+    "name": "The Garden",
+    "aliases": ["The Garden Asheville", "The Garden AVL"],
+    "category": "Everything else",
+    "serves": "Seasonal food, mostly local and organic",
+    "menuUrl": null,
+    "websiteUrl": "https://thegardenavl.com/",
+    "instagramUrl": "https://www.instagram.com/thegardenavl/",
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Mostly does catering these days, so public stops are rare."
+  },
+  {
+    "key": "the-happy-belly",
+    "name": "The Happy Belly",
+    "aliases": [],
+    "category": "Burgers & American",
+    "serves": "Burgers and bacon fries",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "the-outpost",
+    "name": "The Outpost",
+    "aliases": ["The Outpost (Post 25)"],
+    "category": "Burgers & American",
+    "serves": "Wings, mac and cheese, burgers and gyros",
+    "menuUrl": "https://outpostfoodtruck.com/",
+    "websiteUrl": "https://outpostfoodtruck.com/",
+    "instagramUrl": "https://www.instagram.com/outpostavl/",
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "the-pigeon-hole-wnc",
+    "name": "The Pigeon Hole WNC",
+    "aliases": ["Pigeon Hole"],
+    "category": "Burgers & American",
+    "serves": "Gluten-free wings, fries, cheese curds and fried pickles",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/thepigeonholewnc/",
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "rare": "Usually around Hendersonville",
+    "note": null
+  },
+  {
+    "key": "the-proper-bun",
+    "name": "The Proper Bun",
+    "aliases": [],
+    "category": "Burgers & American",
+    "serves": "Smash burgers, hot dogs, street tacos and falafel",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/theproperbunavl/",
+    "facebookUrl": "https://www.facebook.com/profile.php?id=61591776984479",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "the-purple-people-feeder",
+    "name": "The Purple People Feeder",
+    "aliases": ["PPF"],
+    "category": "Asian & Indian",
+    "serves": "Hibachi plates and egg rolls",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/ppfasheville/",
+    "facebookUrl": "https://www.facebook.com/ThePurplePeopleFeederAsheville/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Posts where it will be on Facebook.",
+    "rare": "Here a few times a month"
+  },
+  {
+    "key": "the-rice-wagon",
+    "name": "The Rice Wagon",
+    "aliases": ["The Rice Wagon Wave"],
+    "category": "Asian & Indian",
+    "serves": "Hawaiian plates: kalua pork, chicken katsu, ahi tuna",
+    "menuUrl": "https://www.thericewagon.com/brysoncitymenu",
+    "websiteUrl": "https://www.thericewagon.com/",
+    "instagramUrl": "https://www.instagram.com/thericewagon/",
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "rare": "Usually in Bryson City and Cherokee",
+    "note": "Open daily 11:30 to 8 at 90 Everett St in Bryson City and 35 Big Cove Rd in Cherokee."
+  },
+  {
+    "key": "the-royall-vegan",
+    "name": "The Royall Vegan",
+    "aliases": ["Theroyallveganllc"],
+    "category": "Everything else",
+    "serves": "Vegan burgers, sandwiches and cheezeburger egg rolls",
+    "menuUrl": null,
+    "websiteUrl": "https://theroyallveganllc.merlin.site/",
+    "instagramUrl": "https://www.instagram.com/theroyallveganllc/",
+    "facebookUrl": "https://www.facebook.com/p/Theroyallveganllc-61575518588248/",
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "Village Food Truck Park",
+      "address": "25 Fletcher Commercial Dr",
+      "town": "Fletcher",
+      "lat": 35.43667,
+      "lng": -82.49378,
+      "hours": [],
+      "sourceUrl": "https://www.facebook.com/p/Theroyallveganllc-61575518588248/",
+      "checkedOn": "2026-12-20"
+    },
+    "note": "Travels a lot and the menu changes, so check Instagram first. May be cash only."
+  },
+  {
+    "key": "runaway-cafe",
+    "name": "The Runaway Café",
+    "aliases": [],
+    "category": "Coffee & Drinks",
+    "serves": "Espresso, aguas frescas, lemonade, scones and empanadas",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/p/Runaway-Caf%C3%A9-61562229271533/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Mostly at markets and festivals."
+  },
+  {
+    "key": "the-smokin-onion",
+    "name": "The Smokin' Onion",
+    "aliases": [],
+    "category": "Everything else",
+    "serves": "Vegan burgers, gyros and buffalo cauliflower",
+    "menuUrl": "https://www.thesmokinonion.com/food-truck",
+    "websiteUrl": "https://www.thesmokinonion.com/food-truck",
+    "instagramUrl": "https://www.instagram.com/thesmokinonion/",
+    "facebookUrl": "https://www.facebook.com/thesmokinonionfoodtruck/",
+    "orderUrl": "https://www.thesmokinonion.com/s/order",
+    "usualSpot": {
+      "name": "New Belgium Brewing",
+      "address": "21 Craven St",
+      "town": "Asheville",
+      "lat": 35.5867,
+      "lng": -82.57064,
+      "hours": [
+        {
+          "day": 2,
+          "open": "12:00",
+          "close": "19:00"
+        }
+      ],
+      "sourceUrl": "https://www.thesmokinonion.com/s/order",
+      "checkedOn": "2026-12-20"
+    },
+    "note": "The truck is out on Tuesdays. The rest of the week, try its restaurant at 697 Haywood Rd."
+  },
+  {
+    "key": "the-spotted-banana",
+    "name": "The Spotted Banana",
+    "aliases": [],
+    "category": "Coffee & Drinks",
+    "serves": "Fresh fruit smoothies and açaí bowls",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/thespottedbanana1/",
+    "facebookUrl": "https://www.facebook.com/spottedbanana1/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Posts each week's stops on Instagram and Facebook. Tanger Outlets is a regular one."
+  },
+  {
+    "key": "tin-can-pizzeria",
+    "name": "Tin Can Pizzeria",
+    "aliases": ["Tin Can"],
+    "category": "Pizza & Italian",
+    "serves": "Thin-crust sourdough pizza",
+    "menuUrl": null,
+    "websiteUrl": "https://www.tincanpizzeria.com/",
+    "instagramUrl": "https://www.instagram.com/tincanpizzeria/",
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Mostly private catering now, so public stops are rare."
+  },
+  {
+    "key": "toasted-cuban",
+    "name": "Toasted Cuban",
+    "aliases": [],
+    "category": "Caribbean & African",
+    "serves": "Cuban sandwiches, fritas and empanadas",
+    "menuUrl": "https://www.toastedcuban.com/menu",
+    "websiteUrl": "https://www.toastedcuban.com/",
+    "instagramUrl": "https://www.instagram.com/toasted_cuban_food_truck/",
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "rare": "Based in Tryon",
+    "note": null
+  },
+  {
+    "key": "trail-dogs",
+    "name": "Trail Dogs",
+    "aliases": [],
+    "category": "Burgers & American",
+    "serves": null,
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": null
+  },
+  {
+    "key": "trucking-delicious",
+    "name": "Trucking Delicious",
+    "aliases": [],
+    "category": "Burgers & American",
+    "serves": "Burgers, sandwiches and fries",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": null,
+    "facebookUrl": "https://www.facebook.com/TruckingDelicious828/",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Its last Wednesday of the season is January 13."
+  },
+  {
+    "key": "wagyu-wagon",
+    "name": "Wagyu Wagon",
+    "aliases": ["Waygu Wagon", "Waygo Wagon"],
+    "category": "Burgers & American",
+    "serves": null,
+    "menuUrl": null,
+    "websiteUrl": "https://wagvalleyfarm.com/food-truck/",
+    "instagramUrl": "https://www.instagram.com/wagvalleyfarm/",
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": {
+      "name": "Wag Valley Farm",
+      "address": "23 Shoals Falls Rd",
+      "town": "Hendersonville",
+      "lat": 35.23759,
+      "lng": -82.59668,
+      "hours": [],
+      "sourceUrl": "https://wagvalleyfarm.com/food-truck/",
+      "checkedOn": "2026-12-20"
+    },
+    "note": "The farm store is closed for winter and the truck moves around, so call 919-917-5722 to find it."
+  },
+  {
+    "key": "well-bred-bakery",
+    "name": "Well-Bred Bakery Food Truck",
+    "aliases": ["Well-Bred Bakery & Café", "Well-Bred Bakery & Café - Food Truck on Reems Creek"],
+    "category": "Sweets & Bakery",
+    "serves": "Pastries, cookies, breakfast sandwiches and coffee",
+    "menuUrl": "https://www.toasttab.com/well-bred-reems-creek",
+    "websiteUrl": "https://www.wellbredbakery.com/reems-creek-food-truck",
+    "instagramUrl": "https://www.instagram.com/wellbred_bakery/",
+    "facebookUrl": "https://www.facebook.com/weavervillebakeryandcafe",
+    "orderUrl": "https://www.toasttab.com/well-bred-reems-creek",
+    "usualSpot": {
+      "name": "Reems Creek",
+      "address": "232 Reems Creek Rd",
+      "town": "Weaverville",
+      "lat": 35.686413,
+      "lng": -82.550748,
+      "hours": [
+        {
+          "day": 1,
+          "open": "09:00",
+          "close": "14:00"
+        },
+        {
+          "day": 2,
+          "open": "09:00",
+          "close": "14:00"
+        },
+        {
+          "day": 3,
+          "open": "09:00",
+          "close": "14:00"
+        },
+        {
+          "day": 4,
+          "open": "09:00",
+          "close": "14:00"
+        },
+        {
+          "day": 5,
+          "open": "09:00",
+          "close": "14:00"
+        },
+        {
+          "day": 6,
+          "open": "09:00",
+          "close": "14:00"
+        }
+      ],
+      "sourceUrl": "https://www.wellbredbakery.com/reems-creek-food-truck",
+      "checkedOn": "2026-12-20"
+    },
+    "note": null
+  },
+  {
+    "key": "woof-street-bistro",
+    "name": "Woof Street Bistro",
+    "aliases": [],
+    "category": "Burgers & American",
+    "serves": "Burgers and fries, breakfast and lunch",
+    "menuUrl": null,
+    "websiteUrl": null,
+    "instagramUrl": "https://www.instagram.com/woofstreetbistro/",
+    "facebookUrl": "https://www.facebook.com/woofstreetbistro",
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "Mostly around Waynesville and Haywood County."
+  },
+  {
+    "key": "zap-thai-street",
+    "name": "ZAP Thai Street by Nizzy",
+    "aliases": ["Zap Street Thai", "Zap! Thai Street food", "Zap Thai Street"],
+    "category": "Asian & Indian",
+    "serves": "Thai street food",
+    "menuUrl": null,
+    "websiteUrl": "https://streetfoodfinder.com/ZapThaiStreet",
+    "instagramUrl": null,
+    "facebookUrl": null,
+    "orderUrl": null,
+    "usualSpot": null,
+    "note": "At Lookout Brewing in Black Mountain every other Monday, 4 to 8pm."
+  }
+]

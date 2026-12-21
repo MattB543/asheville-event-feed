@@ -360,6 +360,13 @@ re-extractions), so only a change of facts puts a camp back in the queue.
 overnight from Pack Square) is applied in `queryCamps`; unplaced sites stay in unless their state is
 far away. A site without a point takes its town's drive time from `data/camps/town-points.json` (`scripts/camps/town-points.ts`; shown as "~N min", `driveFromTown`), and a camp with no sites takes its provider's area town. Imports (`scripts/camps/import.ts` → `lib/camps/importCamps.ts`) never delete a camp, never change a slug, and skip extraction files older than the stored one. A camp is live only while its `last_extracted_at` equals its provider's `extracted_at`: a card the newest extraction no longer contains is retired (kept, not shown), never deleted. Since 2026-11-19 that takes two misses in a row (`missed_at` marks the first, and the camp stays live for that round), unless the extraction lists the program as excluded; and a new card whose name is a typo away from a program the extraction otherwise lacks takes that program's name and key (a model typo, "Brevvard Distance Runners Camp", had retired the real camp). Cross-provider duplicates (the same camp listed by two providers) are dropped by `data/camps/duplicates.json`, reviewed decisions from `scripts/camps/find-duplicates.ts` candidates (fuzzy score >= 4, each pair reviewed by an Opus agent); `queryCamps` excludes them and a dropped camp's page redirects to the kept one.
 
+### `food_truck_stops` Table
+
+One row per dated stop a source lists (migration `drizzle/0032_food_truck_stops.sql`, run on
+the live database 2026-12-21). `source` is a key from
+`lib/food-trucks/sources/`; a good read of a source replaces its own rows from today on, so past rows
+stay. The trucks and places themselves are committed JSON, not tables. See "Food trucks".
+
 ### Row Level Security (RLS)
 
 RLS is enabled on all tables. Supabase's "RLS auto-enable trigger" is active, so new tables will have RLS enabled automatically. All database writes from the app go through server-side Drizzle ORM using `DATABASE_URL` (the `postgres` role), which bypasses RLS. RLS policies only govern access via Supabase's PostgREST API (the `anon` and `authenticated` roles exposed by the client-side anon key).
@@ -397,6 +404,7 @@ RLS is enabled on all tables. Supabase's "RLS auto-enable trigger" is active, so
 | `camp_sites`          | —                    | —                                                 |
 | `camp_views`          | —                    | —                                                 |
 | `camp_calendars`      | —                    | —                                                 |
+| `food_truck_stops`    | —                    | —                                                 |
 
 "Own" means the policy restricts access to rows where `user_id = auth.uid()` (or `profile_id` belongs to the user for `matching_answers`).
 
@@ -441,20 +449,21 @@ The burst tests never showed that, only unanswered queries.
 
 ### Cron Jobs (require `Authorization: Bearer {CRON_SECRET}`)
 
-| Route                     | Schedule        | Purpose                                                                              |
-| ------------------------- | --------------- | ------------------------------------------------------------------------------------ |
-| `/api/cron/scrape`        | Every 6h at :00 | Scrape all sources, upsert to DB, rule-based dedup                                   |
-| `/api/cron/verify`        | Every 3h at :05 | Verify events missing data via Jina + AI (30/run)                                    |
-| `/api/cron/ai`            | Every 3h at :20 | AI tagging, summaries, embeddings, image generation                                  |
-| `/api/cron/cleanup`       | 8x daily        | Dead URLs (soft-delete), non-NC, cancelled, duplicates                               |
-| `/api/cron/dedup`         | Daily 4 AM ET   | AI semantic dedup of Top Events (score ≥15) over next 30 days                        |
-| `/api/cron/email-digest`  | Daily 7 AM ET   | Send daily/weekly email digests to subscribers                                       |
-| `/api/cron/top30-weekly`  | Fri 11 AM ET    | Weekly Top 30 email                                                                  |
-| `/api/cron/top30-rank`    | Daily 08:45 UTC | Rank the Meet people and Asheville weird lists head to head (AI)                     |
-| `/api/cron/playlist`      | Sun 7 AM ET     | Rebuild the weekly Spotify playlist (`?dryRun=1` to preview)                         |
-| `/api/cron/news-scrape`   | Every 3h at :40 | Local news: fetch sources + full text into `news_articles`                           |
-| `/api/cron/news-ai`       | Every 3h at :55 | Local news: enrich, cluster into stories, Top + daily summary                        |
-| `/api/cron/camps-refresh` | Daily 08:15 UTC | Camps: re-read due providers, re-extract changed ones, import, sync camp feed events |
+| Route                     | Schedule                | Purpose                                                                              |
+| ------------------------- | ----------------------- | ------------------------------------------------------------------------------------ |
+| `/api/cron/scrape`        | Every 6h at :00         | Scrape all sources, upsert to DB, rule-based dedup                                   |
+| `/api/cron/verify`        | Every 3h at :05         | Verify events missing data via Jina + AI (30/run)                                    |
+| `/api/cron/ai`            | Every 3h at :20         | AI tagging, summaries, embeddings, image generation                                  |
+| `/api/cron/cleanup`       | 8x daily                | Dead URLs (soft-delete), non-NC, cancelled, duplicates                               |
+| `/api/cron/dedup`         | Daily 4 AM ET           | AI semantic dedup of Top Events (score ≥15) over next 30 days                        |
+| `/api/cron/email-digest`  | Daily 7 AM ET           | Send daily/weekly email digests to subscribers                                       |
+| `/api/cron/top30-weekly`  | Fri 11 AM ET            | Weekly Top 30 email                                                                  |
+| `/api/cron/top30-rank`    | Daily 08:45 UTC         | Rank the Meet people and Asheville weird lists head to head (AI)                     |
+| `/api/cron/playlist`      | Sun 7 AM ET             | Rebuild the weekly Spotify playlist (`?dryRun=1` to preview)                         |
+| `/api/cron/news-scrape`   | Every 3h at :40         | Local news: fetch sources + full text into `news_articles`                           |
+| `/api/cron/news-ai`       | Every 3h at :55         | Local news: enrich, cluster into stories, Top + daily summary                        |
+| `/api/cron/camps-refresh` | Daily 08:15 UTC         | Camps: re-read due providers, re-extract changed ones, import, sync camp feed events |
+| `/api/cron/food-trucks`   | 09:10, 15:10, 21:10 UTC | Food trucks: re-read every calendar into `food_truck_stops`                          |
 
 Every cron run (prod and local) is recorded in the `cron_job_runs` table (`job_name`, `status`, `duration_ms`, `result` stats). This is the only durable record — Vercel keeps runtime logs for only a day on this plan (Pro; an hour on Hobby), so console output is useless for after-the-fact auditing.
 
@@ -485,9 +494,10 @@ Events whose title starts with "Cancelled" are soft-deleted the same way, so the
 next scrape can't insert them again as live; non-NC events are still hard-deleted.
 
 Rule-based dedup **merges before it removes** (`mergeFields` in
-`lib/utils/deduplication.ts`). Which row wins rules 1-3 is unrelated to which
-row has the best data: Mountain Xpress lists a Grey Eagle show with no poster
-while the venue's own listing has one, and MX often wins on price. So the
+`lib/utils/deduplication.ts`). Which row wins (`chooseEventToKeep`) is unrelated
+to which row has the best data. A venue's own site beats anyone's copy
+(`OWN_SITE_SOURCES`; before 2026-12-21 Mountain Xpress often won on price), but it
+may list no price or poster where the copy has one. So the
 winner takes the longest description in the group, the highest engagement
 counts, and a gap fill for `imageUrl` / `price` / `location` / `organizer` /
 `zip` - gap fill only, never overwriting what the winner already has, since the
@@ -501,9 +511,26 @@ poster forever.
 (dry run by default, `--apply` to write). It rematches on exact title + start
 because dedup records no link from a removed row to its winner, so it recovers
 only unambiguous cases. **Known gap:** the AI dedup path
-(`/api/cron/dedup`) still merges nothing - its prompt returns removals with no
-keeper, so there is no winner to merge into. It accounted for 1 of 68 losses
+(`/api/cron/dedup`) still merges nothing into the row it keeps (it has named that row
+since 2026-12-21, but only its showtime check uses it). It accounted for 1 of 68 losses
 measured on 2026-09-18, versus 62 from scrape and 27 from cleanup.
+
+**Two showings on one day are not duplicates** (`isSeparateShowing` in
+`lib/utils/deduplication.ts`, used by both the rules and the AI dedup, 2026-12-21).
+Rows more than an hour apart are separate when one source lists both, when a
+title says early, late or matinee and the other doesn't, or when the titles differ
+and share fewer than two words outside the location. A row with no time
+(`timeUnknown`, or midnight) is never separate on its hour. Otherwise rows at
+one venue still merge across hours, because sources often have the wrong one.
+Before this, any one shared word at a known venue was enough ("comedy" removed
+three RAD Brewing shows). The cost is an occasional visible duplicate, when one
+source has the wrong hour and a quite different title. One source's differently
+titled rows at two addresses are also separate (`isElsewhere`: scavenger hunts in
+three towns had been one event); two sources' aren't, since they often have a
+venue's old and new address. And two places' events at
+the same hour need more in common than the occasion (`OCCASION_WORDS`): "New
+Year's Eve" alone had merged Wildwood Still's and Bargello's parties into Lookout
+Brewing's, copying their description onto it.
 
 A duplicate verdict is about a row's title and start time, so **the scrape
 upsert clears `dedupedAt` when either changes**, and that run's dedup pass judges
@@ -687,11 +714,11 @@ listings and are never touched.
 | BUNCOMBE_COUNTY     | `buncombecounty.ts`    | CivicPlus ICS (catID allowlist)            | Boards, elections, county parks, markets; early voting = 1 rolling event                               |
 | ASHEVILLE_PARKS_REC | `ashevilleparksrec.ts` | WebTrac HTML via `fetchAsChrome`           | City Parks & Rec classes/camps/center programs; one event per activity at its next session; local-only |
 | BOUNTIFUL_CITIES    | `bountifulcities.ts`   | Google Calendar ICS                        | No-cost Share Markets, garden workdays, workshops, plant sales; next 60 days                           |
-| VENUE_CALENDAR      | `venueCalendars.ts`    | Each venue's own calendar, 20 formats      | 69 venues, one entry each in `VENUES`; next 90 days; 4 are local-only                                  |
+| VENUE_CALENDAR      | `venueCalendars.ts`    | Each venue's own calendar, 20 formats      | 69 venues, one entry each in `VENUES`; next 90 days; 9 are local-only                                  |
 
 - **LIBRARY** and **BOUNTIFUL_CITIES** rows are never auto-deduped against a row at a different (or unknown) location (`isMultiSiteLocationConflict` in `lib/utils/deduplication.ts`): every branch runs "Baby Story Time" at the same hour (and Bountiful Cities runs garden workdays at several schools), and venue matching would otherwise merge them.
 - **BOUNTIFUL_CITIES** reads the public Google Calendar embedded at bountifulcities.org/calendar and expands its recurring series itself (cancelled and moved dates applied). Every event links to that one calendar page, so the URL fragment is the identity: the UID for a one-off, UID + the series' own date for a recurring one, which a moved date keeps. Entries with no place, all-day entries and titles that read as private (rentals, staff days, booked school or company groups, meetings) are skipped; that title filter is a word list checked against the calendar's history, not a guarantee.
-- **VENUE_CALENDAR** (2026-12-18, widened 2026-12-20) reads venues' calendars from their own sites: add one with an entry in `VENUES`, whose `format` says how to read it (the header of `venueCalendars.ts` lists the formats, and the venues left out with the reason). `venueFormats.ts` holds the readers: page text in, events out, no network, tested on small samples. Each venue is its own entry in the scrape job, so one that breaks fails alone and is named in `result.scrapers`. A failed or unrecognizable page throws; a readable but empty calendar is 0 events. Closures, food trucks, members' and private entries are dropped by a title word list (`NOT_AN_EVENT`), and mostly unrelated calendars (the JCC, Tryon International) keep only titles or categories matching `only`; `except` drops a venue's own regulars (drink specials). `only` also splits one feed between a business's taprooms (Hi-Wire, Appalachian Mountain Brewery, The Whale). A venue with `localOnly` refuses Vercel's servers (VOWL, DSSOLVR, Souther Williams, Big Pillow: 403 on every Vercel run) and is read only by the nightly run on Matt's PC. Sites that refuse plain requests from there too are left out, not worked around. A cancelled or postponed entry is stored as "Cancelled: ..." so the cleanup job removes its row. When two sources list one URL in a run, the scrape job saves only the later source's copy, since each title change wipes the row's AI work and admin edits; a venue's calendar also takes over a row another source stored for its page, and no other source updates it after that (`upsertScrapedEvent`). Known gaps: all-day entries are skipped, a multi-day listing shows only on its first day, and an entry deleted from a calendar (not renamed) keeps its row until its page 404s. Wine Down on Main is parsed from its page, which gives dates without a year. In dedup (`isVenueCalendarConflict`), two of these rows merge only when venue and title are the same, another source's row can't match one on a different street, nor on the venue's own name alone, nor over an hour away on a single other shared word (a 5 PM comedy workshop took out a 7 PM comedy show), and the venue's row always wins over a copy. These rows are matched before the others, so two copies of different shows can't merge with each other first. A copy merges only if `KNOWN_VENUES` (`lib/utils/venues.ts`) knows the names the other sources use, so add a new venue there when they list it too. The first 24 venues work from Vercel; the 42 added 2026-12-20 have been read only from Matt's PC so far. Found by comparing with avl.live, whose terms ask sites not to copy its listings: read the venues, not avl.live.
+- **VENUE_CALENDAR** (2026-12-18, widened 2026-12-20) reads venues' calendars from their own sites: add one with an entry in `VENUES`, whose `format` says how to read it (the header of `venueCalendars.ts` lists the formats, and the venues left out with the reason). `venueFormats.ts` holds the readers: page text in, events out, no network, tested on small samples. Each venue is its own entry in the scrape job, so one that breaks fails alone and is named in `result.scrapers`. A failed or unrecognizable page throws; a readable but empty calendar is 0 events. Closures, food trucks, members' and private entries are dropped by a title word list (`NOT_AN_EVENT`), and mostly unrelated calendars (the JCC, Tryon International) keep only titles or categories matching `only`; `except` drops a venue's own regulars (drink specials). `only` also splits one feed between a business's taprooms (Hi-Wire, Appalachian Mountain Brewery, The Whale). A venue with `localOnly` refuses Vercel's servers (VOWL, DSSOLVR, Souther Williams, Big Pillow, both Whales, Green River Eddy's, RAD Brewing, Copper Penny Grill: 403 on every Vercel run) and is read only by the nightly run on Matt's PC. Sites that refuse plain requests from there too are left out, not worked around. A cancelled or postponed entry is stored as "Cancelled: ..." so the cleanup job removes its row. When two sources list one URL in a run, the scrape job saves only the later source's copy, since each title change wipes the row's AI work and admin edits; a venue's calendar also takes over a row another source stored for its page, and no other source updates it after that (`upsertScrapedEvent`). Known gaps: all-day entries are skipped, a multi-day listing shows only on its first day, and an entry deleted from a calendar (not renamed) keeps its row until its page 404s. Wine Down on Main is parsed from its page, which gives dates without a year. In dedup (`isVenueCalendarConflict`), two of these rows merge only when venue and title are the same, another source's row can't match one on a different street, nor on the venue's own name alone, and the venue's row always wins over a copy. These rows are matched before the others, so two copies of different shows can't merge with each other first. A copy merges only if `KNOWN_VENUES` (`lib/utils/venues.ts`) knows the names the other sources use, so add a new venue there when they list it too. The other 60 work from Vercel (checked 2026-12-21). Found by comparing with avl.live, whose terms ask sites not to copy its listings: read the venues, not avl.live.
 - **BUNCOMBE_COUNTY** (and the Buncombe County news source) fetch everything from the CivicPlus default host `nc-buncombecounty.civicplus.com`: since ~2026-10-05 Cloudflare 403s every request to `www.buncombenc.gov` except a real, headed Chrome, from Vercel and locally alike. Stored URLs stay on www. On that host an unpublished event page returns 404 or redirects to `PublicLogin.aspx`; the scraper and the cleanup cron's dead-URL pass (`buncombeCountyPageStatus`) treat both as gone.
 - **Remote meetings**: feed queries in `lib/db/queries/events.ts` hide locations matching `%online%` / `%virtual%`, which is why virtual city meetings use the location "Remote meeting".
 - **AVL_TODAY** listings often link to a venue or organizer page, not the event, and `url` is a row's identity, so listings sharing a link share a row. The scraper keeps each URL's soonest listing (`soonestPerUrl`; before 2026-10-14 the last one in feed order won, so a daily event showed only on its furthest date). **Known gap:** different events sharing a link still collapse into one row; fixing that needs a new identity scheme plus a migration of the existing shared rows (a first attempt that gave them per-event URLs left the old polluted rows winning dedup). Listings from the retired county library calendar (`buncombecounty.org/.../library/...trumbaEmbed`) are dropped: LIBRARY reads the current one.
@@ -812,7 +839,7 @@ static `/asheville-default.jpg` placeholder to events with no image.
 
 - **Model**: Claude (`effort: 'medium'`)
 - **Purpose**: Catch semantic duplicates rule-based dedup misses
-- **Process**: Groups events by date, asks AI to identify duplicates
+- **Process**: Groups events by date, asks AI which listing of each duplicate to keep and which to remove. `checkGroups` then drops what the rules know is wrong: a removal at another showtime than the kept row or another removal, one at another known venue, a poster kept over a real listing, a keeper another group removes
 
 ### AI Chat (`app/api/chat/route.ts`)
 
@@ -1022,6 +1049,47 @@ in Top 30, exempt from non-NC cleanup and dedup. **Run `npx tsx scripts/camps/sy
 --apply` only after this code is deployed**: older code doesn't hide camp events. The header's
 rotating tab or "More" menu (see Group Directory's header note) and the camps season banner (Jan 10 - Mar 31; held back from Nov 5 to leave December for a Christmas banner) link here.
 
+### Food trucks (`/food-trucks`)
+
+Which food trucks are out, where and on which day, then every truck with its links (spec:
+`docs/food-trucks/01-v1-spec.md`). Truck stops stay off the main events feed. The header
+links here (a rotating tab, see Group Directory's header note).
+
+- **Directory**: `data/food-trucks/trucks.json` (name, aliases, what it serves, links, `usualSpot` with
+  hours) and `places.json` (venues with map points). Names match exactly after normalizing, so a new
+  spelling needs an alias; the refresh prints the names it couldn't match. Never change a `key`.
+- **Sources** (`lib/food-trucks/sources/`): venues' calendars (`venues.ts`), trucks' own schedules
+  (`trucks.ts`) and both on Instagram (`instagram.ts`), some read by Claude from a page or image
+  (about $0.05 a run, plus Instagram below). A failed read keeps the
+  old rows, and stops nobody has re-checked for 7 days are hidden. A name we don't know shows only when
+  the source is `trusted`.
+- **Private bookings must never show.** Trucks' calendars mix them in with public stops, so
+  `publicPlace` / `isPublicStop` in `parse.ts` keep only known places and names that read as public.
+  A public place it drops needs an entry in `places.json`.
+- **"Not here every week"** is the board at the top, Matt's call (2026-12-20): lead with trucks that
+  come seldom, not the regulars. It shows trucks with a `rare` phrase in `trucks.json` that have a stop
+  within 15 miles of Pack Square, and drops one with more than 3 such days in the next 30
+  (`components/food-trucks/rare.ts`). The phrases were set by hand from visits since late September
+  (regulars had about 9 or more days, these 7 or fewer), most counts being minimums. Trucks parked at a
+  usual spot come last and don't count in the day buttons.
+- **Not read**: Highland Brewing answers 403 and fails every run, so its stops come only from trucks that
+  list them (that is where Taste of Tampa and most rare visitors go); StreetFoodFinder's terms ban
+  scraping. Don't work around either.
+- **Instagram** (since 2026-12-21): Meta's Business Discovery API, with the token of `avl_go`
+  (`INSTAGRAM_ACCESS_TOKEN`, `INSTAGRAM_USER_ID`; without them these sources are left out). The
+  token needs `instagram_manage_insights`. It sees business and creator accounts only:
+  `NOT_READABLE` lists the trucks it can't. Each account is a source of its own: 10 venues, and
+  every truck with an account and no usual spot. A run makes 60 requests, which took about three
+  quarters of what Meta allows in a rolling hour (`x-app-usage`, 2026-12-21), so there is little
+  room for more accounts. Refused requests count too, so after its first refusal (`#4`) the reader
+  asks nothing for an hour: don't run it by hand several times in a row. Posting is counted
+  separately. Claude reads captions and pictures of month calendars; a name must be in the caption
+  unless the post's picture was read. A set of posts is read once (`unstable_cache`), about $0.23
+  for all of them.
+- `npm run food-trucks:refresh -- --dry-run` reads without a database (`--only <key>` for one source);
+  writing to a database that isn't local needs `--live`. It exits 1 when any source fails. The script
+  doesn't clear the page's hour-long cache; the cron does.
+
 ### Local News (`/news`)
 
 Built to `docs/news/05-v1-plan.md`; Matt's decisions are in `docs/news/decisions.md`.
@@ -1035,7 +1103,7 @@ Built to `docs/news/05-v1-plan.md`; Matt's decisions are in `docs/news/decisions
 
 ### Group Directory
 
-- `/groups` lists every non-hidden group (search + category chips, client-side, kept in `?q=` / `?cat=` via `history.replaceState` so Back restores them), grouped by category with the next upcoming event or "Last event <Mon YYYY>"; `/groups/[slug]` shows the first 10 upcoming events (the rest in a `<details>`) and up to 50 past events in a `<details>` that is collapsed unless nothing is upcoming. The cached query results carry a `GROUP_CACHE_SHAPE` version in their key: bump it when the cached shape or labels change, or dev/prod keep serving old entries. The header tabs are Events · a rotating tab · News · Parking · More (right-aligned menu). One of Disaster Plan, Playlist and Summer camps, picked at random on each page load, takes the rotating tab and the other two sit under More (Matt, 2026-11-18; `ROTATING` in `components/EventTabSwitcher.tsx`). All three versions of the tab and of More are in the HTML: a script in the root layout's `<head>` sets `<html data-nav-pick>` before first paint and `globals.css` hides the `nav-pick-N` versions that lost, so cached HTML never shows a swap. Client-side navigation keeps the pick; below sm the camps tab reads "Camps" ("Summer camps" runs off a 360px phone). ("Events" opens an All events / Top events / Your feed / Groups menu, each with an icon; Groups lives only there since Disaster Plan (`/plan`) took its tab, and the Events tab highlights on group pages): on hover at lg+ with a fine pointer, where the label itself links to `/events`, and on tap otherwise). Your List is "Your feed" in the Events menu (which highlights on `/events/your-list`) and linked from `/profile`, and the signed-out account icon is a plain sign-in link, and Posters has no tab (`/posters` is reached by URL and by poster events' links back to their poster)
+- `/groups` lists every non-hidden group (search + category chips, client-side, kept in `?q=` / `?cat=` via `history.replaceState` so Back restores them), grouped by category with the next upcoming event or "Last event <Mon YYYY>"; `/groups/[slug]` shows the first 10 upcoming events (the rest in a `<details>`) and up to 50 past events in a `<details>` that is collapsed unless nothing is upcoming. The cached query results carry a `GROUP_CACHE_SHAPE` version in their key: bump it when the cached shape or labels change, or dev/prod keep serving old entries. The header tabs are Events · a rotating tab · News · Parking · More (right-aligned menu). One of Disaster Plan, Playlist, Summer camps and Food trucks, picked at random on each page load, takes the rotating tab and the other three sit under More (Matt, 2026-11-18; Food trucks joined 2026-12-21; `ROTATING` in `components/EventTabSwitcher.tsx`). All four versions of the tab and of More are in the HTML: a script in the root layout's `<head>` sets `<html data-nav-pick>` before first paint and `globals.css` hides the `nav-pick-N` versions that lost, so cached HTML never shows a swap. Client-side navigation keeps the pick; below sm the camps tab reads "Camps" ("Summer camps" runs off a 360px phone). ("Events" opens an All events / Top events / Your feed / Groups menu, each with an icon; Groups lives only there since Disaster Plan (`/plan`) took its tab, and the Events tab highlights on group pages): on hover at lg+ with a fine pointer, where the label itself links to `/events`, and on tap otherwise). Your List is "Your feed" in the Events menu (which highlights on `/events/your-list`) and linked from `/profile`, and the signed-out account icon is a plain sign-in link, and Posters has no tab (`/posters` is reached by URL and by poster events' links back to their poster)
 - Both pages render per request (`connection()`) over `unstable_cache` data keyed by the Eastern date and tagged `events` + `groups`, so the scrape job's cache invalidation refreshes them and yesterday's events never read as upcoming after midnight
 - The list comes from a multi-agent pipeline documented in `data/groups/README.md`: discovery → research (`data/groups/research/`) → links pass → `directory-overrides.json` (final human calls) → `npx tsx scripts/groups/build-directory.ts` → `npx tsx scripts/groups/seed-groups.ts [--apply]`. Edit the overrides, not `directory.json`. The seed prints a coverage report and a parity check (the pages' SQL prefilter vs a full JS scan) that must come back clean
 - Definition of a group (Matt): a specific set of people with a shared identity who return repeatedly. Not groups: trivia, open mics, karaoke, a business's paid classes/shows, low-value business networking, remote-only groups, anything outside Western NC
@@ -1106,33 +1174,34 @@ Saving an upcoming event on its page shows a link to Your feed, and its Calendar
 
 ## Scripts Reference
 
-| Script                         | Purpose                                 |
-| ------------------------------ | --------------------------------------- |
-| `npm run dev`                  | Start development server                |
-| `npm run db:setup-local`       | Local Postgres + `.env` + optional seed |
-| `npm run build`                | Build for production                    |
-| `npm run test:avl`             | Test AVL Today scraper                  |
-| `npm run test:eventbrite`      | Test Eventbrite scraper                 |
-| `npm run test:meetup`          | Test Meetup scraper                     |
-| `npm run test:harrahs`         | Test Harrah's scraper                   |
-| `npm run test:orangepeel`      | Test Orange Peel scraper                |
-| `npm run test:greyeagle`       | Test Grey Eagle scraper                 |
-| `npm run test:storyparlor`     | Test Story Parlor scraper               |
-| `npm run test:misfit`          | Test Misfit Improv scraper              |
-| `npm run test:udharma`         | Test UDharma scraper                    |
-| `npm run test:library`         | Test library scraper (7 systems)        |
-| `npm run test:cityofasheville` | Test City of Asheville meetings scraper |
-| `npm run test:buncombecounty`  | Test Buncombe County calendar scraper   |
-| `npm run test:parksrec`        | Test Asheville Parks & Rec scraper      |
-| `npm run test:bountifulcities` | Test Bountiful Cities calendar scraper  |
-| `npm run test:venues`          | Test the venue calendars (`-- <key>`)   |
-| `npm run db:check`             | Check database connection               |
-| `npm run db:count`             | Count events by source                  |
-| `npm run db:tags`              | Check tag statistics                    |
-| `npm run db:clear`             | Clear all events (destructive!)         |
-| `npm run backfill`             | Backfill Eventbrite events              |
-| `npm run backfill:embeddings`  | Backfill embeddings for existing events |
-| `npm run tag:events`           | Tag all untagged events                 |
+| Script                         | Purpose                                        |
+| ------------------------------ | ---------------------------------------------- |
+| `npm run dev`                  | Start development server                       |
+| `npm run db:setup-local`       | Local Postgres + `.env` + optional seed        |
+| `npm run build`                | Build for production                           |
+| `npm run test:avl`             | Test AVL Today scraper                         |
+| `npm run test:eventbrite`      | Test Eventbrite scraper                        |
+| `npm run test:meetup`          | Test Meetup scraper                            |
+| `npm run test:harrahs`         | Test Harrah's scraper                          |
+| `npm run test:orangepeel`      | Test Orange Peel scraper                       |
+| `npm run test:greyeagle`       | Test Grey Eagle scraper                        |
+| `npm run test:storyparlor`     | Test Story Parlor scraper                      |
+| `npm run test:misfit`          | Test Misfit Improv scraper                     |
+| `npm run test:udharma`         | Test UDharma scraper                           |
+| `npm run test:library`         | Test library scraper (7 systems)               |
+| `npm run test:cityofasheville` | Test City of Asheville meetings scraper        |
+| `npm run test:buncombecounty`  | Test Buncombe County calendar scraper          |
+| `npm run test:parksrec`        | Test Asheville Parks & Rec scraper             |
+| `npm run test:bountifulcities` | Test Bountiful Cities calendar scraper         |
+| `npm run test:venues`          | Test the venue calendars (`-- <key>`)          |
+| `npm run food-trucks:refresh`  | Read the food truck calendars (`-- --dry-run`) |
+| `npm run db:check`             | Check database connection                      |
+| `npm run db:count`             | Count events by source                         |
+| `npm run db:tags`              | Check tag statistics                           |
+| `npm run db:clear`             | Clear all events (destructive!)                |
+| `npm run backfill`             | Backfill Eventbrite events                     |
+| `npm run backfill:embeddings`  | Backfill embeddings for existing events        |
+| `npm run tag:events`           | Tag all untagged events                        |
 
 ---
 
@@ -1159,13 +1228,13 @@ Saving an upcoming event on its page shows a link to Your feed, and its Calendar
 
 - **Fluid Compute**: Enabled for longer function execution (up to 800s for scrape/ai/verify jobs)
 - **Cron Schedule**: Scrape at :00, verify at :05 (every 3h), AI processing at :20 (every 3h), cleanup 8x daily, dedup daily at 4 AM ET, email digests daily at 7 AM ET, Top 30 email Fridays 11 AM ET
-- **Known prod gaps**: four sources (and four venues of VENUE_CALENDAR) are local-only and are deliberately skipped on Vercel, so a periodic local full scrape (see `scripts/run-full-cron-local.ts`, `scripts/run-facebook-local.ts`, `scripts/drain-ai-backlog-local.sh`) is required to keep them current:
+- **Known prod gaps**: four sources (and nine venues of VENUE_CALENDAR) are local-only and are deliberately skipped on Vercel, so a periodic local full scrape (see `scripts/run-full-cron-local.ts`, `scripts/run-facebook-local.ts`, `scripts/drain-ai-backlog-local.sh`) is required to keep them current:
   - **MountainX** (~9,700 events) — On 2026-11-03 mountainx.com served Cloudflare's "Sorry, you have been blocked" page to Matt's IP, even to plain `curl`; it was back to the usual challenge a few hours later. **The browser tier only gets through when a person clicks Cloudflare's "verify you are human" checkbox in the window it opens**: that is how the 2026-10-22 fix "worked", and why the unattended 23:30 runs failed every night from 10-22 to 11-01. **So Mountain Xpress runs only by hand**: `npm run scrape:mountainx` (`scripts/run-mountainx.ts`, calls `/api/cron/scrape?source=Mountain%20Xpress`, no dev server, no Facebook) with someone at the screen to click, once per month page (3-4 a run since the window went from 56 to 90 days on 2026-12-06, each waiting up to 2 min for the click; 2026-11-03: 1,257 events, 423 new). The home IP has been blocked outright since 2026-11-03, so the script goes out through Windscribe (Matt's call, 2026-11-04): it connects to one location (`--vpn <place>`, default the Atlanta "Peachtree" server, since "Magic City" connects but carries no traffic; `--no-vpn` for the home IP), and puts Windscribe back afterwards, Ctrl+C included. A block on that IP too ends the run; it never rotates to another server. It is `attended: true` in `SCRAPERS`, so no scheduled, `?only=local` or full run includes it; only `?source=` does, and `cron:health` flags `MOUNTAIN_X` once it goes 24h without one. A block page is the site's own rules refusing that IP, not a challenge, so no retry or click gets past it: `fetchAsChrome` throws `SiteBlockedError` on it without retrying, and the scraper then skips its other paths. If a block sticks, set `paused: '<reason>'` on its `SCRAPERS` entry (and the news source), which leaves it out of every run, local ones included, and ask Mountain Xpress for an allowlist or a feed. Cloudflare challenges Node's default TLS/ALPN fingerprint, **not** the IP: `curl` gets 200 where Node's `fetch` gets "Just a moment...", and no amount of header spoofing helps. The scraper now issues requests through an undici `Agent` with `allowH2: true` **and** Chrome's cipher order — both halves are required, either alone still 403s. Three tiers: Tribe REST API → month-view HTML (JSON-LD), both over that dispatcher → patchright with a **fresh browser context per month** (a shared context carries a Cloudflare cookie that poisons later navigations). 403s are transient reputation checks, so `fetchAsChrome` retries with backoff rather than falling through a tier. Gated by `localOnly: true` in the scrape route's `SCRAPERS` registry. The gate was lifted on 2026-09-02 to test the dispatcher from Vercel: it succeeded on roughly half of runs until 2026-09-15, then Cloudflare began challenging every request from Vercel's egress while the same code kept working locally, so the gate went back on 2026-09-17. Since ~2026-10-17 both HTTP tiers are challenged locally too (even `curl`), and headless patchright never clears the challenge, so only the browser tier works, and only with a person's click (above): it runs **headed** (a Chrome window opens) with the browser's **own** user agent (the `CHROME_USER_AGENT` override on a newer Chrome never clears). A month page with no JSON-LD events throws instead of returning 0 (three nights of 0-event "successes" hid the block). Month-view descriptions are entity-encoded HTML excerpts ending "... Read more"; `cleanMonthDescription` turns them into the API path's plain text so the upsert keeps the stored full description.
   - **NC Stage** (ThunderTix box office, ~100 events) — same `fetchAsChrome` dispatcher and the same Vercel-only Cloudflare block since 2026-09-15; `localOnly: true` since 2026-09-17.
   - **Facebook** — needs browser automation plus session cookies. Gated by `isFacebookEnabled()`, which returns false on Vercel.
   - **Asheville Parks & Rec** (WebTrac, ~130 events) — Cloudflare 403s Node's fetch; `fetchAsChrome` gets through locally. Never tried from Vercel, so `localOnly: true` by assumption (added 2026-10-01). The patchright fallback must keep a desktop Chrome UA: the HeadlessChrome UA is hard-blocked. Its dates only advance on local runs, so an ongoing activity's listed session can pass between runs.
 
-  All of these gates key off `process.env.VERCEL` via `isLocalScrapeRuntime()` in `lib/config/env.ts`, so a local run picks them up automatically with no flag to set. The scrape job's `result.skippedSources` records what was skipped on each run — on Vercel expect `["Mountain Xpress", "NC Stage", "Asheville Parks & Rec", "Facebook"]` plus the four local-only venue calendars (VOWL, DSSOLVR, Souther Williams Vineyard, Big Pillow Brewing) and `failures.scrapers: 0`. Paused sources (no event scrapers at present) are left out of every run, local ones included, and listed in `result.pausedSources`.
+  All of these gates key off `process.env.VERCEL` via `isLocalScrapeRuntime()` in `lib/config/env.ts`, so a local run picks them up automatically with no flag to set. The scrape job's `result.skippedSources` records what was skipped on each run — on Vercel expect `["Mountain Xpress", "NC Stage", "Asheville Parks & Rec", "Facebook"]` plus the nine local-only venue calendars (`localOnly` in `VENUES`) and `failures.scrapers: 0`. Paused sources (no event scrapers at present) are left out of every run, local ones included, and listed in `result.pausedSources`.
 
   On Matt's PC a Windows scheduled task ("AVL GO local events") runs nightly at midnight: `scripts/scheduled-local.ps1 -Job events` → `scripts/run-local-events.ts`, which calls the scrape route handler directly (no dev server) with `?only=local`, so it scrapes just the `localOnly` sources (not Mountain Xpress, which is `attended`) + Facebook (~3 min plus ~8 for Facebook). It reruns Facebook standalone when the in-scrape pass keeps under 100. Upsert and rule-based dedup run as usual (dedup reads every live row, so local events still dedup against the server-scraped ones); the other scrapers and all AI enrichment are left to the Vercel crons. That run is a `scrape` row with `result.onlyLocal = true` (`cron:health` marks it "(local)"). It does not do the `local-scrape-enrich` skill's top-100 dupe review. Logs in `logs/events-local/`.
 

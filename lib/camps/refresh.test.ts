@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { CampCard, Milestone } from './contract';
+import { nearlySameName, type CampCard, type Milestone } from './contract';
 import type { BundleLogEntry, SourceBundle } from './extract';
-import { nearlySameName } from './importCamps';
 import {
   inBoth,
   keepUnreadDates,

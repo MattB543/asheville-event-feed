@@ -92,6 +92,15 @@ describe('combineRuns', () => {
     expect(names(combined)).toEqual(['Kayak Camp', 'Brevard Camp', 'Pottery Camp', 'A']);
   });
 
+  it('leaves a program out when the second reply misspells it, for the import to put right', () => {
+    const combined = combineRuns(
+      run(extraction(['Brevard Distance Runners Camp'])),
+      run(extraction(['Kayak Camp', 'Brevvard Distance Runners Camp'])),
+      ['Brevard Distance Runners Camp', 'Kayak Camp']
+    );
+    expect(names(combined)).toEqual(['Kayak Camp', 'Brevvard Distance Runners Camp']);
+  });
+
   it('keeps the whole first reply when the second has no cards', () => {
     const combined = combineRuns(run(extraction(['A', 'New Camp'])), run(extraction([], ['B'])), [
       'A',

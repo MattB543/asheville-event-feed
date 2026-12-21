@@ -238,6 +238,40 @@ export function slugPart(text: string): string {
     .slice(0, 80);
 }
 
+/** One letter added, dropped or replaced. */
+function oneLetterApart(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  let start = 0;
+  while (start < short.length && short[start] === long[start]) start++;
+  // Past the first difference the rest must line up: after the extra letter, or after the swap
+  const rest = short.length === long.length ? start + 1 : start;
+  return short.slice(rest) === long.slice(start + 1);
+}
+
+/** Words that tell two real programs apart even one letter from each other ("Camp I", "Camp II"). */
+const TYPO_WORD_MIN = 6;
+
+/**
+ * The same program name but for a typo: the same words, except that one long word differs by a
+ * single letter ("Brevard" / "Brevvard"), or the same letters with different spacing or
+ * punctuation. Anything looser merges real programs: "Junior High Camp" and "Senior High Camp" are
+ * two letters apart, "Men's" and "Women's" two, "Camp I" and "Camp II" one.
+ */
+export function nearlySameName(a: string, b: string): boolean {
+  const [x, y] = [slugPart(a).split('-'), slugPart(b).split('-')];
+  if (x.join('') === y.join('')) return true;
+  if (x.length !== y.length) return false;
+  const differing = x.flatMap((word, index) => (word === y[index] ? [] : [[word, y[index]]]));
+  if (differing.length !== 1) return false;
+  const [one, other] = differing[0];
+  return (
+    Math.min(one.length, other.length) >= TYPO_WORD_MIN &&
+    !/\d/.test(one + other) &&
+    oneLetterApart(one, other)
+  );
+}
+
 /** Needs Matt's review: the card or any registration date is less than high confidence. */
 export function needsReview(card: CampCard): boolean {
   return card.confidence !== 'high' || card.registration.some((m) => m.confidence !== 'high');

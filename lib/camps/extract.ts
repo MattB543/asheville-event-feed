@@ -7,7 +7,13 @@
  */
 
 import { createHash } from 'node:crypto';
-import { slugPart, type CampCard, type Provider, type ProviderExtraction } from './contract';
+import {
+  nearlySameName,
+  slugPart,
+  type CampCard,
+  type Provider,
+  type ProviderExtraction,
+} from './contract';
 import { EXTRACTION_SCHEMA } from './extractionSchema';
 import { getTodayStringEastern } from '@/lib/utils/timezone';
 import { FetchPageError, isGone, isHttpUrl, type PageTextFetcher } from './fetchPageText';
@@ -70,7 +76,7 @@ export interface SavedExtraction {
   response: ExtractionRun['response'] | null;
   bundle: BundleLogEntry[] | null;
   extraction: ProviderExtraction;
-  /** ExtractionRun's: the only missing programs importCamps retires. Absent when none was asked about. */
+  /** ExtractionRun's: the only missing programs importCamps retires. Absent when it wasn't asked. */
   dropped?: string[];
 }
 
@@ -513,15 +519,20 @@ export function combineRuns(
   const [base, other] = second.extraction.cards.length === 0 ? [first, second] : [second, first];
   const known = new Set(programs.map(slugPart));
   const carded = new Set(base.extraction.cards.map((card) => slugPart(card.name)));
+  // A new name in the base one typo from this program: importCamps gives it the program's own name
+  const misspelled = (program: string) =>
+    base.extraction.cards.some(
+      (card) => !known.has(slugPart(card.name)) && nearlySameName(card.name, program)
+    );
   const cards = [
     ...base.extraction.cards,
     ...other.extraction.cards.filter((card) => {
       const name = slugPart(card.name);
-      return known.has(name) && !carded.has(name);
+      return known.has(name) && !carded.has(name) && !misspelled(card.name);
     }),
   ];
   const listed = new Set(cards.map((card) => slugPart(card.name)));
-  const excluded = [...base.extraction.excluded, ...other.extraction.excluded].filter((entry) => {
+  const excluded = [...second.extraction.excluded, ...first.extraction.excluded].filter((entry) => {
     const name = slugPart(entry.name);
     if (listed.has(name)) return false;
     listed.add(name);

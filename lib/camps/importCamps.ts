@@ -15,7 +15,7 @@
  *   The refresh re-extracts a provider with such a camp at its next check, changed pages or not,
  *   so the second look comes within a week. Importing the same extraction again changes nothing.
  * - Only a miss the extraction confirms (`dropped`) retires a camp. Any other stays, however often
- *   that happens, missed_at still saying when it was first missed: the model sometimes stops early and leaves out most of a
+ *   that happens; missed_at moves on only while the model hasn't been asked about it: the model sometimes stops early and leaves out most of a
  *   provider's programs, so the refresh asks it about each one (askAboutMissing). A file from
  *   scripts/camps/extract.ts, which doesn't ask, never retires one. The
  *   WebTrac catalog is read without a model, so there a program that's gone is gone.
@@ -43,6 +43,7 @@ import { campProviders, camps, campSites } from '@/lib/db/schema';
 import { campColumns, cardHash, effectiveCard, stableJson } from '@/lib/db/queries/camps';
 import {
   campKeyFor,
+  nearlySameName,
   needsReview,
   slugPart,
   type CampCard,
@@ -188,40 +189,6 @@ type CampAfter = Pick<
   CampRow,
   'providerKey' | 'card' | 'override' | 'reviewedHash' | 'hidden' | 'lastExtractedAt'
 >;
-
-/** One letter added, dropped or replaced. */
-function oneLetterApart(a: string, b: string): boolean {
-  if (Math.abs(a.length - b.length) > 1) return false;
-  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
-  let start = 0;
-  while (start < short.length && short[start] === long[start]) start++;
-  // Past the first difference the rest must line up: after the extra letter, or after the swap
-  const rest = short.length === long.length ? start + 1 : start;
-  return short.slice(rest) === long.slice(start + 1);
-}
-
-/** Words that tell two real programs apart even one letter from each other ("Camp I", "Camp II"). */
-const TYPO_WORD_MIN = 6;
-
-/**
- * The same program name but for a typo: the same words, except that one long word differs by a
- * single letter ("Brevard" / "Brevvard"), or the same letters with different spacing or
- * punctuation. Anything looser merges real programs: "Junior High Camp" and "Senior High Camp" are
- * two letters apart, "Men's" and "Women's" two, "Camp I" and "Camp II" one.
- */
-export function nearlySameName(a: string, b: string): boolean {
-  const [x, y] = [slugPart(a).split('-'), slugPart(b).split('-')];
-  if (x.join('') === y.join('')) return true;
-  if (x.length !== y.length) return false;
-  const differing = x.flatMap((word, index) => (word === y[index] ? [] : [[word, y[index]]]));
-  if (differing.length !== 1) return false;
-  const [one, other] = differing[0];
-  return (
-    Math.min(one.length, other.length) >= TYPO_WORD_MIN &&
-    !/\d/.test(one + other) &&
-    oneLetterApart(one, other)
-  );
-}
 
 /** In its provider's newest extraction (liveCamp's rule), as the rows will stand. */
 function inLatestExtraction(camp: CampAfter, providerExtractedAt: Date | null): boolean {
@@ -424,12 +391,14 @@ export async function importCamps(options: ImportOptions): Promise<ImportSummary
     for (const row of ownCamps) {
       if (seen.has(row.campKey) || !inLatestExtraction(row, wasExtractedAt)) continue;
       if (row.missedAt && wasExtractedAt?.getTime() === extractedAt.getTime()) continue;
-      const gone = file.response === null || file.dropped?.includes(row.card.name);
+      // The model isn't asked about hidden camps, so those go on the second miss
+      const gone = file.response === null || row.hidden || file.dropped?.includes(row.card.name);
       if (row.missedAt && gone) {
         campPlan.retired.push(row);
         continue;
       }
-      const missedAt = row.missedAt ?? extractedAt;
+      // Not asked (out of time, or the call failed): the refresh still owes it a second look
+      const missedAt = (file.dropped && row.missedAt) || extractedAt;
       campPlan.kept.push({
         campKey: row.campKey,
         providerKey: provider.key,

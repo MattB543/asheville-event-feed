@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { campProviders, camps } from '@/lib/db/schema';
 import type { CampCard, Provider } from './contract';
@@ -38,8 +38,16 @@ const card = (name: string): CampCard =>
     sources: [],
   }) as unknown as CampCard;
 
-/** Imports one extraction made on `day` of January 2027. */
-async function round(day: number, cards: string[], dropped: string[] = [], response: unknown = {}) {
+/**
+ * Imports one extraction made on `day` of January 2027. `dropped` null: the model wasn't asked
+ * about the missing camps.
+ */
+async function round(
+  day: number,
+  cards: string[],
+  dropped: string[] | null = [],
+  response: unknown = {}
+) {
   const saved = {
     provider,
     extractedAt: new Date(Date.UTC(2027, 0, day)).toISOString(),
@@ -56,7 +64,7 @@ async function round(day: number, cards: string[], dropped: string[] = [], respo
       excluded: [{ name: 'Kayak Camp', reason: 'Not on the page' }],
       cards: cards.map(card),
     },
-    dropped,
+    ...(dropped && { dropped }),
   } as SavedExtraction;
   return importCamps({
     source: 'test',
@@ -119,6 +127,21 @@ describe('a camp missing from new extractions', () => {
     const { camps: counts } = await round(8, ['Hiking Camp'], ['Kayak Camp']);
     expect(counts).toMatchObject({ kept: 0, retired: 0 });
     expect((await live()).names).toEqual(['Hiking Camp', 'Kayak Camp']);
+  });
+
+  it('is still owed a second look when the model could not be asked', async () => {
+    await round(8, ['Hiking Camp']);
+    await round(15, ['Hiking Camp'], null);
+    const kayak = (await db.select().from(camps)).find((row) => row.name === 'Kayak Camp');
+    expect(kayak?.missedAt).toEqual(new Date(Date.UTC(2027, 0, 15)));
+    expect((await live()).names).toEqual(['Hiking Camp', 'Kayak Camp']);
+  });
+
+  it('needs no confirmation when it is hidden', async () => {
+    await db.update(camps).set({ hidden: true }).where(eq(camps.name, 'Kayak Camp'));
+    await round(8, ['Hiking Camp']);
+    await round(15, ['Hiking Camp']);
+    expect((await live()).names).toEqual(['Hiking Camp']);
   });
 
   it("needs no confirmation from the WebTrac catalog, which isn't read by a model", async () => {

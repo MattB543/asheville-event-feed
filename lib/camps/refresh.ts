@@ -96,7 +96,8 @@ const READ_TIMEOUT_MS = 150_000;
 // Sol with web search took up to 183s on one attempt (bulk extraction, 2026-10-29)
 const EXTRACT_TIMEOUT_MS = 300_000;
 // The second look at missing programs took up to 259s (30 programs at medium effort, 2026-12-21)
-const ASK_AGAIN_TIMEOUT_MS = 400_000;
+// Under createResponse's own 6 minutes an attempt, or that would cut it off and start another
+const ASK_AGAIN_TIMEOUT_MS = 350_000;
 // Past endBy, the import's time to place new sites; callers keep ~2 min after endBy in all
 const PLACE_AFTER_END_MS = 60_000;
 // Reading the WebTrac catalog took ~4.5 min (pilot)
@@ -541,7 +542,7 @@ interface StoredCamp {
   current: boolean;
   /** Missing from that extraction, and still live (importCamps). */
   missed: boolean;
-  /** Missing from it for the first time: the provider is due a second look. */
+  /** Missing from it for the first time, or never asked about: the provider is due another look. */
   secondLook: boolean;
 }
 
@@ -650,8 +651,9 @@ async function checkProvider(
     const standing = [
       !baseline && 'no page lines stored yet',
       row.extractionFingerprint !== EXTRACTION_FINGERPRINT && 'prompt changed',
-      // The second look at a program left out once. One look: a program that couldn't be settled
-      // then waits for the pages to change, or its provider would be re-extracted at every check
+      // The second look at a program left out once. One look that asked: a program it
+      // couldn't settle waits for the pages to change, or its provider would be re-extracted at
+      // every check
       [...stored.camps.values()].some((camp) => camp.current && camp.secondLook && !camp.hidden) &&
         'a program was missing from the last extraction',
     ].filter((reason): reason is string => !!reason);
@@ -714,7 +716,9 @@ async function checkProvider(
       .filter((camp) => camp.current && !camp.hidden)
       .map((camp) => camp.card.name);
     const missing = withoutCard(live, run.extraction);
-    const askedAgain = missing.length > 0 && Date.now() + ASK_AGAIN_TIMEOUT_MS <= options.endBy;
+    // The pages are read once more after this, for the baseline
+    const askedAgain =
+      missing.length > 0 && Date.now() + ASK_AGAIN_TIMEOUT_MS + READ_TIMEOUT_MS <= options.endBy;
     if (askedAgain)
       // A time limit of its own: running out of it must not lose the first reply
       run = await askAboutMissing(run, missing, provider, today, {
@@ -773,7 +777,7 @@ async function checkProvider(
       response: run.response,
       bundle: run.bundle,
       extraction: { ...run.extraction, cards },
-      ...(dropped.length > 0 && { dropped }),
+      ...(run.dropped && { dropped }),
     };
     extractions.push(saved);
     await options.onExtracted?.(saved);

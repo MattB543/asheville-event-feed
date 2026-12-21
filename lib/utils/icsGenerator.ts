@@ -7,6 +7,7 @@
  * @see https://icalendar.org/iCalendar-RFC-5545/
  */
 
+import { calendarDetails } from '@/lib/utils/calendarDetails';
 import { generateEventUrl } from '@/lib/utils/slugify';
 
 interface ICSEventParams {
@@ -16,6 +17,8 @@ interface ICSEventParams {
   description?: string | null;
   location?: string | null;
   url?: string;
+  /** The event's page on AVL GO, linked from the entry */
+  pageUrl?: string;
 }
 
 /**
@@ -86,10 +89,9 @@ export function generateICSContent(params: ICSEventParams): string {
     `SUMMARY:${escapeICSText(params.title)}`,
   ];
 
-  if (params.description) {
-    // Truncate description and add URL reference
-    const desc = params.description.slice(0, 500);
-    lines.push(`DESCRIPTION:${escapeICSText(desc)}`);
+  const details = calendarDetails(params.description, params.pageUrl);
+  if (details) {
+    lines.push(`DESCRIPTION:${escapeICSText(details)}`);
   }
 
   if (params.location) {
@@ -115,6 +117,7 @@ export function generateICSForEvent(event: {
   description?: string | null;
   location?: string | null;
   url?: string;
+  pageUrl?: string;
 }): string {
   return generateICSContent({
     title: event.title,
@@ -122,6 +125,7 @@ export function generateICSForEvent(event: {
     description: event.description,
     location: event.location,
     url: event.url,
+    pageUrl: event.pageUrl,
   });
 }
 
@@ -152,6 +156,7 @@ export function downloadEventAsICS(event: {
   description?: string | null;
   location?: string | null;
   url?: string;
+  pageUrl?: string;
 }): void {
   const icsContent = generateICSForEvent(event);
   // Create safe filename from title

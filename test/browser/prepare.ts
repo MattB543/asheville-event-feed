@@ -50,6 +50,14 @@ const SAMPLE_EVENTS = [
     id: 'a0a0a0a0-0000-4000-8000-000000000001',
     hidden: true,
   },
+  {
+    title: 'Sample Past Concert',
+    location: 'Grey Eagle, 185 Clingman Ave, Asheville, NC',
+    price: '$20',
+    tags: ['Live Music'],
+    days: -10,
+    id: 'c0c0c0c0-0000-4000-8000-000000000001',
+  },
 ];
 
 async function prepare() {

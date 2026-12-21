@@ -28,11 +28,13 @@ export default function Top30CalendarModal({ isOpen, onClose }: Top30CalendarMod
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
+        aria-labelledby="top30-calendar-title"
         tabIndex={-1}
         className="outline-none relative bg-white dark:bg-gray-900 rounded-xl shadow-2xl border border-gray-200 dark:border-gray-800 max-w-md w-full p-6 animate-fade-in"
       >
         <button
           onClick={onClose}
+          aria-label="Close"
           className="absolute top-4 right-4 p-1 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors cursor-pointer"
         >
           <X className="w-5 h-5" />
@@ -44,11 +46,15 @@ export default function Top30CalendarModal({ isOpen, onClose }: Top30CalendarMod
           </div>
         </div>
 
-        <h2 className="text-xl font-bold text-gray-900 dark:text-white text-center mb-2">
+        <h2
+          id="top30-calendar-title"
+          className="text-xl font-bold text-gray-900 dark:text-white text-center mb-2"
+        >
           Sync to Your Calendar
         </h2>
         <p className="text-gray-600 dark:text-gray-400 text-center mb-6">
-          Add the Top 30 events directly to your calendar. Events update automatically.
+          Add the Top 30 events directly to your calendar. They update automatically, and some
+          calendars will remind you a day and an hour before each one.
         </p>
 
         <div className="space-y-3">

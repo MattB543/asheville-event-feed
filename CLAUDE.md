@@ -1148,6 +1148,18 @@ A failed Drizzle query's message carries the values it was run with (a signed-in
 
 Both need `NEXT_PUBLIC_POSTHOG_KEY` and do nothing without it (local setups). No source maps are uploaded, so stack traces show built file names (`.next/server/chunks/...`).
 
+### Event pages lead to the lists
+
+Most visitors land on one event's page from a search and leave (December 2026), so every full event page points to `/events` and `/events/top30` (`components/DiscoverEvents.tsx`). The event preview that opens from a list doesn't; `EventContent` is shared, so what differs is behind its optional props. `eventPageState` (`lib/events/pageState.ts`) decides the layout by Eastern day:
+
+- **Upcoming** (today included): a slim row of two links above the picture, and a card under the description, above the Spotify player.
+- **Past**: the title, a notice that the listed date has passed (never that the event is over: the scrape stores only the first day of many multi-day events), then the card with up to three suggestions, then the original details without the Calendar button.
+- **Inactive** (`deadAt`): the past layout with its own notice. A deduped row goes by its date. Neither gets a heart, since Your feed leaves them out.
+
+The suggestions (`lib/events/discoverPicks.ts`) are the most similar upcoming event, the best-rated of the 25 closest events if it beats that one and is within 30 days, and the top of the Top 30; the Top 30 fills any gap. Each link carries `data-ph-capture-attribute-discover` (`bar_all`, `bar_top30`, `card_all`, `card_top30`, `card_event`, `saved_feed`), which PostHog stores as `discover` on the click.
+
+Saving an upcoming event on its page shows a link to Your feed, and its Calendar menu offers the Top 30 subscription. Calendar entries people save, from pages and cards alike, link back to the event's page and the Top 30 (`lib/utils/calendarDetails.ts`).
+
 ### Page views (PostHog)
 
 `capture_pageview: 'history_change'` in `instrumentation-client.ts` counts clicks between our own pages as well as full page loads. Until it shipped (December 2026) only full loads counted, so earlier page views, time on page and bounce rates can't be compared with later ones. Opening an event's preview from a list changes the address, so it counts as a view of that event; `event_page_shown` (sent only by the full event page, with `state`: `upcoming` | `past` | `inactive`) tells the two apart.

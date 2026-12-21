@@ -39,6 +39,7 @@ export interface SimilarEvent {
   recurringType: string | null;
   favoriteCount: number | null;
   aiSummary: string | null;
+  score: number | null;
   similarity: number;
 }
 
@@ -120,6 +121,7 @@ export async function findSimilarEvents(
       recurringType: events.recurringType,
       favoriteCount: events.favoriteCount,
       aiSummary: events.aiSummary,
+      score: events.score,
       similarity,
     })
     .from(events)
@@ -180,6 +182,7 @@ export async function findSimilarByEmbedding(
       recurringType: events.recurringType,
       favoriteCount: events.favoriteCount,
       aiSummary: events.aiSummary,
+      score: events.score,
       similarity,
     })
     .from(events)

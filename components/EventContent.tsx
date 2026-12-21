@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, type ReactNode } from 'react';
 import Image from 'next/image';
 import WholeImage from './WholeImage';
 import { ShareNote, useShareNote } from './ShareButton';
@@ -26,6 +26,7 @@ import { generateCalendarUrlForEvent } from '@/lib/utils/googleCalendar';
 import { downloadEventAsICS } from '@/lib/utils/icsGenerator';
 import { getLibrarySystemName } from '@/lib/config/librarySystems';
 import { getMatchingProgramsForEvent } from '@/lib/matching/programs';
+import { generateEventUrl } from '@/lib/utils/slugify';
 import { formatPriceDisplay } from '@/lib/utils/priceDisplay';
 import { mapsSearchUrl } from '@/lib/utils/maps';
 import EventSpotifyPlayer from './EventSpotifyPlayer';
@@ -59,6 +60,15 @@ interface EventContentProps {
   favoriteCount: number;
   onToggleFavorite: (eventId: string) => void;
   showTitle?: boolean;
+  /** Off for an event that isn't coming up */
+  showCalendar?: boolean;
+  /** Off for a listing that's gone, which a saved list wouldn't show */
+  showFavorite?: boolean;
+  /** Adds the Top 30 subscription to the calendar menu */
+  onTop30Calendar?: () => void;
+  afterActions?: ReactNode;
+  /** Between the description and the Spotify player */
+  afterDescription?: ReactNode;
   className?: string;
 }
 
@@ -69,6 +79,11 @@ export default function EventContent({
   favoriteCount,
   onToggleFavorite,
   showTitle = true,
+  showCalendar = true,
+  showFavorite = true,
+  onTop30Calendar,
+  afterActions,
+  afterDescription,
   className = '',
 }: EventContentProps) {
   const [imageOpen, setImageOpen] = useState(false);
@@ -78,11 +93,25 @@ export default function EventContent({
   const [isHeartAnimating, setIsHeartAnimating] = useState(false);
   const [showOriginalDescription, setShowOriginalDescription] = useState(false);
   const calendarMenuRef = useRef<HTMLDivElement>(null);
+  const calendarButtonRef = useRef<HTMLButtonElement>(null);
 
   const startDate =
     typeof event.startDate === 'string' ? new Date(event.startDate) : event.startDate;
 
-  useDismiss(calendarMenuOpen, () => setCalendarMenuOpen(false), [calendarMenuRef]);
+  // Focus goes back to the button first, since the menu item holding it is about to go
+  const closeCalendarMenu = () => {
+    calendarButtonRef.current?.focus();
+    setCalendarMenuOpen(false);
+  };
+
+  useDismiss(
+    calendarMenuOpen,
+    () => setCalendarMenuOpen(false),
+    [calendarMenuRef],
+    calendarButtonRef
+  );
+
+  const calendarPageUrl = generateEventUrl(event.title, startDate, event.id);
 
   const handleAddToGoogleCalendar = () => {
     window.open(
@@ -91,10 +120,11 @@ export default function EventContent({
         startDate,
         description: event.description ?? null,
         location: event.location ?? null,
+        pageUrl: calendarPageUrl,
       }),
       '_blank'
     );
-    setCalendarMenuOpen(false);
+    closeCalendarMenu();
   };
 
   const handleAddToAppleCalendar = () => {
@@ -104,8 +134,9 @@ export default function EventContent({
       description: event.description ?? null,
       location: event.location ?? null,
       url: event.url,
+      pageUrl: calendarPageUrl,
     });
-    setCalendarMenuOpen(false);
+    closeCalendarMenu();
   };
 
   const handleToggleFavorite = () => {
@@ -339,65 +370,83 @@ export default function EventContent({
           {/* Action Buttons */}
           <div className="flex flex-wrap gap-2 mt-4">
             {/* Add to Calendar */}
-            <div className="relative" ref={calendarMenuRef}>
-              <button
-                onClick={() => setCalendarMenuOpen(!calendarMenuOpen)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-brand-600 hover:bg-brand-700 text-white text-sm rounded-lg border border-brand-600 hover:border-brand-700 font-medium transition-colors cursor-pointer"
-              >
-                <CalendarPlus2 size={15} />
-                Calendar
-                <ChevronDown
-                  size={13}
-                  className={`transition-transform ${calendarMenuOpen ? 'rotate-180' : ''}`}
-                />
-              </button>
+            {showCalendar && (
+              <div className="relative" ref={calendarMenuRef}>
+                <button
+                  ref={calendarButtonRef}
+                  onClick={() => setCalendarMenuOpen(!calendarMenuOpen)}
+                  aria-expanded={calendarMenuOpen}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-brand-600 hover:bg-brand-700 text-white text-sm rounded-lg border border-brand-600 hover:border-brand-700 font-medium transition-colors cursor-pointer"
+                >
+                  <CalendarPlus2 size={15} />
+                  Calendar
+                  <ChevronDown
+                    size={13}
+                    className={`transition-transform ${calendarMenuOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
 
-              {calendarMenuOpen && (
-                <div className="absolute left-0 top-full mt-1 z-20 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg min-w-[160px]">
-                  <button
-                    onClick={handleAddToGoogleCalendar}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer rounded-t-lg"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/google_cal.svg" alt="Google Calendar" className="w-3.5 h-3.5" />
-                    Google Calendar
-                  </button>
-                  <button
-                    onClick={handleAddToAppleCalendar}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer rounded-b-lg"
-                  >
-                    <svg
-                      className="w-4 h-4"
-                      viewBox="0 0 24 24"
-                      fill="currentColor"
-                      xmlns="http://www.w3.org/2000/svg"
+                {calendarMenuOpen && (
+                  <div className="absolute left-0 top-full mt-1 z-20 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg min-w-[160px] overflow-hidden">
+                    <button
+                      onClick={handleAddToGoogleCalendar}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer rounded-t-lg"
                     >
-                      <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z" />
-                    </svg>
-                    Apple Calendar
-                  </button>
-                </div>
-              )}
-            </div>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src="/google_cal.svg" alt="Google Calendar" className="w-3.5 h-3.5" />
+                      Google Calendar
+                    </button>
+                    <button
+                      onClick={handleAddToAppleCalendar}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer"
+                    >
+                      <svg
+                        className="w-4 h-4"
+                        viewBox="0 0 24 24"
+                        fill="currentColor"
+                        xmlns="http://www.w3.org/2000/svg"
+                      >
+                        <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z" />
+                      </svg>
+                      Apple Calendar
+                    </button>
+                    {onTop30Calendar && (
+                      <button
+                        onClick={() => {
+                          closeCalendarMenu();
+                          onTop30Calendar();
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer rounded-b-lg border-t border-gray-200 dark:border-gray-700 whitespace-nowrap"
+                      >
+                        <CalendarPlus2 size={14} />
+                        Subscribe to the Top 30
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Favorite */}
-            <button
-              onClick={handleToggleFavorite}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg border transition-colors cursor-pointer ${
-                isFavorited
-                  ? 'bg-red-50 dark:bg-red-950/50 text-red-500 dark:text-red-400 border-red-200 dark:border-red-800 hover:bg-red-100 dark:hover:bg-red-900/50'
-                  : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400 border-gray-300 dark:border-gray-600 hover:bg-red-50 dark:hover:bg-red-950/50 hover:text-red-500 dark:hover:text-red-400 hover:border-red-200 dark:hover:border-red-800'
-              }`}
-              title={isFavorited ? 'Remove from favorites' : 'Add to favorites'}
-            >
-              <Heart
-                size={15}
-                className={`transition-transform ${
-                  isFavorited ? 'fill-current' : ''
-                } ${isHeartAnimating ? 'animate-heart-pop' : ''}`}
-              />
-              {favoriteCount > 0 && <span>{favoriteCount}</span>}
-            </button>
+            {showFavorite && (
+              <button
+                onClick={handleToggleFavorite}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg border transition-colors cursor-pointer ${
+                  isFavorited
+                    ? 'bg-red-50 dark:bg-red-950/50 text-red-500 dark:text-red-400 border-red-200 dark:border-red-800 hover:bg-red-100 dark:hover:bg-red-900/50'
+                    : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400 border-gray-300 dark:border-gray-600 hover:bg-red-50 dark:hover:bg-red-950/50 hover:text-red-500 dark:hover:text-red-400 hover:border-red-200 dark:hover:border-red-800'
+                }`}
+                title={isFavorited ? 'Remove from favorites' : 'Add to favorites'}
+              >
+                <Heart
+                  size={15}
+                  className={`transition-transform ${
+                    isFavorited ? 'fill-current' : ''
+                  } ${isHeartAnimating ? 'animate-heart-pop' : ''}`}
+                />
+                {favoriteCount > 0 && <span>{favoriteCount}</span>}
+              </button>
+            )}
 
             {/* Share */}
             <div className="relative">
@@ -433,6 +482,7 @@ export default function EventContent({
               </Link>
             ))}
           </div>
+          {afterActions}
         </div>
       </div>
 
@@ -451,6 +501,7 @@ export default function EventContent({
             )}
           </p>
         </div>
+        {afterDescription}
         <EventSpotifyPlayer event={event} className="mt-4 w-full sm:w-1/2" height={232} />
       </section>
 

@@ -1,18 +1,18 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { connection } from 'next/server';
 import { generateEventSlug } from '@/lib/utils/slugify';
 import EventPageClient from './EventPageClient';
 import { getEventBySlug, getSimilarEvents, serializeEvent } from '@/lib/events/getEvent';
-import { eventPageState } from '@/lib/events/pageState';
+import { pickDiscoverEvents } from '@/lib/events/discoverPicks';
+import { eventPageNotice, eventPageState } from '@/lib/events/pageState';
+import { getRankedTop30 } from '@/lib/events/top30';
 import { createClient } from '@/lib/supabase/server';
 import { isAdmin } from '@/lib/utils/admin';
 import { editedList } from '@/lib/events/edits';
 import { isUserVerifiedCurator } from '@/lib/supabase/curatorProfile';
 import { buildEventJsonLd, buildEventMetaDescription, isLiveEvent } from '@/lib/seo/eventJsonLd';
 import { SITE_URL } from '@/lib/seo/site';
-
-// ISR: Revalidate every hour
-export const revalidate = 3600;
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -88,6 +88,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
  * Event Page Component
  */
 export default async function EventPage({ params }: PageProps) {
+  // Rendered per request: whether the event is over depends on today's date
+  await connection();
   const { slug } = await params;
 
   // Check user permissions for score viewing/editing
@@ -118,8 +120,21 @@ export default async function EventPage({ params }: PageProps) {
   const canViewScores = viewerIsAdmin || viewerIsVerifiedCurator;
   const canEditScores = viewerIsAdmin;
 
-  // Fetch similar events
-  const similarEvents = await getSimilarEvents(event.id);
+  const pageState = eventPageState(event);
+
+  // An event that isn't coming up gets suggestions, which the page can do without
+  const [similar, top30] = await Promise.all([
+    // More for the suggestions: a weekly event's own dates can fill the first 50
+    getSimilarEvents(event.id, pageState === 'upcoming' ? 50 : 100),
+    pageState === 'upcoming'
+      ? []
+      : getRankedTop30().catch((error: unknown) => {
+          console.error('[EventPage] Could not load the Top 30:', error);
+          return [];
+        }),
+  ]);
+  const discoverPicks =
+    pageState === 'upcoming' ? [] : pickDiscoverEvents({ eventId: event.id, similar, top30 });
 
   // JSON-LD structured data for SEO (null for deduped/dead rows)
   const jsonLd = buildEventJsonLd(event, eventUrl, SITE_URL);
@@ -140,8 +155,11 @@ export default async function EventPage({ params }: PageProps) {
       <EventPageClient
         event={serializeEvent(event)}
         eventPageUrl={eventUrl}
-        pageState={eventPageState(event)}
-        similarEvents={similarEvents}
+        pageState={pageState}
+        inFeed={isLiveEvent(event)}
+        notice={eventPageNotice(event, pageState)}
+        discoverPicks={discoverPicks}
+        similarEvents={similar.slice(0, 50)}
         canViewScores={canViewScores}
         canEditScores={canEditScores}
         admin={

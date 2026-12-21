@@ -8,6 +8,7 @@ import IntentLink from '@/components/IntentLink';
 import Header from '@/components/Header';
 import FooterCredit from '@/components/FooterCredit';
 import EventContent from '@/components/EventContent';
+import { DiscoverBar, DiscoverCard } from '@/components/DiscoverEvents';
 import SimilarEventsSection from '@/components/SimilarEventsSection';
 import AdminScorePanel from '@/components/AdminScorePanel';
 import AdminEventPanel from '@/components/AdminEventPanel';
@@ -15,10 +16,14 @@ import { useFavorites } from '@/lib/hooks/useFavorites';
 import { useFavoritesSync } from '@/lib/hooks/usePreferenceSync';
 import type { ScoreOverride } from '@/lib/utils/scoreCalculation';
 import type { LockedField } from '@/lib/events/edits';
+import type { DiscoverPick } from '@/lib/events/discoverPicks';
 import type { EventPageState } from '@/lib/events/pageState';
 
 // Lazy load modal to reduce initial JS bundle
 const EventDetailModal = dynamic(() => import('@/components/EventDetailModal'), { ssr: false });
+const Top30CalendarModal = dynamic(() => import('@/components/Top30CalendarModal'), {
+  ssr: false,
+});
 
 interface SimilarEvent {
   id: string;
@@ -67,6 +72,11 @@ interface EventPageClientProps {
   };
   eventPageUrl: string;
   pageState: EventPageState;
+  /** False for a row the lists leave out, such as a duplicate: Your feed couldn't show it if saved */
+  inFeed: boolean;
+  /** Why the event isn't coming up; null when it is */
+  notice?: string | null;
+  discoverPicks?: DiscoverPick[];
   similarEvents?: SimilarEvent[];
   canViewScores?: boolean;
   canEditScores?: boolean;
@@ -78,6 +88,9 @@ export default function EventPageClient({
   event,
   eventPageUrl,
   pageState,
+  inFeed,
+  notice = null,
+  discoverPicks = [],
   similarEvents = [],
   canViewScores = false,
   canEditScores = false,
@@ -94,6 +107,9 @@ export default function EventPageClient({
   const { favoriteIds, toggleFavorite } = useFavorites();
   const isFavorited = favoriteIds.includes(event.id);
   const [favoriteCount, setFavoriteCount] = useState(event.favoriteCount);
+  const [justSaved, setJustSaved] = useState(false);
+  const [top30CalendarOpen, setTop30CalendarOpen] = useState(false);
+  const isUpcoming = pageState === 'upcoming';
   const [scoreOverride, setScoreOverride] = useState<ScoreOverride | null>(event.scoreOverride);
   const scorePanelProps = {
     eventId: event.id,
@@ -141,11 +157,13 @@ export default function EventPageClient({
   // only the displayed counts are local to this page.
   const handleToggleFavorite = async (eventId: string) => {
     try {
-      const { favoriteCount: serverCount } = await toggleFavorite(eventId);
+      const { isFavorited: saved, favoriteCount: serverCount } = await toggleFavorite(eventId);
+      setJustSaved(saved);
       if (serverCount !== null) {
         setFavoriteCount(serverCount);
       }
     } catch {
+      setJustSaved(false);
       // The shared store rolls the heart/localStorage back. The count is only
       // changed from an authoritative successful response, so it needs no undo.
     }
@@ -182,7 +200,30 @@ export default function EventPageClient({
       <Header />
 
       {/* Main Content */}
-      <article className="max-w-7xl mx-auto px-0 sm:px-6 lg:px-8 py-4 sm:py-8">
+      <article className="w-full max-w-7xl mx-auto px-0 sm:px-6 lg:px-8 py-4 sm:py-8">
+        {isUpcoming ? (
+          <DiscoverBar />
+        ) : (
+          <div className="px-4 sm:px-0">
+            <h1 className="text-2xl lg:text-3xl font-bold text-gray-900 dark:text-gray-100 break-words">
+              {event.title}
+            </h1>
+            {notice && (
+              <p className="mt-3 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-sm text-amber-900 dark:text-amber-200">
+                {notice}
+              </p>
+            )}
+            <DiscoverCard
+              title="What’s coming up around Asheville"
+              picks={discoverPicks}
+              className="mt-4"
+            />
+            <h2 className="mt-8 mb-4 text-lg font-bold text-gray-900 dark:text-gray-100">
+              Original event details
+            </h2>
+          </div>
+        )}
+
         <EventContent
           event={{
             ...event,
@@ -192,7 +233,29 @@ export default function EventPageClient({
           isFavorited={isFavorited}
           favoriteCount={favoriteCount}
           onToggleFavorite={(id) => void handleToggleFavorite(id)}
-          showTitle={true}
+          showTitle={isUpcoming}
+          showCalendar={isUpcoming}
+          showFavorite={inFeed}
+          onTop30Calendar={() => setTop30CalendarOpen(true)}
+          afterActions={
+            <p role="status" className="text-sm text-gray-600 dark:text-gray-400">
+              {justSaved && isFavorited && isUpcoming && (
+                <span className="mt-3 block">
+                  Saved ·{' '}
+                  <IntentLink
+                    href="/events/your-list"
+                    className="font-medium text-brand-600 dark:text-brand-400 hover:underline"
+                    data-ph-capture-attribute-discover="saved_feed"
+                  >
+                    View your feed
+                  </IntentLink>
+                </span>
+              )}
+            </p>
+          }
+          afterDescription={
+            isUpcoming && <DiscoverCard title="More events around Asheville" className="mt-6" />
+          }
           className="mb-8"
         />
 
@@ -252,6 +315,10 @@ export default function EventPageClient({
           Facebook Events, or Meetup.
         </p>
       </footer>
+
+      {top30CalendarOpen && (
+        <Top30CalendarModal isOpen onClose={() => setTop30CalendarOpen(false)} />
+      )}
 
       {/* Similar Event Modal */}
       {selectedSimilarEvent && (

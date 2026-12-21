@@ -96,6 +96,7 @@ export async function GET(request: Request) {
           organizer: events.organizer,
           location: events.location,
           startDate: events.startDate,
+          timeUnknown: events.timeUnknown,
           price: events.price,
           source: events.source,
         })
@@ -127,6 +128,7 @@ export async function GET(request: Request) {
       organizer: e.organizer,
       location: e.location,
       startDate: e.startDate,
+      timeUnknown: e.timeUnknown,
       price: e.price,
       source: e.source,
     }));

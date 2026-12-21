@@ -485,9 +485,10 @@ Events whose title starts with "Cancelled" are soft-deleted the same way, so the
 next scrape can't insert them again as live; non-NC events are still hard-deleted.
 
 Rule-based dedup **merges before it removes** (`mergeFields` in
-`lib/utils/deduplication.ts`). Which row wins rules 1-3 is unrelated to which
-row has the best data: Mountain Xpress lists a Grey Eagle show with no poster
-while the venue's own listing has one, and MX often wins on price. So the
+`lib/utils/deduplication.ts`). Which row wins (`chooseEventToKeep`) is unrelated
+to which row has the best data. A venue's own site beats anyone's copy
+(`OWN_SITE_SOURCES`; before 2026-12-21 Mountain Xpress often won on price), but it
+may list no price or poster where the copy has one. So the
 winner takes the longest description in the group, the highest engagement
 counts, and a gap fill for `imageUrl` / `price` / `location` / `organizer` /
 `zip` - gap fill only, never overwriting what the winner already has, since the
@@ -508,12 +509,16 @@ measured on 2026-09-18, versus 62 from scrape and 27 from cleanup.
 **Two showings on one day are not duplicates** (`isSeparateShowing` in
 `lib/utils/deduplication.ts`, used by both the rules and the AI dedup, 2026-12-21).
 Rows more than an hour apart are separate when one source lists both, when a
-title says early, late or matinee, or when the titles share fewer than two words
-besides the venue's name. Midnight counts as "no time given". Otherwise rows at
+title says early, late or matinee and the other doesn't, or when the titles differ
+and share fewer than two words outside the location. A row with no time
+(`timeUnknown`, or midnight) is never separate on its hour. Otherwise rows at
 one venue still merge across hours, because sources often have the wrong one.
 Before this, any one shared word at a known venue was enough ("comedy" removed
 three RAD Brewing shows). The cost is an occasional visible duplicate, when one
-source has the wrong hour and a quite different title. And two places' events at
+source has the wrong hour and a quite different title. One source's differently
+titled rows at two addresses are also separate (`isElsewhere`: scavenger hunts in
+three towns had been one event); two sources' aren't, since they often have a
+venue's old and new address. And two places' events at
 the same hour need more in common than the occasion (`OCCASION_WORDS`): "New
 Year's Eve" alone had merged Wildwood Still's and Bargello's parties into Lookout
 Brewing's, copying their description onto it.
@@ -825,7 +830,7 @@ static `/asheville-default.jpg` placeholder to events with no image.
 
 - **Model**: Claude (`effort: 'medium'`)
 - **Purpose**: Catch semantic duplicates rule-based dedup misses
-- **Process**: Groups events by date, asks AI which listing of each duplicate to keep and which to remove. `checkGroups` then drops what the rules know is wrong: a removal at another showtime, a poster kept over a real listing, a keeper another group removes
+- **Process**: Groups events by date, asks AI which listing of each duplicate to keep and which to remove. `checkGroups` then drops what the rules know is wrong: a removal at another showtime than the kept row or another removal, one at another known venue, a poster kept over a real listing, a keeper another group removes
 
 ### AI Chat (`app/api/chat/route.ts`)
 

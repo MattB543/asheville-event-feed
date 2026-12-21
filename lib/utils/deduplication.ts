@@ -16,15 +16,15 @@
  * D and E don't look at the hour, so `isSeparateShowing` first rules out two shows on one day.
  *
  * When duplicates are found:
- * 1. Keep the event with a known price (not "Unknown")
- * 2. If tie, keep the one with longer description
- * 3. If still tie, keep the newer one (by createdAt)
- * 4. Merge the removed events' data into the kept one (see `mergeFields`)
+ * 1. Keep a listing over a community poster, one with a start time over one without, and the
+ *    venue's own over anyone's copy
+ * 2. Then the one with a known price, the longer description, the newer (see `chooseEventToKeep`)
+ * 3. Merge the removed events' data into the kept one (see `mergeFields`)
  *
- * Step 4 matters as much as the choice of winner. Sources describe the same
+ * Step 3 matters as much as the choice of winner. Sources describe the same
  * event with different gaps: Mountain Xpress lists a Grey Eagle show with no
- * poster while the venue's own listing has one, and whichever row wins rules
- * 1-3 is unrelated to which row has the image. Before this merge existed only
+ * poster while the venue's own listing has one, and whichever row wins
+ * is unrelated to which row has the image. Before this merge existed only
  * the description survived, so a winner with no image kept none even though a
  * sibling row we were about to discard had one.
  */
@@ -39,6 +39,7 @@ export interface EventForDedup {
   organizer: string | null;
   location?: string | null;
   startDate: Date;
+  timeUnknown?: boolean | null;
   price: string | null;
   description: string | null;
   createdAt: Date | null;
@@ -174,7 +175,7 @@ const STOP_WORDS = new Set([
 
 // Words that say what kind of night it is, not whose: they can't match two venues' events
 const OCCASION_WORDS = new Set(
-  'new year years eve nye christmas holiday day halloween thanksgiving valentine valentines patrick patricks party celebration bash dinner meal brunch open mic trivia karaoke live music spring summer winter fall break camp'.split(
+  'new year years eve nye christmas holiday day halloween thanksgiving valentine valentines patrick patricks party celebration bash dinner meal brunch open mic trivia karaoke music spring summer winter fall break camp monday tuesday wednesday thursday friday saturday sunday'.split(
     ' '
   )
 );
@@ -399,16 +400,21 @@ function isMultiSiteLocationConflict(event1: EventForDedup, event2: EventForDedu
   return !isSameLocation(loc1, loc2);
 }
 
-/** "lexington" from "VOWL, 63 1/2 N Lexington Ave, Asheville, NC"; the 9 in "Capella on 9" isn't one */
-function streetName(location: string | null | undefined): string | undefined {
-  return location
-    ?.toLowerCase()
-    .match(
-      /(?:^|,)\s*\d+[a-z]? (?:\d\/\d )?(?:(?:[nsew]|north|south|east|west)\.? )?(\d*[a-z]{2,})/
-    )?.[1];
+/** 63 and "lexington" from "VOWL, 63 1/2 N Lexington Ave, Asheville, NC"; the 9 in "Capella on 9" isn't one */
+function streetAddress(location: string | null | undefined): { number?: string; name?: string } {
+  const [, number, name] =
+    location
+      ?.toLowerCase()
+      .match(
+        /(?:^|,)\s*(\d+)[a-z]? (?:\d\/\d )?(?:(?:[nsew]|north|south|east|west)\.? )?(\d*[a-z]{2,})/
+      ) ?? [];
+  return { number, name };
 }
 
-/** Title words two rows share, leaving out the venue's name: "Jazz at RAD Brewing" shares nothing with "Trivia at RAD Brewing" */
+/**
+ * Title words two rows share, leaving out the words of both locations: "Jazz at RAD Brewing"
+ * shares nothing with "Trivia at RAD Brewing", nor "Black Mountain Yoga" with "Black Mountain Jazz"
+ */
 function countTellingWords(event1: ShowingForDedup, event2: ShowingForDedup): number {
   const venueWords = extractWords(`${event1.location ?? ''} ${event2.location ?? ''}`);
   const words2 = extractWords(event2.title);
@@ -416,24 +422,34 @@ function countTellingWords(event1: ShowingForDedup, event2: ShowingForDedup): nu
 }
 
 /** What `isSeparateShowing` reads of a row */
-export type ShowingForDedup = Pick<EventForDedup, 'title' | 'source' | 'location' | 'startDate'>;
+export type ShowingForDedup = Pick<
+  EventForDedup,
+  'title' | 'source' | 'location' | 'startDate' | 'timeUnknown'
+>;
 
-const SHOWING_LABEL = /\b(early|late|matinee|matinée)\b/i;
+/** Which of the day's showings a title names, if it does */
+function showingLabel(title: string): string | undefined {
+  return title.match(/\b(early|late|matinee|matinée)\b/i)?.[0].toLowerCase();
+}
+
+/** Some sources store a placeholder hour when they have only a date, and others just midnight */
+function hasNoTime(event: Pick<EventForDedup, 'startDate' | 'timeUnknown'>): boolean {
+  return event.timeUnknown || getTimeKey(event.startDate).endsWith('T00:00');
+}
 
 /**
  * Whether two rows' start times say they are different shows, not two listings of one: a matinee
  * and an evening performance, an early and a late set, a workshop and the show after it. Only a
- * gap of over an hour counts (sources mix up doors and showtime), and midnight is no time at all:
- * sources use it when they don't know. Beyond that a wrong time is common enough that two sources
- * still match on two title words, but one source doesn't list a single show at two times.
+ * gap of over an hour counts (sources mix up doors and showtime), and only between two known
+ * times. A wrong time is common enough that two sources still match on two title words, but one
+ * source doesn't list a single show at two times.
  */
 export function isSeparateShowing(event1: ShowingForDedup, event2: ShowingForDedup): boolean {
   const apart = Math.abs(event1.startDate.getTime() - event2.startDate.getTime());
   if (apart <= 60 * 60 * 1000) return false;
-  if ([event1, event2].some((event) => getTimeKey(event.startDate).endsWith('T00:00')))
-    return false;
+  if (hasNoTime(event1) || hasNoTime(event2)) return false;
   if (event1.source === event2.source) return true;
-  if (SHOWING_LABEL.test(event1.title) || SHOWING_LABEL.test(event2.title)) return true;
+  if (showingLabel(event1.title) !== showingLabel(event2.title)) return true;
   return (
     normalizeTitle(event1.title) !== normalizeTitle(event2.title) &&
     countTellingWords(event1, event2) < 2
@@ -462,9 +478,22 @@ function isVenueCalendarConflict(
   }
   if (!own1 && !own2) return false;
   if (event1.normTitle !== event2.normTitle && countTellingWords(event1, event2) === 0) return true;
-  const street1 = streetName(event1.location);
-  const street2 = streetName(event2.location);
+  const street1 = streetAddress(event1.location).name;
+  const street2 = streetAddress(event2.location).name;
   return Boolean(street1 && street2 && street1 !== street2);
+}
+
+/**
+ * One source doesn't list a single event at two addresses either: an organizer's bike rides and
+ * scavenger hunts start at the same hour in different towns. Only for one source, because two
+ * often have a venue's old and new address.
+ */
+function isElsewhere(event1: PreparedEventForDedup, event2: PreparedEventForDedup): boolean {
+  if (event1.source !== event2.source || event1.normTitle === event2.normTitle) return false;
+  if (event1.venueKey && event1.venueKey === event2.venueKey) return false;
+  const at1 = streetAddress(event1.location);
+  const at2 = streetAddress(event2.location);
+  return Boolean(at1.name && at2.name && (at1.name !== at2.name || at1.number !== at2.number));
 }
 
 /** Two rows that are never the same event, whatever the methods below make of their titles. */
@@ -472,6 +501,7 @@ function isConflict(event1: PreparedEventForDedup, event2: PreparedEventForDedup
   return (
     isMultiSiteLocationConflict(event1, event2) ||
     isVenueCalendarConflict(event1, event2) ||
+    isElsewhere(event1, event2) ||
     isSeparateShowing(event1, event2)
   );
 }
@@ -495,6 +525,13 @@ function hasKnownPrice(price: string | null): boolean {
   return price !== null && price !== 'Unknown';
 }
 
+// Sources that read one venue's (or theater group's) own site
+const OWN_SITE_SOURCES = new Set(
+  'VENUE_CALENDAR ASHEVILLE_MUSIC_HALL BMC_MUSEUM GREY_EAGLE HARRAHS KING_STREET LITTLE_ANIMALS MISFIT_IMPROV NC_STAGE ORANGE_PEEL PISGAH_BREWING STATIC_AGE STORY_PARLOR THEATER_ALLIANCE UDHARMA'.split(
+    ' '
+  )
+);
+
 /**
  * Choose which event to keep between two duplicates.
  * Returns the event to KEEP.
@@ -507,10 +544,16 @@ function chooseEventToKeep(event1: EventForDedup, event2: EventForDedup): EventF
   const e2IsPoster = event2.source === 'POSTER';
   if (e1IsPoster !== e2IsPoster) return e1IsPoster ? event2 : event1;
 
-  //    The venue's own calendar beats anyone's copy of it: copies have had the wrong
-  //    hour, or a placeholder midnight. mergeFields still takes their price and photo.
-  const e1IsVenue = event1.source === 'VENUE_CALENDAR';
-  const e2IsVenue = event2.source === 'VENUE_CALENDAR';
+  //    The start time isn't merged, so a row without one would lose it.
+  const e1NoTime = hasNoTime(event1);
+  const e2NoTime = hasNoTime(event2);
+  if (e1NoTime !== e2NoTime) return e1NoTime ? event2 : event1;
+
+  //    The venue's own site beats anyone's copy: copies have had the wrong hour, and one that
+  //    replaced the matinee would take the evening show too on the next run, being a second
+  //    source for it. mergeFields still takes their price and photo.
+  const e1IsVenue = OWN_SITE_SOURCES.has(event1.source ?? '');
+  const e2IsVenue = OWN_SITE_SOURCES.has(event2.source ?? '');
   if (e1IsVenue !== e2IsVenue) return e1IsVenue ? event1 : event2;
 
   const e1HasPrice = hasKnownPrice(event1.price);
@@ -638,22 +681,22 @@ export function mergeFields(
   return Object.keys(updates).length > 0 ? updates : undefined;
 }
 
+const EASTERN_MINUTE = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/New_York',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
 /**
  * Get time key in Eastern Time (America/New_York).
  * Format: YYYY-MM-DDTHH:MM
  */
 function getTimeKey(date: Date): string {
-  const formatter = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/New_York',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
-
-  const parts = formatter.formatToParts(date);
+  const parts = EASTERN_MINUTE.formatToParts(date);
   const get = (type: string) => parts.find((p) => p.type === type)?.value || '00';
 
   return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`;
@@ -764,8 +807,8 @@ export function findDuplicates(events: EventForDedup[]): DuplicateGroup[] {
 
       for (const event2 of candidates) {
         if (processed.has(event2.id)) continue;
-        // Checked against every row already in the group, so a third-party copy
-        // can't pull two branches into one group.
+        // Checked against every row already in the group, so a third-party copy can't pull two
+        // branches, or two showings, into one group.
         if (
           isConflict(event1, event2) ||
           duplicates.some(({ event }) => isConflict(event, event2))

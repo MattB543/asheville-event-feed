@@ -26,6 +26,25 @@ describe('checkGroups', () => {
     ]);
   });
 
+  it('keeps both performances when the model calls them copies of a third listing', () => {
+    const rows = [
+      row('noTime', { source: 'AVL_TODAY', timeUnknown: true }),
+      row('evening'),
+      row('matinee', { startDate: new Date('2026-12-23T20:00:00Z') }),
+    ];
+    const [checked] = checkGroups([group('noTime', 'matinee', 'evening')], rows);
+    expect(checked.remove).toEqual(['evening']);
+  });
+
+  it('removes nothing for a keeper at another venue', () => {
+    const elsewhere = row('elsewhere', {
+      title: 'Stand-Up Comedy',
+      organizer: 'The Orange Peel',
+      location: 'The Orange Peel, 101 Biltmore Ave, Asheville, NC',
+    });
+    expect(checkGroups([group('elsewhere', 'a')], [elsewhere, row('a')])).toEqual([]);
+  });
+
   it('removes a poster rather than the listing it copies', () => {
     const rows = [row('poster', { source: 'POSTER' }), row('listing'), row('other')];
     expect(checkGroups([group('poster', 'listing', 'other')], rows)).toEqual([

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { FoodTruck, FoodTrucksData, OpenHours, TruckStop } from '@/lib/food-trucks/types';
-import { mapPoints, periodsText, planDay, spotStatus } from './dayPlan';
-import type { RareTrucks } from './rare';
+import { dayCards, leadVisit } from './dayCards';
+import { planDay } from './dayPlan';
+import { formatHours } from './format';
 
 // 2026-12-18 is a Friday
 const truck = (key: string, hours: OpenHours[], closed?: { from: string; to: string }[]) =>
@@ -42,23 +43,23 @@ const data = (trucks: FoodTruck[], stops: TruckStop[] = []): FoodTrucksData => (
   updatedAt: null,
 });
 const at = (date: string, time: string) => ({ date, time });
+/** Each truck at its usual spot: its key, the hours of the visit it leads with, and that visit's state */
 const spotsAt = (trucks: FoodTruck[], date: string, time: string) => {
   const now = at(date, time);
   const plan = planDay(data(trucks), date, now);
-  return plan.spots.map((spot) => [
-    spot.truck.key,
-    periodsText(spot.periods),
-    spotStatus(spot, plan, now),
-  ]);
+  return dayCards(plan, new Map(trucks.map((t) => [t.key, t])), new Map()).map((card) => {
+    const { visit, state } = leadVisit(card, [35.6, -82.5], now, plan.holiday);
+    return [card.key, formatHours(visit.start, visit.end), state];
+  });
 };
 
 describe('after midnight', () => {
   it('keeps a usual spot open from last night, until it closes', () => {
     // Saturday, with hours of its own later
     expect(spotsAt([night], '2026-12-19', '00:30')).toEqual([['night', '10 PM–2 AM', 'open']]);
-    expect(spotsAt([night], '2026-12-19', '02:00')).toEqual([['night', '10 PM–2 AM', null]]);
+    expect(spotsAt([night], '2026-12-19', '02:00')).toEqual([['night', '10 PM–2 AM', 'later']]);
     // Sunday, with none
-    expect(spotsAt([night], '2026-12-20', '01:59')).toEqual([['night', '10 PM–2 AM', 'open']]);
+    expect(spotsAt([night], '2026-12-20', '01:59')).toEqual([['night', '10 PM–2 AM', 'closing']]);
     expect(spotsAt([night], '2026-12-20', '02:00')).toEqual([]);
   });
 
@@ -81,23 +82,18 @@ describe('after midnight', () => {
   });
 });
 
-describe('spotStatus', () => {
-  it('is over once every period has ended', () => {
-    const twice = truck('twice', [
-      ...lunch.usualSpot!.hours,
-      { day: 5, open: '17:00', close: '20:00' },
-    ]);
-    expect(spotsAt([lunch, twice], '2026-12-18', '15:00').map((spot) => spot[2])).toEqual([
-      'over',
-      null,
-    ]);
-    expect(spotsAt([twice], '2026-12-18', '20:00')[0][2]).toBe('over');
-  });
+describe('a usual spot with two stretches of hours', () => {
+  const twice = truck('twice', [
+    ...lunch.usualSpot!.hours,
+    { day: 5, open: '17:00', close: '20:00' },
+  ]);
 
-  it('says nothing about another day', () => {
-    const now = at('2026-12-18', '12:00');
-    const plan = planDay(data([lunch]), '2026-12-25', now);
-    expect(spotStatus(plan.spots[0], plan, now)).toBeNull();
+  it('leads with the stretch still to come, and is done once both have ended', () => {
+    expect(spotsAt([lunch, twice], '2026-12-18', '15:00').map((spot) => spot[2])).toEqual([
+      'done',
+      'later',
+    ]);
+    expect(spotsAt([twice], '2026-12-18', '20:00')[0][2]).toBe('done');
   });
 });
 
@@ -114,30 +110,5 @@ describe('truckCount', () => {
 
   it('leaves usual spots out on a holiday', () => {
     expect(counts('2026-12-25', [stop({ date: '2026-12-25' })])).toEqual([1, 1]);
-  });
-});
-
-describe('mapPoints', () => {
-  const trucks = [night, lunch, { ...lunch, key: 'rover', usualSpot: null } as FoodTruck];
-  const byKey = new Map(trucks.map((entry) => [entry.key, entry]));
-  const visit = (date: string) => stop({ date });
-  const pointsOn = (date: string, visits = [visit(date)], rare: RareTrucks = new Map()) =>
-    mapPoints(planDay(data(trucks, visits), date, at('2026-12-17', '12:00')), byKey, rare);
-
-  it('says what each truck serves, and trucks at one spot share a pin', () => {
-    expect(pointsOn('2026-12-18')).toMatchObject([
-      { name: 'Pub', hasStop: true, trucks: [{ name: 'Rover', serves: 'Hot dogs' }] },
-      { hasStop: false, trucks: [{ name: 'lunch', serves: 'Hot dogs' }, { name: 'night' }] },
-    ]);
-  });
-
-  it('marks the pin of a rare truck on a visit', () => {
-    const visits = [visit('2026-12-18')];
-    const points = pointsOn('2026-12-18', visits, new Map([['rover', visits]]));
-    expect(points.map((point) => point.rare)).toEqual([true, false]);
-  });
-
-  it('leaves usual spots off on a holiday', () => {
-    expect(pointsOn('2026-12-25').map((point) => point.name)).toEqual(['Pub']);
   });
 });

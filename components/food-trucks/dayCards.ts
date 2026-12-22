@@ -1,0 +1,144 @@
+import {
+  addDays,
+  isOver,
+  isStopOpenNow,
+  weekdayOf,
+  type EasternNow,
+} from '@/lib/food-trucks/hours';
+import type { FoodTruck, TruckCategory, TruckStop } from '@/lib/food-trucks/types';
+import type { DayPlan } from './dayPlan';
+import { formatHours, formatTime } from './format';
+import { isRareVisit, type RareTrucks } from './rare';
+
+export type Point = [number, number];
+
+/** One place a truck is at on the day: a stop, or a stretch of hours at its usual spot */
+export interface Visit {
+  date: string;
+  start: string | null;
+  end: string | null;
+  place: TruckStop['place'];
+  /** False at the usual spot */
+  isStop: boolean;
+  rare: boolean;
+  sources: TruckStop['sources'];
+}
+
+/** A truck on the day, with every place it's at */
+export interface DayCard {
+  key: string;
+  name: string;
+  truck: FoodTruck | null;
+  category: TruckCategory;
+  visits: Visit[];
+}
+
+export type VisitState = 'open' | 'closing' | 'later' | 'unknown' | 'done';
+
+/** A truck's card. A second truck of the same business ("Master BBQ (RAD Brewing)") shares it. */
+export const cardName = (name: string) => name.replace(/\s*\([^)]*\)$/, '');
+
+/** One card per truck: a truck at two places that day is one card, not two */
+export function dayCards(plan: DayPlan, trucksByKey: Map<string, FoodTruck>, rare: RareTrucks) {
+  const cards = new Map<string, DayCard>();
+  const add = (key: string, name: string, truck: FoodTruck | null, visit: Visit) => {
+    const card = cards.get(key);
+    if (card) card.visits.push(visit);
+    else {
+      const category = truck?.category ?? 'Everything else';
+      cards.set(key, { key, name, truck, category, visits: [visit] });
+    }
+  };
+  for (const { stops } of plan.places) {
+    for (const stop of stops) {
+      const truck = (stop.truckKey && trucksByKey.get(stop.truckKey)) || null;
+      const name = cardName(truck?.name ?? stop.truckName);
+      add(name, name, truck, {
+        date: stop.date,
+        start: stop.start,
+        end: stop.end,
+        place: stop.place,
+        isStop: true,
+        rare: isRareVisit(rare, stop),
+        sources: stop.sources,
+      });
+    }
+  }
+  const weekday = weekdayOf(plan.date);
+  for (const { truck, spot, periods } of plan.spots) {
+    for (const period of periods) {
+      add(cardName(truck.name), cardName(truck.name), truck, {
+        // Today's list also has last night's hours that run past midnight
+        date: period.day === weekday ? plan.date : addDays(plan.date, -1),
+        start: period.open,
+        end: period.close,
+        place: { key: null, ...spot },
+        isStop: false,
+        rare: false,
+        sources: [],
+      });
+    }
+  }
+  return [...cards.values()];
+}
+
+const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+
+/** Where a visit stands at `now`, in the words its card shows */
+export function visitStatus(
+  visit: Visit,
+  now: EasternNow,
+  holiday: boolean
+): { state: VisitState; label: string } {
+  const hours = formatHours(visit.start, visit.end);
+  // A usual spot's posted hours often don't hold on a holiday
+  if (holiday && !visit.isStop) return { state: 'unknown', label: 'Holiday: check first' };
+  if (visit.date > now.date) return { state: 'later', label: hours ?? 'Time not listed' };
+  if (isStopOpenNow(visit, now)) {
+    // Past midnight the end is tomorrow's clock
+    const end =
+      minutes(visit.end!) + (visit.end! <= visit.start! && visit.date === now.date ? 1440 : 0);
+    const left = end - minutes(now.time);
+    return left <= 60
+      ? { state: 'closing', label: `Closes in ${left} min` }
+      : { state: 'open', label: `Open till ${formatTime(visit.end!)}` };
+  }
+  if (isOver(visit, now)) return { state: 'done', label: 'Done for today' };
+  if (!visit.start) return { state: 'unknown', label: 'Time not listed' };
+  return { state: 'later', label: `Opens ${formatTime(visit.start)}` };
+}
+
+export const isServing = (state: VisitState) => state === 'open' || state === 'closing';
+
+/** Miles between two points, as the crow flies */
+export function milesBetween(a: Point, b: Point): number {
+  const rad = Math.PI / 180;
+  const dLat = (b[0] - a[0]) * rad;
+  const dLng = (b[1] - a[1]) * rad;
+  const x =
+    Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * 3958.8 * Math.asin(Math.sqrt(x));
+}
+
+export const visitMiles = ({ place }: Visit, from: Point) =>
+  place.lat === null || place.lng === null ? null : milesBetween(from, [place.lat, place.lng]);
+
+/** '0.8 mi', '13 mi' */
+export const formatMiles = (miles: number) =>
+  miles < 10 ? `${miles.toFixed(1)} mi` : `${Math.round(miles)} mi`;
+
+/** The visit a card leads with: the nearest one that isn't over, else the nearest */
+export function leadVisit(card: DayCard, from: Point, now: EasternNow, holiday: boolean) {
+  const ranked = card.visits
+    .map((visit) => ({
+      visit,
+      miles: visitMiles(visit, from),
+      ...visitStatus(visit, now, holiday),
+    }))
+    .sort(
+      (a, b) =>
+        Number(a.state === 'done') - Number(b.state === 'done') ||
+        (a.miles ?? Infinity) - (b.miles ?? Infinity)
+    );
+  return ranked[0];
+}

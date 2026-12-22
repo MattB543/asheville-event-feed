@@ -39,7 +39,7 @@ function clock(time: string): [string, string] {
   return [text, hour < 12 ? 'AM' : 'PM'];
 }
 
-const formatTime = (time: string) => (time === '00:00' ? 'midnight' : clock(time).join(' '));
+export const formatTime = (time: string) => (time === '00:00' ? 'midnight' : clock(time).join(' '));
 
 /** '4–8 PM', '11 AM–8 PM', 'From 4 PM', 'Until 8 PM'; null when neither time is known */
 export function formatHours(start: string | null, end: string | null): string | null {

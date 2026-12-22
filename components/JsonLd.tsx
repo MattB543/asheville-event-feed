@@ -81,27 +81,10 @@ export function JsonLd() {
     provider: { '@id': ORGANIZATION_ID },
   };
 
-  const breadcrumbSchema = {
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      {
-        '@type': 'ListItem',
-        position: 1,
-        name: 'Home',
-        item: SITE_URL,
-      },
-    ],
-  };
-
   const graph = {
     '@context': 'https://schema.org',
-    '@graph': [
-      organizationSchema,
-      websiteSchema,
-      webApplicationSchema,
-      webApiSchema,
-      breadcrumbSchema,
-    ],
+    // No breadcrumbs here: Google wants at least two levels, so a page with a trail adds its own
+    '@graph': [organizationSchema, websiteSchema, webApplicationSchema, webApiSchema],
   };
 
   return (

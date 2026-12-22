@@ -4,27 +4,27 @@ import Header from '@/components/Header';
 import FooterCredit from '@/components/FooterCredit';
 import GroupDirectory from '@/components/groups/GroupDirectory';
 import { getGroupDirectory, type GroupDirectoryEntry } from '@/lib/db/queries/groups';
-import { SITE_URL } from '@/lib/seo/site';
+import { buildBreadcrumbs } from '@/lib/seo/groupSeo';
+import { SITE_OPEN_GRAPH, SITE_URL } from '@/lib/seo/site';
+
 const pageUrl = `${SITE_URL}/groups`;
+const title = 'Asheville Groups, Clubs & Meetups';
 const description =
-  'Clubs, circles, jams and crews around Asheville that meet again and again, with their upcoming events.';
+  'Find your people in Asheville, NC: hiking groups, book clubs, music jams, game nights, support groups and more that meet again and again, with their next events.';
+
+const breadcrumbs = {
+  '@context': 'https://schema.org',
+  ...buildBreadcrumbs(SITE_URL, [{ name: 'Groups', path: '/groups' }]),
+};
 
 export const metadata: Metadata = {
-  title: 'Groups',
+  title,
   description,
   alternates: { canonical: pageUrl },
-  openGraph: {
-    type: 'website',
-    url: pageUrl,
-    title: 'Groups',
-    description,
-    siteName: 'AVL GO',
-    locale: 'en_US',
-    images: [{ url: '/avlgo-og.png', width: 1200, height: 630, alt: 'AVL GO' }],
-  },
+  openGraph: { ...SITE_OPEN_GRAPH, url: pageUrl, title, description },
   twitter: {
     card: 'summary_large_image',
-    title: 'Groups',
+    title,
     description,
     images: ['/avlgo-og.png'],
     creator: '@mattbrooksxyz',
@@ -49,11 +49,17 @@ export default async function GroupsPage() {
 
   return (
     <main className="min-h-screen flex flex-col bg-gray-50 dark:bg-gray-950">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbs).replace(/</g, '\\u003c') }}
+      />
       <Header activeTab="groups" />
 
       <div className="flex-grow">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-6 pb-10">
-          <h1 className="text-lg sm:text-2xl font-bold text-gray-900 dark:text-gray-100">Groups</h1>
+          <h1 className="text-lg sm:text-2xl font-bold text-gray-900 dark:text-gray-100">
+            Asheville groups and clubs
+          </h1>
           <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
             Clubs, circles, jams and crews around Asheville that meet again and again.
             {groups.length > 0 && (

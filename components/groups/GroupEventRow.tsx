@@ -6,11 +6,17 @@ interface GroupEventRowProps {
   event: GroupEventRowData;
   /** Past events: grey date badge instead of the brand one. */
   past?: boolean;
+  /** Off for the later dates of a repeating event, whose summaries say much the same. */
+  showSummary?: boolean;
 }
 
-/** One event on a group page: date badge, title, "when · venue". Render inside a <ul>. */
-export default function GroupEventRow({ event, past = false }: GroupEventRowProps) {
-  const meta = event.venue ? `${event.whenLabel} · ${event.venue}` : event.whenLabel;
+/** One event on a group page: date badge, title, "when · venue · price". Render inside a <ul>. */
+export default function GroupEventRow({
+  event,
+  past = false,
+  showSummary = false,
+}: GroupEventRowProps) {
+  const meta = [event.whenLabel, event.venue, event.price].filter(Boolean).join(' · ');
 
   return (
     <li>
@@ -60,6 +66,11 @@ export default function GroupEventRow({ event, past = false }: GroupEventRowProp
             )}
             {meta}
           </p>
+          {showSummary && event.summary && (
+            <p className="mt-1 text-sm text-gray-600 dark:text-gray-400 line-clamp-2">
+              {event.summary}
+            </p>
+          )}
         </div>
 
         <ChevronRight

@@ -1,8 +1,12 @@
 import { unstable_cache } from 'next/cache';
-import { and, asc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { events, groups } from '@/lib/db/schema';
 import { eventMatchKey, prefilterValues } from '@/lib/groups/matchKeys';
+import { GROUP_UPCOMING_VISIBLE, hasStarted } from '@/lib/groups/pageEvents';
+import { hasNoTime } from '@/lib/utils/deduplication';
+import { FACEBOOK_CDN_LIKE, nextImageSrc } from '@/lib/utils/eventImages';
+import { cleanAshevilleFromSummary, cleanMarkdown } from '@/lib/utils/parsers';
 import { generateEventSlug } from '@/lib/utils/slugify';
 import {
   getStartOfTodayEastern,
@@ -27,6 +31,15 @@ import { liveEvent } from '@/lib/db/liveEvent';
 /** How many past events a group page lists before "and N more". */
 export const GROUP_PAST_EVENT_LIMIT = 50;
 
+/** How many of the newest past events to look through for a picture of the group. */
+const GROUP_PAST_IMAGE_LOOKBACK = 12;
+
+/** A group whose last event was longer ago than this has gone quiet, whatever its schedule says. */
+const GROUP_QUIET_MS = 90 * 24 * 60 * 60 * 1000;
+
+/** When the page itself last changed enough to be worth a fresh crawl (sitemap lastmod). */
+const GROUP_PAGE_REVISED = new Date('2026-12-22T00:00:00Z');
+
 const GROUP_CACHE_OPTIONS = { tags: ['events', 'groups'], revalidate: 3600 };
 
 /**
@@ -34,7 +47,7 @@ const GROUP_CACHE_OPTIONS = { tags: ['events', 'groups'], revalidate: 3600 };
  * otherwise the wrapper's source text plus these parts, which a change to the query never touches,
  * so entries written by the old code would keep being served until they expire.
  */
-const GROUP_CACHE_SHAPE = 'v3';
+const GROUP_CACHE_SHAPE = 'v7';
 
 const EASTERN = 'America/New_York';
 
@@ -95,6 +108,9 @@ const timeFormat = new Intl.DateTimeFormat('en-US', {
   minute: '2-digit',
 });
 
+/** When the event starts, or null when only its day is known. */
+const knownStart = (event: CandidateEvent) => (hasNoTime(event) ? null : event.startDate);
+
 /** Today's and tomorrow's Eastern dates as YYYY-MM-DD. Taken once per query, like the cutoff. */
 interface EasternDays {
   today: string;
@@ -120,11 +136,6 @@ function relativeDayLabel(date: Date, days: EasternDays): string | null {
 /** "Today" / "Tomorrow" / "Thu, Oct 2" */
 function nextEventLabel(date: Date, days: EasternDays): string {
   return relativeDayLabel(date, days) ?? weekdayDateFormat.format(date);
-}
-
-/** "Aug 2026" */
-function lastEventLabel(date: Date): string {
-  return monthYearFormat.format(date);
 }
 
 /**
@@ -154,6 +165,7 @@ export interface CandidateEvent {
   startDate: Date;
   timeUnknown: boolean | null;
   location: string | null;
+  updatedAt: Date | null;
 }
 
 /** Map every match key to the group that owns it (the builder guarantees exactly one owner). */
@@ -182,6 +194,7 @@ export async function fetchCandidateEvents(keys: string[]): Promise<CandidateEve
       startDate: events.startDate,
       timeUnknown: events.timeUnknown,
       location: events.location,
+      updatedAt: events.updatedAt,
     })
     .from(events)
     .where(and(liveEvent, groupEventPrefilter(keys)));
@@ -242,7 +255,7 @@ export async function queryGroupDirectory(): Promise<GroupDirectoryEntry[]> {
     if (!group) continue;
 
     const entry = stats.get(group.slug) ?? { upcoming: 0, past: 0, next: null, last: null };
-    if (event.startDate >= cutoff) {
+    if (event.startDate >= cutoff && !hasStarted(knownStart(event))) {
       entry.upcoming += 1;
       if (!entry.next || event.startDate < entry.next) entry.next = event.startDate;
     } else {
@@ -263,7 +276,7 @@ export async function queryGroupDirectory(): Promise<GroupDirectoryEntry[]> {
       upcomingCount: entry?.upcoming ?? 0,
       pastCount: entry?.past ?? 0,
       nextEventLabel: entry?.next ? nextEventLabel(entry.next, days) : null,
-      lastEventLabel: entry?.last ? lastEventLabel(entry.last) : null,
+      lastEventLabel: entry?.last ? monthYearFormat.format(entry.last) : null,
     };
   });
 }
@@ -296,7 +309,17 @@ export interface GroupEventRowData {
    * weekday. Past: "Thu, Aug 14, 2025".
    */
   whenLabel: string;
+  /** The same with the date in it, for where there's no date badge: "Tomorrow, Oct 3 · 7:00 PM". */
+  fullWhenLabel: string;
   venue: string | null;
+  /** When it starts; null when the source gave only a date. */
+  startsAt: string | null;
+  /** "Free" or "$12"; null when unknown, and wherever `summary` is. */
+  price: string | null;
+  /** One or two sentences; null on past events and those past GROUP_UPCOMING_VISIBLE. */
+  summary: string | null;
+  /** Its own picture, when it has one that loads here; null wherever `summary` is. */
+  imageUrl: string | null;
 }
 
 export interface GroupPageData {
@@ -304,10 +327,13 @@ export interface GroupPageData {
   name: string;
   description: string | null;
   category: string;
+  /** Only http(s) links, and null when it's just the Meetup page again. */
   website: string | null;
   meetupUrl: string | null;
   schedule: string | null;
   homeBase: string | null;
+  /** A picture from its next event that has one, or else its latest past one. */
+  image: string | null;
   /** Ascending. */
   upcoming: GroupEventRowData[];
   /** Newest first, capped at GROUP_PAST_EVENT_LIMIT. */
@@ -316,24 +342,81 @@ export interface GroupPageData {
   pastTotal: number;
   /** Most recent past event, "Aug 14, 2025"; null when no past event is on record. */
   lastEventLabel: string | null;
+  /** "Aug 2025" when the most recent past event was months ago, else null. */
+  quietSince: string | null;
+}
+
+interface EventDetails {
+  price: string | null;
+  summary: string;
+  imageUrl: string | null;
+}
+
+/** The longer fields, read only for the few events that show them. */
+async function fetchEventDetails(ids: string[]): Promise<Map<string, EventDetails>> {
+  if (ids.length === 0) return new Map();
+  const rows = await db
+    .select({
+      id: events.id,
+      price: events.price,
+      aiSummary: events.aiSummary,
+      imageUrl: events.imageUrl,
+    })
+    .from(events)
+    .where(inArray(events.id, ids));
+  return new Map(
+    rows.map((row) => [
+      row.id,
+      {
+        // "Unknown" and "Ticketed" tell a visitor nothing
+        price: row.price && /^(free|\$\s*\d)/i.test(row.price.trim()) ? row.price.trim() : null,
+        summary: cleanAshevilleFromSummary(cleanMarkdown(row.aiSummary)).trim(),
+        imageUrl: nextImageSrc(row.imageUrl),
+      },
+    ])
+  );
+}
+
+/** Facebook's own image links stop working within days, so a past event's is dead by now. */
+const FACEBOOK_CDN = FACEBOOK_CDN_LIKE.replaceAll('%', '');
+
+/** The links come from a research pass, so anything that isn't http(s) is dropped. */
+function httpUrl(value: string | null): string | null {
+  return value && /^https?:\/\//i.test(value.trim()) ? value.trim() : null;
+}
+
+function sameUrl(a: string, b: string): boolean {
+  const normalize = (url: string) => url.toLowerCase().replace(/\/+$/, '');
+  return normalize(a) === normalize(b);
 }
 
 /** `days` is only read for upcoming rows; past rows always carry the full date. */
-function toRow(event: CandidateEvent, isPast: boolean, days: EasternDays): GroupEventRowData {
-  const whenLabel = isPast
-    ? weekdayDateYearFormat.format(event.startDate)
-    : `${relativeDayLabel(event.startDate, days) ?? weekdayFormat.format(event.startDate)} · ${
-        event.timeUnknown ? 'Time TBD' : timeFormat.format(event.startDate)
-      }`;
+function toRow(
+  event: CandidateEvent,
+  isPast: boolean,
+  days: EasternDays,
+  details?: EventDetails
+): GroupEventRowData {
+  const start = knownStart(event);
+  const monthLabel = monthFormat.format(event.startDate);
+  const dayLabel = dayFormat.format(event.startDate);
+  const pastLabel = weekdayDateYearFormat.format(event.startDate);
+  const day = relativeDayLabel(event.startDate, days) ?? weekdayFormat.format(event.startDate);
+  const time = start ? timeFormat.format(start) : 'Time TBD';
 
   return {
     id: event.id,
     href: `/events/${generateEventSlug(event.title, event.startDate, event.id)}`,
     title: event.title.trim(),
-    monthLabel: monthFormat.format(event.startDate),
-    dayLabel: dayFormat.format(event.startDate),
-    whenLabel,
+    monthLabel,
+    dayLabel,
+    whenLabel: isPast ? pastLabel : `${day} · ${time}`,
+    fullWhenLabel: isPast ? pastLabel : `${day}, ${monthLabel} ${dayLabel} · ${time}`,
     venue: venueName(event.location),
+    startsAt: start?.toISOString() ?? null,
+    price: details?.price ?? null,
+    summary: details?.summary || null,
+    imageUrl: details?.imageUrl ?? null,
   };
 }
 
@@ -377,19 +460,42 @@ export async function queryGroupPage(slug: string): Promise<GroupPageData | null
     // Newest first; ties keep ascending id like everywhere else.
     .sort((a, b) => b.startDate.getTime() - a.startDate.getTime() || byStartThenId(a, b));
 
+  // Today's come on top of the visible ten: the page sets them aside once they've started
+  const todayCount = upcomingEvents.filter(
+    ({ startDate }) => getDateStringEastern(startDate) === days.today
+  ).length;
+  const shownUpcoming = upcomingEvents.slice(0, todayCount + GROUP_UPCOMING_VISIBLE);
+  const recentPast = pastEvents.slice(0, GROUP_PAST_IMAGE_LOOKBACK);
+  const details = await fetchEventDetails([...shownUpcoming, ...recentPast].map(({ id }) => id));
+
+  const pictures = [
+    ...shownUpcoming.map(({ id }) => details.get(id)?.imageUrl),
+    ...recentPast
+      .map(({ id }) => details.get(id)?.imageUrl)
+      .filter((url) => !url?.includes(FACEBOOK_CDN)),
+  ];
+
+  const lastDate = pastEvents.at(0)?.startDate;
+  const isQuiet = lastDate && Date.now() - lastDate.getTime() > GROUP_QUIET_MS;
+
+  const meetupUrl = httpUrl(group.meetupUrl);
+  const website = httpUrl(group.website);
+
   return {
     slug: group.slug,
     name: group.name,
     description: group.description,
     category: group.category,
-    website: group.website,
-    meetupUrl: group.meetupUrl,
+    website: website && !(meetupUrl && sameUrl(website, meetupUrl)) ? website : null,
+    meetupUrl,
     schedule: group.schedule,
     homeBase: group.homeBase,
-    upcoming: upcomingEvents.map((event) => toRow(event, false, days)),
+    image: pictures.find((url) => !!url) ?? null,
+    upcoming: upcomingEvents.map((event) => toRow(event, false, days, details.get(event.id))),
     past: pastEvents.slice(0, GROUP_PAST_EVENT_LIMIT).map((event) => toRow(event, true, days)),
     pastTotal: pastEvents.length,
-    lastEventLabel: pastEvents[0] ? dateYearFormat.format(pastEvents[0].startDate) : null,
+    lastEventLabel: lastDate ? dateYearFormat.format(lastDate) : null,
+    quietSince: isQuiet ? monthYearFormat.format(lastDate) : null,
   };
 }
 
@@ -405,11 +511,28 @@ export function getGroupPage(slug: string): Promise<GroupPageData | null> {
 // Sitemap
 // ---------------------------------------------------------------------------
 
-/** Every non-hidden group page, with when its listing last changed. */
+/** Every non-hidden group page, with when it last changed: its own details, or one of its events. */
 export async function queryGroupSitemapEntries(): Promise<{ slug: string; updatedAt: Date }[]> {
-  return db
-    .select({ slug: groups.slug, updatedAt: groups.updatedAt })
+  const rows = await db
+    .select({ slug: groups.slug, updatedAt: groups.updatedAt, matchKeys: groups.matchKeys })
     .from(groups)
     .where(eq(groups.hidden, false))
     .orderBy(asc(groups.slug));
+
+  const groupByKey = indexKeys(rows);
+  const changed = new Map(
+    rows.map(({ slug, updatedAt }) => [
+      slug,
+      updatedAt > GROUP_PAGE_REVISED ? updatedAt : GROUP_PAGE_REVISED,
+    ])
+  );
+  for (const event of await fetchCandidateEvents([...groupByKey.keys()])) {
+    const key = eventMatchKey(event);
+    const slug = key ? groupByKey.get(key)?.slug : undefined;
+    if (!slug || !event.updatedAt) continue;
+    if (event.updatedAt > (changed.get(slug) ?? GROUP_PAGE_REVISED)) {
+      changed.set(slug, event.updatedAt);
+    }
+  }
+  return [...changed].map(([slug, updatedAt]) => ({ slug, updatedAt }));
 }

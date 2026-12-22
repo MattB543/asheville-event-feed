@@ -7,7 +7,7 @@ import { sql } from 'drizzle-orm';
 import { assertTestDatabase, TEST_DATABASE_URL } from '../database';
 import setup from '../dbGlobalSetup';
 import { db, closeDb } from '../../lib/db';
-import { events } from '../../lib/db/schema';
+import { events, groups } from '../../lib/db/schema';
 
 // Evenings in the coming days: 23:00 UTC is 7 PM Eastern for most of the year
 const daysFromNow = (days: number) => {
@@ -60,6 +60,35 @@ const SAMPLE_EVENTS = [
   },
 ];
 
+// The bluegrass group owns two of the events above; the others have none, like most of the directory
+const SAMPLE_GROUPS = [
+  {
+    slug: 'sample-bluegrass-pickers',
+    name: 'Sample Bluegrass Pickers',
+    description: 'A weekly bluegrass jam for fiddle and banjo players.',
+    category: 'music_dance',
+    homeBase: 'Jack of the Wood, Asheville',
+    website: 'https://example.com/pickers',
+    matchKeys: ['series:sample bluegrass jam|avl go tests', 'series:sample past concert|avl go tests'],
+  },
+  {
+    slug: 'sample-fiddle-circle',
+    name: 'Sample Fiddle Circle',
+    description: 'Old-time fiddle and banjo players trading tunes.',
+    category: 'music_dance',
+    homeBase: 'Black Mountain',
+    matchKeys: [],
+  },
+  {
+    slug: 'sample-chess-club',
+    name: 'Sample Chess Club',
+    description: 'Casual chess games.',
+    category: 'games_hobbies',
+    homeBase: 'Asheville',
+    matchKeys: [],
+  },
+];
+
 async function prepare() {
   // Run by hand without TEST_DATABASE_URL, `db` would otherwise use .env's database and empty it
   assertTestDatabase(TEST_DATABASE_URL);
@@ -68,7 +97,7 @@ async function prepare() {
   // The last run's cached feed would outlive the reseed (its ids no longer exist)
   rmSync('.next/cache/fetch-cache', { recursive: true, force: true });
   await setup();
-  await db.execute(sql`TRUNCATE events CASCADE`);
+  await db.execute(sql`TRUNCATE events, groups CASCADE`);
   await db.insert(events).values(
     SAMPLE_EVENTS.map((event, i) => ({
       id: event.id,
@@ -88,6 +117,9 @@ async function prepare() {
       lastSeenAt: new Date(),
     }))
   );
+  await db
+    .insert(groups)
+    .values(SAMPLE_GROUPS.map((group) => ({ ...group, directoryKey: `c:${group.slug}` })));
   await closeDb();
 }
 

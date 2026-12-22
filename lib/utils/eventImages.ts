@@ -38,3 +38,12 @@ export function hasRealEventImage(imageUrl: string | null | undefined): boolean 
 export function hasLoadableEventImage(imageUrl: string | null | undefined): imageUrl is string {
   return hasRealEventImage(imageUrl) && !imageUrl!.includes('mountainx.com');
 }
+
+/** The picture's address if next/image takes it: it throws on some, which fails the whole page. */
+export function nextImageSrc(imageUrl: string | null): string | null {
+  if (!hasLoadableEventImage(imageUrl)) return null;
+  // Library events store "//host/path"
+  const src = imageUrl.startsWith('//') ? `https:${imageUrl}` : imageUrl;
+  if (src.startsWith('/')) return src.includes('?') ? null : src;
+  return /^https?:\/\//i.test(src) && URL.canParse(src) ? src : null;
+}

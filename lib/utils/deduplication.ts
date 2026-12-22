@@ -433,7 +433,7 @@ function showingLabel(title: string): string | undefined {
 }
 
 /** Some sources store a placeholder hour when they have only a date, and others just midnight */
-function hasNoTime(event: Pick<EventForDedup, 'startDate' | 'timeUnknown'>): boolean {
+export function hasNoTime(event: Pick<EventForDedup, 'startDate' | 'timeUnknown'>): boolean {
   return event.timeUnknown || getTimeKey(event.startDate).endsWith('T00:00');
 }
 

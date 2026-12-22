@@ -4,17 +4,18 @@ import { useState } from 'react';
 import Image from 'next/image';
 import IntentLink from './IntentLink';
 import type { DiscoverPick } from '@/lib/events/discoverPicks';
+import { nextImageSrc } from '@/lib/utils/eventImages';
 
 // The `data-ph-capture-attribute-discover` names tell these links apart in PostHog
 
-/** A slim row above an event's picture, for visitors who never scroll as far as the card */
-export function DiscoverBar() {
+/** A slim row at the top of the page, for visitors who never scroll as far as the card */
+export function DiscoverBar({ className = 'px-4 sm:px-0 -mt-2 mb-2' }: { className?: string }) {
   const link =
     'py-2 text-sm font-medium text-brand-600 dark:text-brand-400 hover:text-brand-700 dark:hover:text-brand-300';
   return (
     <nav
       aria-label="More events"
-      className="flex justify-between sm:justify-start sm:gap-6 px-4 sm:px-0 -mt-2 mb-2"
+      className={`flex justify-between sm:justify-start sm:gap-6 ${className}`}
     >
       <IntentLink href="/events" className={link} data-ph-capture-attribute-discover="bar_all">
         All Asheville events
@@ -30,7 +31,7 @@ export function DiscoverBar() {
   );
 }
 
-/** Points someone on a single event's page to the two lists */
+/** Points someone on a single event's or group's page to the two lists */
 export function DiscoverCard({
   title,
   picks = [],
@@ -106,7 +107,7 @@ export function DiscoverCard({
 
 function PickImage({ src }: { src: string | null }) {
   const [failed, setFailed] = useState(false);
-  const shown = src && !failed ? src : '/asheville-default.jpg';
+  const shown = (!failed && nextImageSrc(src)) || '/asheville-default.jpg';
   return (
     <span className="relative h-14 w-14 shrink-0 overflow-hidden rounded-md bg-gray-200 dark:bg-gray-800">
       <Image
@@ -115,7 +116,6 @@ function PickImage({ src }: { src: string | null }) {
         fill
         sizes="112px"
         className="object-cover"
-        unoptimized={shown.startsWith('data:')}
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
       />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pickDiscoverEvents } from './discoverPicks';
+import { pickDiscoverEvents, withoutPicks } from './discoverPicks';
 
 const NOW = new Date('2026-12-21T17:00:00Z');
 
@@ -128,11 +128,46 @@ describe('pickDiscoverEvents', () => {
     ]);
   });
 
+  it("never suggests an upcoming event's own other dates, nor calls another one better", () => {
+    const picks = pickDiscoverEvents({
+      eventId: 'viewed',
+      upcomingTitle: 'Karaoke Night',
+      similar: [
+        event('Karaoke Night', '2026-12-29T23:00:00Z', { similarity: 0.99 }),
+        event('Beer Choir', '2026-12-27T23:00:00Z', { similarity: 0.9 }),
+        event('Lindy Focus', '2026-12-28T23:00:00Z', { score: 20 }),
+      ],
+      top30: [
+        event('Karaoke  night', '2026-12-30T23:00:00Z'),
+        event('Avett', '2027-01-01T01:00:00Z'),
+      ],
+      now: NOW,
+    });
+    expect(picks.map(({ reason, title }) => `${title}: ${reason}`)).toEqual([
+      'Beer Choir: Most like this one',
+      'Lindy Focus: You might also like',
+      'Avett: #2 in the next 30 days',
+    ]);
+  });
+
   it('gives no picture for one that will not load here', () => {
     const [pick] = run(
       [event('MX', '2026-12-24T23:00:00Z', { imageUrl: 'https://mountainx.com/a.jpg' })],
       []
     );
     expect(pick.imageUrl).toBeNull();
+  });
+});
+
+describe('withoutPicks', () => {
+  it('drops every date of a suggested event, but not its namesake at another venue', () => {
+    const soonest = event('Open Mic', '2026-12-24T23:00:00Z', { similarity: 0.9 });
+    const later = event('Open Mic', '2026-12-31T23:00:00Z');
+    const elsewhere = event('Open Mic', '2026-12-25T23:00:00Z', {
+      location: 'The Odd, 1045 Haywood Rd, Asheville, NC',
+    });
+    const similar = [soonest, later, elsewhere];
+    const picks = run([soonest, later], []);
+    expect(withoutPicks(similar, picks)).toEqual([elsewhere]);
   });
 });

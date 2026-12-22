@@ -254,7 +254,13 @@ export default function EventPageClient({
             </p>
           }
           afterDescription={
-            isUpcoming && <DiscoverCard title="More events around Asheville" className="mt-6" />
+            isUpcoming && (
+              <DiscoverCard
+                title="More events around Asheville"
+                picks={discoverPicks}
+                className="mt-6"
+              />
+            )
           }
           className="mb-8"
         />

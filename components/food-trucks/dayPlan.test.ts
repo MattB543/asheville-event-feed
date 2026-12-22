@@ -41,6 +41,7 @@ const data = (trucks: FoodTruck[], stops: TruckStop[] = []): FoodTrucksData => (
   trucks,
   stops,
   updatedAt: null,
+  logos: {},
 });
 const at = (date: string, time: string) => ({ date, time });
 /** Each truck at its usual spot: its key, the hours of the visit it leads with, and that visit's state */
@@ -56,10 +57,10 @@ const spotsAt = (trucks: FoodTruck[], date: string, time: string) => {
 describe('after midnight', () => {
   it('keeps a usual spot open from last night, until it closes', () => {
     // Saturday, with hours of its own later
-    expect(spotsAt([night], '2026-12-19', '00:30')).toEqual([['night', '10 PM–2 AM', 'open']]);
-    expect(spotsAt([night], '2026-12-19', '02:00')).toEqual([['night', '10 PM–2 AM', 'later']]);
+    expect(spotsAt([night], '2026-12-19', '00:30')).toEqual([['night', '10 PM-2 AM', 'open']]);
+    expect(spotsAt([night], '2026-12-19', '02:00')).toEqual([['night', '10 PM-2 AM', 'later']]);
     // Sunday, with none
-    expect(spotsAt([night], '2026-12-20', '01:59')).toEqual([['night', '10 PM–2 AM', 'closing']]);
+    expect(spotsAt([night], '2026-12-20', '01:59')).toEqual([['night', '10 PM-2 AM', 'closing']]);
     expect(spotsAt([night], '2026-12-20', '02:00')).toEqual([]);
   });
 

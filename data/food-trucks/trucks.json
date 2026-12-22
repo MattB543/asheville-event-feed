@@ -10,6 +10,7 @@
     "instagramUrl": "https://www.instagram.com/abbiocco_nc/",
     "facebookUrl": "https://www.facebook.com/profile.php?id=100094357962857",
     "orderUrl": "https://abbiocco-nc.square.site",
+    "phone": "828-900-7703",
     "usualSpot": {
       "name": "Peri Social House",
       "address": "406 W State St",
@@ -83,6 +84,7 @@
     "instagramUrl": "https://www.instagram.com/ahaaraindiankitchen/",
     "facebookUrl": "https://www.facebook.com/ahaaraindiankitchen",
     "orderUrl": null,
+    "phone": "828-424-6393",
     "usualSpot": {
       "name": "1417 Patton Avenue",
       "address": "1417 Patton Ave",
@@ -177,6 +179,7 @@
     "instagramUrl": "https://www.instagram.com/bensbackdraftbbq1/",
     "facebookUrl": "https://www.facebook.com/154644791871804",
     "orderUrl": null,
+    "phone": "828-400-6334",
     "usualSpot": null,
     "rare": "Visits from Waynesville",
     "note": "The truck may carry less than this menu."
@@ -378,6 +381,7 @@
     "instagramUrl": "https://www.instagram.com/burritonavl/",
     "facebookUrl": "https://www.facebook.com/burriton.avl",
     "orderUrl": null,
+    "phone": "828-747-7686",
     "usualSpot": {
       "name": "124 Charlotte Hwy",
       "address": "124 Charlotte Hwy",
@@ -432,6 +436,7 @@
     "instagramUrl": "https://www.instagram.com/cactus_rainbow/",
     "facebookUrl": "https://www.facebook.com/profile.php?id=100077182742826",
     "orderUrl": null,
+    "phone": "828-447-7017",
     "usualSpot": null,
     "rare": "From Rutherford County",
     "note": "Has vegan cheese and gluten-free bread."
@@ -515,6 +520,7 @@
     "instagramUrl": "https://www.instagram.com/ceciliaskitchenavl/",
     "facebookUrl": "https://www.facebook.com/CecisCulinaryTour",
     "orderUrl": null,
+    "phone": "888-434-7810",
     "usualSpot": null,
     "note": "Also a restaurant at 870 Merrimon Ave."
   },
@@ -626,6 +632,7 @@
     "instagramUrl": "https://www.instagram.com/cooking_withcomedy/",
     "facebookUrl": "https://www.facebook.com/CookingComedyCatering",
     "orderUrl": null,
+    "phone": "828-280-7957",
     "usualSpot": null,
     "note": "The bus says \"Soul on the Road\"."
   },
@@ -673,6 +680,7 @@
     "instagramUrl": "https://www.instagram.com/curry_oncart",
     "facebookUrl": "https://www.facebook.com/profile.php?id=61571412136083",
     "orderUrl": null,
+    "phone": "828-393-5501",
     "usualSpot": null,
     "note": "From Indian Aroma in Hendersonville."
   },
@@ -687,6 +695,7 @@
     "instagramUrl": "https://www.instagram.com/curry273nc/",
     "facebookUrl": "https://www.facebook.com/curry273nc",
     "orderUrl": null,
+    "phone": "910-443-3838",
     "usualSpot": null,
     "note": "A 1965 Airstream."
   },
@@ -729,6 +738,7 @@
     "instagramUrl": null,
     "facebookUrl": "https://www.facebook.com/delishfoodtruck",
     "orderUrl": null,
+    "phone": "828-747-7717",
     "usualSpot": null,
     "note": "Also a shop at 3871 Sweeten Creek Rd."
   },
@@ -743,6 +753,7 @@
     "instagramUrl": "https://www.instagram.com/dinastacos_/",
     "facebookUrl": "https://www.facebook.com/dinastacos.nc",
     "orderUrl": "https://www.dinastacosfoodtruck.com/dinas-tacos-food-truck/",
+    "phone": "828-423-7308",
     "usualSpot": {
       "name": "Lowe's parking lot",
       "address": "100 Liner Cove Rd",
@@ -841,7 +852,6 @@
     "facebookUrl": "https://www.facebook.com/ElQuerubinAVL/",
     "orderUrl": null,
     "usualSpot": null,
-    "rare": "Often in Hendersonville",
     "note": null
   },
   {
@@ -855,6 +865,7 @@
     "instagramUrl": null,
     "facebookUrl": "https://www.facebook.com/61577010683307",
     "orderUrl": "https://eltapatiolataquerianc.com/el-tapatio-la-taqueria/menu/",
+    "phone": "828-337-2542",
     "usualSpot": {
       "name": "1506 Charlotte Hwy",
       "address": "1506 Charlotte Hwy",
@@ -1016,6 +1027,7 @@
     "instagramUrl": null,
     "facebookUrl": "https://www.facebook.com/gogoscinnamon",
     "orderUrl": null,
+    "phone": "828-668-6024",
     "usualSpot": null,
     "note": "Mostly weekday mornings at workplaces."
   },
@@ -1030,6 +1042,7 @@
     "instagramUrl": "https://www.instagram.com/grassrootspizza/",
     "facebookUrl": "https://www.facebook.com/profile.php?id=61591651640882",
     "orderUrl": null,
+    "phone": "707-484-3342",
     "usualSpot": null,
     "note": null
   },
@@ -1094,9 +1107,17 @@
     "instagramUrl": "https://www.instagram.com/hausheidelberg/",
     "facebookUrl": "https://www.facebook.com/108128905895682",
     "orderUrl": null,
+    "phone": "828-693-8227",
     "usualSpot": null,
     "rare": "Based in Hendersonville",
-    "note": "Also a restaurant in Hendersonville."
+    "note": "Also a restaurant in Hendersonville.",
+    "logoCrop": {
+      "from": "https://img1.wsimg.com/isteam/ip/590535fe-3ca4-4370-ae7c-3a03072872e5/Haus%20Heidelberg%20Storefront.jpg",
+      "x": 0.273,
+      "y": 0.255,
+      "w": 0.392,
+      "h": 0.731
+    }
   },
   {
     "key": "heidi-ho-on-the-go",
@@ -1124,6 +1145,7 @@
     "instagramUrl": "https://www.instagram.com/high_ridge_adventures/",
     "facebookUrl": "https://www.facebook.com/333128673442716",
     "orderUrl": null,
+    "phone": "828-649-9305",
     "usualSpot": {
       "name": "Zip N Slip",
       "address": "10725 US 23 Hwy",
@@ -1153,6 +1175,7 @@
     "instagramUrl": "https://www.instagram.com/hit_the_pit_bbq_co/",
     "facebookUrl": "https://www.facebook.com/hitthepitbbq",
     "orderUrl": null,
+    "phone": "828-481-9729",
     "usualSpot": null,
     "note": "Mostly catering. Based in Clyde."
   },
@@ -1167,6 +1190,7 @@
     "instagramUrl": "https://www.instagram.com/holycowhpc/",
     "facebookUrl": "https://www.facebook.com/HolyCowHPC",
     "orderUrl": null,
+    "phone": "828-246-0332",
     "usualSpot": null,
     "note": "Free meals for anyone. Check Facebook."
   },
@@ -1294,6 +1318,7 @@
     "instagramUrl": null,
     "facebookUrl": "https://www.facebook.com/profile.php?id=100062693030151",
     "orderUrl": null,
+    "phone": "828-222-4196",
     "usualSpot": {
       "name": "635 Russ Ave",
       "address": "635 Russ Ave",
@@ -1464,6 +1489,7 @@
     "instagramUrl": null,
     "facebookUrl": null,
     "orderUrl": "https://lamichoacanarestaurantnc.com/la-michoacana-restaurant/menu/",
+    "phone": "828-807-8978",
     "usualSpot": {
       "name": "61 Millerville Ln",
       "address": "61 Millerville Ln",
@@ -1732,6 +1758,7 @@
     "instagramUrl": "https://www.instagram.com/macs_black_mountain/",
     "facebookUrl": "https://www.facebook.com/MacsBlackMountain",
     "orderUrl": "https://macsatlookout.square.site/",
+    "phone": "828-669-0668",
     "usualSpot": {
       "name": "Lookout Brewing",
       "address": "103 S Ridgeway Ave",
@@ -1786,6 +1813,7 @@
     "instagramUrl": "https://www.instagram.com/madronafoodtruck/",
     "facebookUrl": null,
     "orderUrl": null,
+    "phone": "831-334-4983",
     "usualSpot": null,
     "note": null
   },
@@ -2055,6 +2083,7 @@
     "instagramUrl": null,
     "facebookUrl": "https://www.facebook.com/molka.gt",
     "orderUrl": null,
+    "phone": "828-388-8688",
     "usualSpot": {
       "name": "Upward Road",
       "address": "404 Upward Rd",
@@ -2301,6 +2330,7 @@
     "instagramUrl": "https://www.instagram.com/papasexpressfoodtruck/",
     "facebookUrl": "https://www.facebook.com/papasexpressfoodtruck",
     "orderUrl": null,
+    "phone": "828-450-8023",
     "usualSpot": null,
     "note": null
   },
@@ -2343,6 +2373,7 @@
     "instagramUrl": "https://www.instagram.com/pepawsbbq/",
     "facebookUrl": "https://www.facebook.com/pepawsbbq",
     "orderUrl": null,
+    "phone": "828-243-9262",
     "usualSpot": {
       "name": "Kanuga Road",
       "address": "1202 Kanuga Rd",
@@ -2449,6 +2480,7 @@
     "instagramUrl": "https://www.instagram.com/sabora_foodtruck/",
     "facebookUrl": "https://www.facebook.com/Saborafoodtruck/",
     "orderUrl": null,
+    "phone": "828-329-8281",
     "usualSpot": null,
     "note": null
   },
@@ -2477,6 +2509,7 @@
     "instagramUrl": "https://www.instagram.com/jandmfarmsnc/",
     "facebookUrl": "https://www.facebook.com/sissysfarmnc/",
     "orderUrl": null,
+    "phone": "828-685-3311",
     "usualSpot": {
       "name": "J&M Farm",
       "address": "3016 Chimney Rock Road",
@@ -2550,6 +2583,7 @@
     "instagramUrl": "https://www.instagram.com/smokees_wnc/",
     "facebookUrl": "https://www.facebook.com/109330378354397",
     "orderUrl": "https://cash.app/$smokeesavl/l/CALL_CAESDUxURVFWS04yVlBLSDI/pickup",
+    "phone": "828-484-9396",
     "usualSpot": null,
     "note": "Tuesdays and Thursdays 4 to 8 at Wagbar."
   },
@@ -2663,6 +2697,7 @@
     "instagramUrl": "https://www.instagram.com/ssffoodtruck/",
     "facebookUrl": "https://www.facebook.com/sweetsouthernfunk/",
     "orderUrl": "https://sweetsouthernfunk.dine.online",
+    "phone": "828-280-3589",
     "usualSpot": {
       "name": "Sweet Southern Funk",
       "address": "70 Pisgah Hwy",
@@ -2983,6 +3018,7 @@
     "instagramUrl": null,
     "facebookUrl": null,
     "orderUrl": "https://order.toasttab.com/online/taste-of-tampa-llc",
+    "phone": "828-319-5473",
     "usualSpot": null,
     "rare": "Often in Waynesville",
     "note": null
@@ -3063,6 +3099,7 @@
     "instagramUrl": "https://www.instagram.com/outpostavl/",
     "facebookUrl": null,
     "orderUrl": null,
+    "phone": "828-573-0616",
     "usualSpot": null,
     "note": null
   },
@@ -3121,6 +3158,7 @@
     "instagramUrl": "https://www.instagram.com/thericewagon/",
     "facebookUrl": null,
     "orderUrl": null,
+    "phone": "828-506-5162",
     "usualSpot": null,
     "rare": "Often in Bryson City",
     "note": "Also parks in Cherokee."
@@ -3136,6 +3174,7 @@
     "instagramUrl": "https://www.instagram.com/theroyallveganllc/",
     "facebookUrl": "https://www.facebook.com/p/Theroyallveganllc-61575518588248/",
     "orderUrl": null,
+    "phone": "828-691-1476",
     "usualSpot": {
       "name": "Village Food Truck Park",
       "address": "25 Fletcher Commercial Dr",
@@ -3230,6 +3269,7 @@
     "instagramUrl": "https://www.instagram.com/toasted_cuban_food_truck/",
     "facebookUrl": null,
     "orderUrl": null,
+    "phone": "305-804-8087",
     "usualSpot": null,
     "rare": "Based in Tryon",
     "note": null
@@ -3273,6 +3313,7 @@
     "instagramUrl": "https://www.instagram.com/wagvalleyfarm/",
     "facebookUrl": null,
     "orderUrl": null,
+    "phone": "919-917-5722",
     "usualSpot": {
       "name": "Wag Valley Farm",
       "address": "23 Shoals Falls Rd",
@@ -3296,6 +3337,7 @@
     "instagramUrl": "https://www.instagram.com/wellbred_bakery/",
     "facebookUrl": "https://www.facebook.com/weavervillebakeryandcafe",
     "orderUrl": "https://www.toasttab.com/well-bred-reems-creek",
+    "phone": "828-645-9300",
     "usualSpot": {
       "name": "Reems Creek",
       "address": "232 Reems Creek Rd",

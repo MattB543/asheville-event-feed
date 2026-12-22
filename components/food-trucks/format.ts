@@ -28,10 +28,6 @@ export function dayName(date: string, today: string): string {
   return date === addDays(today, 1) ? 'Tomorrow' : formatDay(date);
 }
 
-/** A stop's id in the page */
-export const stopId = ({ truckName, date, start, place }: TruckStop) =>
-  `${truckName} ${date} ${start} ${place.name}`.replace(/[^\p{L}\d]+/gu, '-');
-
 /** '16:30' -> ['4:30', 'PM'] */
 function clock(time: string): [string, string] {
   const [hour, minute] = time.split(':').map(Number);
@@ -41,20 +37,20 @@ function clock(time: string): [string, string] {
 
 export const formatTime = (time: string) => (time === '00:00' ? 'midnight' : clock(time).join(' '));
 
-/** '4–8 PM', '11 AM–8 PM', 'From 4 PM', 'Until 8 PM'; null when neither time is known */
+/** '4-8 PM', '11 AM-8 PM', 'From 4 PM', 'Until 8 PM'; null when neither time is known */
 export function formatHours(start: string | null, end: string | null): string | null {
   if (!start) return end && `Until ${formatTime(end)}`;
   if (start === '00:00' && end === '00:00') return 'All day';
   if (!end || start === end) return `From ${formatTime(start)}`;
   const [startText, startHalf] = clock(start);
   const sameHalf = start !== '00:00' && end !== '00:00' && startHalf === clock(end)[1];
-  return `${sameHalf && start < end ? startText : formatTime(start)}–${formatTime(end)}`;
+  return `${sameHalf && start < end ? startText : formatTime(start)}-${formatTime(end)}`;
 }
 
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const FROM_MONDAY = [1, 2, 3, 4, 5, 6, 0];
 
-/** A week of hours with matching days run together: ['Tuesday–Saturday, 11 AM–8 PM', 'Sunday, 12–6 PM'] */
+/** A week of hours with matching days run together: ['Tue-Sat, 11 AM-8 PM', 'Sun, 12-6 PM'] */
 export function weekHours(hours: OpenHours[]): string[] {
   const runs: { first: number; last: number; text: string }[] = [];
   let previousDay = '';
@@ -70,7 +66,7 @@ export function weekHours(hours: OpenHours[]): string[] {
   }
   return runs.map(({ first, last, text }) => {
     if (first === 1 && last === 0) return `Every day, ${text}`;
-    const days = first === last ? WEEKDAYS[first] : `${WEEKDAYS[first]}–${WEEKDAYS[last]}`;
+    const days = first === last ? WEEKDAYS[first] : `${WEEKDAYS[first]}-${WEEKDAYS[last]}`;
     return `${days}, ${text}`;
   });
 }

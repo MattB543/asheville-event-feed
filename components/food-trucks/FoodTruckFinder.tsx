@@ -3,10 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { CalendarDays, ChevronDown, MapPin, Search, X } from 'lucide-react';
-import { addDays, easternNow, type EasternNow } from '@/lib/food-trucks/hours';
+import { addDays, easternNow, holidayName, type EasternNow } from '@/lib/food-trucks/hours';
+import Tooltip from '@/components/ui/Tooltip';
 import {
   TRUCK_CATEGORIES,
   type FoodTruck,
+  type TruckLogo,
   type FoodTrucksData,
   type TruckCategory,
   type TruckStop,
@@ -23,10 +25,10 @@ import {
   type Point,
 } from './dayCards';
 import { planDay } from './dayPlan';
-import { CUISINES, foodPicture } from './food';
+import { CUISINES, truckPicture } from './food';
 import { dayParts, formatDay, formatHours, setUrlParams } from './format';
-import { nextVisits, rareTrucks } from './rare';
-import TruckDirectory from './TruckDirectory';
+import { nextVisits, rareTip, rareTrucks } from './rare';
+import TruckDirectory, { type NextOut } from './TruckDirectory';
 import TruckSheet, { pillClass } from './TruckSheet';
 import './food-trucks.css';
 
@@ -243,14 +245,29 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
 
   const visits = nextVisits(data.trucks, rare, now);
 
+  // Each truck's next day out, for the list of trucks: the strip's days, then any later stop
+  const nextOut = useMemo(() => {
+    const later = data.stops
+      .map((stop) => stop.date)
+      .filter((day) => day > strip[strip.length - 1]);
+    const out = new Map<string, NextOut>();
+    for (const day of [...strip, ...[...new Set(later)].sort()]) {
+      const dayPlan = planDay(data, day, now);
+      for (const card of dayCards(dayPlan, trucksByKey, rare)) {
+        if (out.has(card.key)) continue;
+        const lead = leadVisit(card, origin.point, now, dayPlan.holiday);
+        if (lead.state !== 'done') out.set(card.key, { date: day, place: lead.visit.place.name });
+      }
+    }
+    return out;
+  }, [data, strip, now, trucksByKey, rare, origin.point]);
+
   function pickDay(day: string) {
     setPicked(day);
     setShowDone(false);
   }
-  const openTruck = (key: string, day: string) => {
-    pickDay(day);
-    setSheet({ key, date: day });
-  };
+  // The popup has its own date, so the page stays put behind it
+  const openTruck = (key: string, day: string) => setSheet({ key, date: day });
   function clearSearch() {
     setQuery('');
     setCuisine(null);
@@ -383,7 +400,8 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
             const active = day === date;
             const { weekday, monthDay } = dayParts(day);
             const quiet = counts.get(day) === 0;
-            return (
+            const holiday = holidayName(day);
+            const pill = (
               <button
                 key={day}
                 type="button"
@@ -395,8 +413,22 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
                     : `border-gray-200 bg-white hover:border-brand-400 dark:border-gray-800 dark:bg-gray-900 ${quiet ? 'text-gray-500' : 'text-gray-800 dark:text-gray-200'}`
                 }`}
               >
-                {index === 0 ? 'Today' : `${weekday.slice(0, 3)} ${monthDay.split(' ')[1]}`}
+                {index === 0
+                  ? 'Today'
+                  : (holiday ?? `${weekday.slice(0, 3)} ${monthDay.split(' ')[1]}`)}
               </button>
+            );
+            return holiday ? (
+              <Tooltip
+                key={day}
+                underline={false}
+                className="shrink-0 rounded-full"
+                content={`${formatDay(day)}. Many trucks take the day off, so check before you go.`}
+              >
+                {pill}
+              </Tooltip>
+            ) : (
+              pill
             );
           })}
           {lastDay > strip[strip.length - 1] && (
@@ -447,17 +479,18 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
           aria-live="polite"
           className="mt-5 mb-3 font-display text-xl font-semibold text-gray-900 dark:text-gray-100"
         >
-          {isToday
-            ? `${openCount} ${what ?? (openCount === 1 ? 'truck' : 'trucks')} open now`
-            : `${live.length} ${what ?? (live.length === 1 ? 'truck' : 'trucks')} on ${formatDay(date)}`}
+          {/* Counts what's listed: with Open now off, that includes the trucks opening later */}
+          {`${live.length} ${what ?? (live.length === 1 ? 'truck' : 'trucks')} `}
+          {isToday ? (openOnly ? 'open now' : 'out today') : `on ${formatDay(date)}`}
           <span className="ml-2 font-sans text-sm font-normal text-gray-600 dark:text-gray-400">
+            {isToday && !openOnly && openCount < live.length && `${openCount} open now, `}
             nearest to {origin.name} first
           </span>
         </h2>
       )}
 
       {live.length > 0 ? (
-        <CardGrid items={live} onOpen={(key) => setSheet({ key, date })} />
+        <CardGrid items={live} logos={data.logos} onOpen={(key) => setSheet({ key, date })} />
       ) : (
         <EmptyDay
           message={
@@ -494,7 +527,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
           </button>
           {showDone && (
             <div className="mt-2">
-              <CardGrid items={done} onOpen={(key) => setSheet({ key, date })} />
+              <CardGrid items={done} logos={data.logos} onOpen={(key) => setSheet({ key, date })} />
             </div>
           )}
         </>
@@ -509,11 +542,12 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
             Not out {isToday ? 'today' : `on ${formatDay(date)}`}
           </h2>
           <TruckDirectory
-            data={data}
-            today={today}
             trucks={elsewhere}
+            logos={data.logos}
+            next={nextOut}
+            today={today}
             rare={rare}
-            onPickStop={pickStop}
+            onOpen={openTruck}
           />
         </section>
       )}
@@ -556,14 +590,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
                         {formatHours(stop.start, stop.end) ?? 'Time not listed'}
                       </span>
                     </span>
-                    {/* eslint-disable-next-line @next/next/no-img-element -- a small static SVG */}
-                    <img
-                      src={foodPicture(truck.serves, truck.category)}
-                      alt=""
-                      width={48}
-                      height={48}
-                      className="mr-3 -rotate-6"
-                    />
+                    <TicketPicture truck={truck} logos={data.logos} />
                   </button>
                 </li>
               );
@@ -584,17 +611,19 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
       </div>
       {browse && (
         <TruckDirectory
-          data={data}
-          today={today}
           trucks={data.trucks}
+          logos={data.logos}
+          next={nextOut}
+          today={today}
           rare={rare}
-          onPickStop={pickStop}
+          onOpen={openTruck}
         />
       )}
 
       {sheet && sheetCard && (
         <TruckSheet
           card={sheetCard}
+          logos={data.logos}
           date={sheet.date}
           now={now}
           holiday={planFor(sheet.date).holiday}
@@ -610,9 +639,11 @@ type Lead = ReturnType<typeof leadVisit>;
 
 function CardGrid({
   items,
+  logos,
   onOpen,
 }: {
   items: { card: DayCard; lead: Lead }[];
+  logos: Record<string, TruckLogo>;
   onOpen: (key: string) => void;
 }) {
   return (
@@ -627,16 +658,7 @@ function CardGrid({
               onClick={() => onOpen(card.key)}
               className={`truck-card ${lead.state === 'done' ? 'opacity-55' : ''} ${FOCUS_RING}`}
             >
-              <span className="truck-tile" style={{ background: CUISINES[card.category].tile }}>
-                {lead.visit.rare && <span className="truck-sticker">Rare visit</span>}
-                {/* eslint-disable-next-line @next/next/no-img-element -- a small static SVG */}
-                <img
-                  src={foodPicture(card.truck?.serves ?? null, card.category)}
-                  alt=""
-                  width={64}
-                  height={64}
-                />
-              </span>
+              <CardTile card={card} rare={lead.visit.rare} logos={logos} />
               <span className="grid min-w-0 content-center gap-1 px-3.5 py-3 text-left">
                 <span className="flex items-center justify-between gap-2">
                   <span className={pillClass(lead.state)}>{lead.label}</span>
@@ -710,5 +732,50 @@ function EmptyDay({
         )}
       </div>
     </div>
+  );
+}
+
+/** The card's left side: the truck's logo or photo, or its food on its cuisine's colour */
+function CardTile({
+  card,
+  rare,
+  logos,
+}: {
+  card: DayCard;
+  rare: boolean;
+  logos: Record<string, TruckLogo>;
+}) {
+  const picture = truckPicture(card.truck, card.category, logos);
+  return (
+    <span className="truck-tile" style={{ background: picture.bg }}>
+      {rare && (
+        <Tooltip underline={false} content={rareTip(card.truck)} className="truck-sticker">
+          Rare visit
+        </Tooltip>
+      )}
+      {/* eslint-disable-next-line @next/next/no-img-element -- a small static file */}
+      <img
+        src={picture.src}
+        alt=""
+        width={picture.logo ? 240 : 64}
+        height={picture.logo ? 240 : 64}
+        className={picture.logo ? 'truck-logo' : undefined}
+        loading="lazy"
+      />
+    </span>
+  );
+}
+
+function TicketPicture({ truck, logos }: { truck: FoodTruck; logos: Record<string, TruckLogo> }) {
+  const picture = truckPicture(truck, truck.category, logos);
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- a small static file
+    <img
+      src={picture.src}
+      alt=""
+      width={48}
+      height={48}
+      className={picture.logo ? 'mr-3 size-12 rounded-lg' : 'mr-3 -rotate-6'}
+    />
   );
 }

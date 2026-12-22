@@ -10,6 +10,10 @@ function inAsheville({ lat, lng }: TruckStop['place']): boolean {
   return Math.hypot((lat - 35.5951) * 69, (lng + 82.5515) * 56.2) <= 15;
 }
 
+/** The rare label's tooltip: the truck's own reason, then what rare means here */
+export const rareTip = (truck: FoodTruck | null) =>
+  `${truck?.rare ? `${truck.rare}. ` : ''}In the Asheville area 3 days or fewer in the next month.`;
+
 /** What counts as rare: marked so in the directory, and in the area on 3 of the next 30 days at most */
 export function rareTrucks({ trucks, stops }: FoodTrucksData, today: string): RareTrucks {
   const rare: RareTrucks = new Map();

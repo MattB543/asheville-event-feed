@@ -61,11 +61,22 @@ export interface FoodTruck {
   instagramUrl: string | null;
   facebookUrl: string | null;
   orderUrl: string | null;
+  /** As its own website lists it: '828-900-7703' */
+  phone?: string;
   usualSpot: UsualSpot | null;
   /** Set when it isn't in Asheville every week: why, in one short line ("Often in Waynesville") */
   rare?: string;
   /** A caveat worth showing, on one line: "Mostly private catering", "Closed until March" */
   note: string | null;
+  /** The part of its logo picture to show, as fractions, while the picture comes from `from` */
+  logoCrop?: { from: string; x: number; y: number; w: number; h: number };
+}
+
+/** A truck's approved logo, as the page gets it */
+export interface TruckLogo {
+  url: string;
+  /** The colour around the logo, for the rest of its tile */
+  bg: string;
 }
 
 /** An entry of data/food-trucks/places.json */
@@ -141,4 +152,6 @@ export interface FoodTrucksData {
   stops: TruckStop[];
   /** ISO time of the newest successful check, null before the first */
   updatedAt: string | null;
+  /** Approved logos by truck key; a truck without one shows its food's picture */
+  logos: Record<string, TruckLogo>;
 }

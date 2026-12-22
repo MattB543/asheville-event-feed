@@ -1,9 +1,11 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { Clock, MapPin, X } from 'lucide-react';
-import type { EasternNow } from '@/lib/food-trucks/hours';
+import { CalendarDays, Clock, Info, MapPin, Navigation, X } from 'lucide-react';
+import { currentHours, type EasternNow } from '@/lib/food-trucks/hours';
+import type { TruckLogo } from '@/lib/food-trucks/types';
 import {
+  closesIn,
   formatMiles,
   visitMiles,
   visitStatus,
@@ -11,8 +13,8 @@ import {
   type Point,
   type VisitState,
 } from './dayCards';
-import { CUISINES, foodPicture } from './food';
-import { directionsUrl, formatDay, formatHours } from './format';
+import { truckPicture } from './food';
+import { directionsUrl, formatDay, formatHours, weekHours } from './format';
 import TruckLinks, { hasLinks } from './TruckLinks';
 
 const PILL: Record<VisitState, string> = {
@@ -28,6 +30,7 @@ export const pillClass = (state: VisitState) =>
 /** A truck's popup: where it is that day, nearest first, with its hours and links */
 export default function TruckSheet({
   card,
+  logos,
   date,
   now,
   holiday,
@@ -35,6 +38,7 @@ export default function TruckSheet({
   onClose,
 }: {
   card: DayCard;
+  logos: Record<string, TruckLogo>;
   date: string;
   now: EasternNow;
   holiday: boolean;
@@ -49,6 +53,8 @@ export default function TruckSheet({
   }, []);
 
   const { truck } = card;
+  const picture = truckPicture(truck, card.category, logos);
+  const week = truck?.usualSpot ? weekHours(currentHours(truck.usualSpot, date)) : [];
   const visits = card.visits
     .map((visit) => ({
       visit,
@@ -71,16 +77,14 @@ export default function TruckSheet({
       className="truck-sheet"
     >
       <div className="flex max-h-[inherit] flex-col">
-        <div
-          className="truck-tile relative h-32 shrink-0"
-          style={{ background: CUISINES[card.category].tile }}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element -- a small static SVG */}
+        <div className="truck-tile relative h-32 shrink-0" style={{ background: picture.bg }}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- a small static file */}
           <img
-            src={foodPicture(truck?.serves ?? null, card.category)}
+            src={picture.src}
             alt=""
-            width={88}
-            height={88}
+            width={picture.logo ? 112 : 88}
+            height={picture.logo ? 112 : 88}
+            className={picture.logo ? 'truck-logo rounded-xl' : undefined}
           />
           <button
             type="button"
@@ -91,7 +95,7 @@ export default function TruckSheet({
             <X size={18} aria-hidden="true" />
           </button>
         </div>
-        <div className="overflow-y-auto px-5 pt-4 pb-6">
+        <div className="overflow-y-auto px-5 pt-4 pb-5">
           <h2
             id="truck-sheet-title"
             className="font-display text-2xl leading-tight font-bold text-gray-900 dark:text-gray-100"
@@ -104,12 +108,18 @@ export default function TruckSheet({
           {rare && (
             <p className="mt-1 text-sm font-medium text-amber-800 dark:text-amber-300">{rare}</p>
           )}
+          {truck?.note && (
+            <p className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900 dark:bg-amber-900/30 dark:text-amber-200">
+              <Info size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+              {truck.note}
+            </p>
+          )}
 
           <p className="mt-4 text-sm font-semibold text-gray-900 dark:text-gray-100">
             {formatDay(date)}
           </p>
           <ul className="mt-2 grid gap-2.5 rounded-xl bg-gray-50 p-3.5 dark:bg-gray-800/60">
-            {visits.map(({ visit, miles, state, label }, index) => (
+            {visits.map(({ visit, miles, state, label, minutesLeft }, index) => (
               <li
                 key={index}
                 className={`grid gap-1.5 text-[14.5px] ${index > 0 ? 'border-t border-dashed border-gray-300 pt-2.5 dark:border-gray-700' : ''}`}
@@ -140,14 +150,32 @@ export default function TruckSheet({
                     <b className="font-semibold">
                       {formatHours(visit.start, visit.end) ?? 'Time not listed'}
                     </b>
-                    {!visit.isStop && (
+                    {!visit.isStop && week.length === 0 && (
                       <span className="text-gray-600 dark:text-gray-400"> at its usual spot</span>
                     )}
                   </span>
-                  {visit.date === now.date && <span className={pillClass(state)}>{label}</span>}
+                  {visit.date === now.date && (
+                    <span className={pillClass(state)}>
+                      {/* The hours are beside it, so say how long is left */}
+                      {state === 'open' && minutesLeft ? closesIn(minutesLeft) : label}
+                    </span>
+                  )}
                 </span>
               </li>
             ))}
+            {week.length > 0 && (
+              <li className="flex items-start gap-2.5 border-t border-dashed border-gray-300 pt-2.5 text-[14.5px] text-gray-700 dark:border-gray-700 dark:text-gray-300">
+                <CalendarDays
+                  size={17}
+                  aria-hidden="true"
+                  className="mt-0.5 shrink-0 text-[#d4623c]"
+                />
+                <span>
+                  <span className="font-semibold text-gray-900 dark:text-gray-100">Usually</span>{' '}
+                  {week.join(', ')}
+                </span>
+              </li>
+            )}
           </ul>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -155,18 +183,16 @@ export default function TruckSheet({
               href={directionsUrl(visits[0].visit.place)}
               target="_blank"
               rel="noopener noreferrer"
-              className="rounded-full bg-gray-900 px-4 py-2 text-sm font-semibold text-white dark:bg-gray-100 dark:text-gray-900"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-gray-900 px-4 text-sm font-semibold text-white dark:bg-gray-100 dark:text-gray-900"
             >
+              <Navigation size={16} aria-hidden="true" />
               Directions
             </a>
             {truck && <TruckLinks truck={truck} />}
           </div>
-          {truck?.note && (
-            <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">{truck.note}</p>
-          )}
           {/* A truck with no links of its own still gets one, to who listed it */}
           {!(truck && hasLinks(truck)) && sources.length > 0 && (
-            <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">
+            <p className="mt-3 text-xs text-gray-600 dark:text-gray-400">
               Listed by{' '}
               {sources.map((source, index) => (
                 <span key={source.name}>
@@ -183,7 +209,7 @@ export default function TruckSheet({
               ))}
             </p>
           )}
-          <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+          <p className="mt-5 text-[11px] text-gray-500 dark:text-gray-400">
             Plans change with the weather, so check the truck&apos;s page before a long drive.
           </p>
         </div>

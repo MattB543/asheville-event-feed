@@ -53,7 +53,7 @@ export default async function FoodTrucksPage() {
       <Header activeTab="foodTrucks" />
 
       <div className="flex-grow">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-6 pb-10">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-6">
           <div aria-hidden="true" className="truck-awning -mx-3 -mt-6 sm:-mx-6 lg:-mx-8" />
           <h1 className="mt-4 font-display text-4xl font-extrabold tracking-tight text-gray-900 sm:text-5xl dark:text-gray-100">
             Food trucks
@@ -81,7 +81,7 @@ export default async function FoodTrucksPage() {
           )}
 
           <p className="mt-10 text-center text-xs text-gray-600 dark:text-gray-400">
-            Food pictures from{' '}
+            Food emoji from{' '}
             <a
               href="https://github.com/jdecked/twemoji"
               className="underline"
@@ -94,7 +94,7 @@ export default async function FoodTrucksPage() {
           </p>
           {data?.updatedAt && (
             <p className="mt-1 text-center text-xs text-gray-600 dark:text-gray-400">
-              Stops last checked{' '}
+              Schedules are checked three times a day, most recently{' '}
               {formatDateEastern(new Date(data.updatedAt), {
                 weekday: 'long',
                 month: 'long',

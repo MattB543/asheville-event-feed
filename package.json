@@ -50,6 +50,7 @@
     "news:local": "tsx scripts/news/run-local.ts",
     "news:eval": "tsx scripts/news/eval-clustering.ts",
     "food-trucks:refresh": "tsx scripts/food-trucks/refresh.ts",
+    "food-trucks:logos": "tsx scripts/food-trucks/logos.ts",
     "backfill": "tsx scripts/scrapers/backfill-eventbrite.ts",
     "tag:events": "tsx scripts/ai/tag-events.ts",
     "backfill:embeddings": "tsx scripts/ai/backfill-embeddings.ts",

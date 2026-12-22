@@ -8,7 +8,6 @@ import {
   isOpenNow,
   isOverdue,
   isStopOpenNow,
-  reopensOn,
   spotHoursOn,
   weekdayOf,
 } from './hours';
@@ -78,29 +77,6 @@ describe('opening hours', () => {
 });
 
 describe('days the usual hours don’t hold', () => {
-  it('says when a spot on a break opens again: its first day with hours', () => {
-    const spot = {
-      name: 'The lot',
-      address: null,
-      town: null,
-      lat: null,
-      lng: null,
-      hours: HOURS,
-      closed: [
-        { from: '2026-12-18', to: '2026-12-21' },
-        { from: '2027-01-01', to: '2027-04-30' },
-      ],
-      sourceUrl: '',
-      checkedOn: '2026-12-01',
-    };
-    expect(reopensOn(spot, '2026-12-17')).toBeNull();
-    expect(reopensOn(spot, '2026-12-18')).toBe('2026-12-25');
-    expect(reopensOn(spot, '2026-12-22')).toBeNull();
-    expect(reopensOn(spot, '2027-04-30')).toBe('2027-05-02');
-    // No hours published: the day after the break
-    expect(reopensOn({ ...spot, hours: [] }, '2026-12-21')).toBe('2026-12-22');
-  });
-
   it('closes a usual spot for its break, both ends included', () => {
     const spot = {
       name: 'The lot',

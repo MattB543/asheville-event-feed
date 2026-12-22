@@ -27,7 +27,7 @@ const TODAY = '2026-12-20';
 const now = (time: string) => ({ date: TODAY, time });
 const tampa = truck('tampa', 'Usually in Dillsboro');
 const rare = (stops: TruckStop[], trucks = [tampa]) =>
-  rareTrucks({ trucks, stops, updatedAt: null }, TODAY);
+  rareTrucks({ trucks, stops, updatedAt: null, logos: {} }, TODAY);
 
 describe('rareTrucks', () => {
   it('keeps only marked trucks, with their stops within 15 miles', () => {

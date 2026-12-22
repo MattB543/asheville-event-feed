@@ -7,8 +7,8 @@
  *
  * The site caches what it reads, so a run shows up there within the hour.
  */
-import { env } from '../../lib/config/env';
 import { closeDb } from '../../lib/db';
+import { checkDatabase } from './database';
 import { FOOD_TRUCK_PLACES, FOOD_TRUCKS } from '../../lib/food-trucks/directory';
 import {
   dbStopStore,
@@ -55,13 +55,7 @@ async function main() {
   }
   const sources = only ? all.filter((source) => only.includes(source.key)) : all;
 
-  if (!dryRun) {
-    const host = new URL(env.DATABASE_URL).hostname;
-    console.log(`Writing to the database at ${host}`);
-    if (!['localhost', '127.0.0.1', '[::1]'].includes(host) && !args.includes('--live')) {
-      throw new Error(`${host} is not a local database. Add --live to write to it.`);
-    }
-  }
+  if (!dryRun) checkDatabase(args);
 
   const result = await refreshFoodTrucks({
     sources,

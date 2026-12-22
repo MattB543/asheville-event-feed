@@ -89,7 +89,7 @@ export function visitStatus(
   visit: Visit,
   now: EasternNow,
   holiday: boolean
-): { state: VisitState; label: string } {
+): { state: VisitState; label: string; minutesLeft?: number } {
   const hours = formatHours(visit.start, visit.end);
   // A usual spot's posted hours often don't hold on a holiday
   if (holiday && !visit.isStop) return { state: 'unknown', label: 'Holiday: check first' };
@@ -100,12 +100,19 @@ export function visitStatus(
       minutes(visit.end!) + (visit.end! <= visit.start! && visit.date === now.date ? 1440 : 0);
     const left = end - minutes(now.time);
     return left <= 60
-      ? { state: 'closing', label: `Closes in ${left} min` }
-      : { state: 'open', label: `Open till ${formatTime(visit.end!)}` };
+      ? { state: 'closing', label: `Closes in ${left} min`, minutesLeft: left }
+      : { state: 'open', label: `Open till ${formatTime(visit.end!)}`, minutesLeft: left };
   }
   if (isOver(visit, now)) return { state: 'done', label: 'Done for today' };
   if (!visit.start) return { state: 'unknown', label: 'Time not listed' };
   return { state: 'later', label: `Opens ${formatTime(visit.start)}` };
+}
+
+/** 135 -> 'Closes in 2 hr 15 min': where the closing time is already shown beside it */
+export function closesIn(minutesLeft: number): string {
+  const hours = Math.floor(minutesLeft / 60);
+  const rest = minutesLeft % 60;
+  return `Closes in ${[hours && `${hours} hr`, rest && `${rest} min`].filter(Boolean).join(' ')}`;
 }
 
 export const isServing = (state: VisitState) => state === 'open' || state === 'closing';

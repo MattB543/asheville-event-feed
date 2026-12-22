@@ -25,18 +25,6 @@
   --awning-b: #e9d5c9;
 }
 
-.truck-rare-tag {
-  flex-shrink: 0;
-  margin-top: 2px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: #ffd27a;
-  color: #4a2a08;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
 /* Links. Named here because the page has hundreds, and the utilities spelled out on each one added
    130 KB of HTML. */
 .truck-link {
@@ -127,6 +115,18 @@
 .truck-tile img {
   filter: drop-shadow(0 3px 2px rgb(0 0 0 / 0.15));
   transform: rotate(-4deg);
+}
+
+/* A logo's file carries its own margin in the tile's colour */
+.truck-tile img.truck-logo {
+  filter: none;
+  transform: none;
+}
+
+.truck-card .truck-logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .truck-sticker {

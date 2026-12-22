@@ -15,8 +15,8 @@ const destination = (extra: object) =>
 
 describe('formatHours', () => {
   it.each([
-    ['16:00', '20:00', '4–8 PM'],
-    ['22:00', '02:00', '10 PM–2 AM'],
+    ['16:00', '20:00', '4-8 PM'],
+    ['22:00', '02:00', '10 PM-2 AM'],
     ['00:00', '00:00', 'All day'],
     // A calendar entry saved without an end
     ['16:00', '16:00', 'From 4 PM'],

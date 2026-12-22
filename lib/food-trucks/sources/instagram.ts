@@ -10,7 +10,7 @@ import { claudeChatCompletion, parseJsonFromModel } from '@/lib/ai/provider-clie
 import { FOOD_TRUCK_PLACES, FOOD_TRUCKS } from '../directory';
 import { addDays, easternNow, weekdayOf } from '../hours';
 import { normalizeName } from '../match';
-import type { RawStop, StopSource } from '../types';
+import type { FoodTruck, RawStop, StopSource } from '../types';
 import { cleanTruckName, type ReadRange } from './parse';
 import { checkStops, nameOnPage } from './scheduleReader';
 import { fetchImage } from './truckPages';
@@ -196,7 +196,7 @@ const WEEKDAY_NAMES = [
   'Saturday',
 ];
 
-const handleOf = (url: string | null) =>
+export const handleOf = (url: string | null) =>
   /instagram\.com\/([\w.]+)/.exec(url ?? '')?.[1].toLowerCase() ?? null;
 const lettersOf = (name: string) => normalizeName(name).replaceAll(' ', '');
 
@@ -352,22 +352,20 @@ const LIMIT_REACHED = 4;
 const LIMIT_PAUSE_MS = 60 * 60 * 1000;
 let pausedUntil = 0;
 
-/** An account's newest posts */
-export async function fetchPosts(handle: string, signal: AbortSignal): Promise<Post[]> {
+/** One Business Discovery request for an account's `fields`, within Meta's hourly limit */
+async function discover<T>(handle: string, fields: string, signal: AbortSignal): Promise<T> {
   if (!isInstagramEnabled()) throw new Error('INSTAGRAM_ACCESS_TOKEN or _USER_ID is not set');
   if (Date.now() < pausedUntil) {
     throw new Error('Instagram: not asked, the hourly limit was reached');
   }
-  const media =
-    'media.limit(12){caption,timestamp,permalink,media_type,media_url,children{media_type,media_url}}';
-  const fields = encodeURIComponent(`business_discovery.username(${handle}){${media}}`);
-  const response = await fetch(`${API}/${process.env.INSTAGRAM_USER_ID}?fields=${fields}`, {
+  const query = encodeURIComponent(`business_discovery.username(${handle}){${fields}}`);
+  const response = await fetch(`${API}/${process.env.INSTAGRAM_USER_ID}?fields=${query}`, {
     headers: { Authorization: `Bearer ${process.env.INSTAGRAM_ACCESS_TOKEN}` },
     cache: 'no-store',
     signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
   });
   const body = (await response.json()) as {
-    business_discovery?: { media?: { data: Media[] } };
+    business_discovery?: T;
     error?: { code: number; message: string; error_user_msg?: string };
   };
   if (!body.business_discovery) {
@@ -375,7 +373,30 @@ export async function fetchPosts(handle: string, signal: AbortSignal): Promise<P
     const why = body.error?.error_user_msg ?? body.error?.message;
     throw new Error(`Instagram: ${why ?? `HTTP ${response.status}`}`);
   }
-  return (body.business_discovery.media?.data ?? []).map(toPost);
+  return body.business_discovery;
+}
+
+/** An account's newest posts */
+export async function fetchPosts(handle: string, signal: AbortSignal): Promise<Post[]> {
+  const media =
+    'media.limit(12){caption,timestamp,permalink,media_type,media_url,children{media_type,media_url}}';
+  const account = await discover<{ media?: { data: Media[] } }>(handle, media, signal);
+  return (account.media?.data ?? []).map(toPost);
+}
+
+/** A truck's profile picture on Instagram, when the API can see its account */
+export async function profilePicture(
+  { key, instagramUrl }: FoodTruck,
+  signal: AbortSignal
+): Promise<string | null> {
+  const handle = handleOf(instagramUrl);
+  if (!handle || NOT_READABLE.has(key) || !isInstagramEnabled()) return null;
+  const account = await discover<{ profile_picture_url?: string }>(
+    handle,
+    'profile_picture_url',
+    signal
+  );
+  return account.profile_picture_url ?? null;
 }
 
 function source(handle: string, account: Account, keys: Partial<StopSource>): StopSource {

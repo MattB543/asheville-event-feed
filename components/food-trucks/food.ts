@@ -1,4 +1,4 @@
-import type { TruckCategory } from '@/lib/food-trucks/types';
+import type { FoodTruck, TruckCategory, TruckLogo } from '@/lib/food-trucks/types';
 
 /** Each cuisine's chip: a short name, its picture and its tile colour */
 export const CUISINES: Record<TruckCategory, { label: string; food: string; tile: string }> = {
@@ -6,7 +6,7 @@ export const CUISINES: Record<TruckCategory, { label: string; food: string; tile
   'Burgers & American': { label: 'Burgers', food: 'burger', tile: '#ffc49b' },
   'BBQ & Southern': { label: 'BBQ', food: 'meat', tile: '#f3b38a' },
   'Pizza & Italian': { label: 'Pizza', food: 'pizza', tile: '#ffb0a0' },
-  'Asian & Indian': { label: 'Asian', food: 'noodles', tile: '#a8dccb' },
+  'Asian & Indian': { label: 'Asian', food: 'noodles', tile: '#6bbaa2' },
   'Caribbean & African': { label: 'Caribbean', food: 'pineapple', tile: '#c6e88f' },
   'Mediterranean & European': { label: 'Mediterranean', food: 'pita', tile: '#b9d3ff' },
   'Coffee & Drinks': { label: 'Coffee', food: 'coffee', tile: '#dcc3a8' },
@@ -49,4 +49,20 @@ export function foodPicture(serves: string | null, category: TruckCategory): str
     }
   }
   return `/food-trucks/food/${best ?? CUISINES[category].food}.svg`;
+}
+
+/** The truck's own logo or photo when we have one, else its food's picture on its cuisine's colour */
+export function truckPicture(
+  truck: FoodTruck | null,
+  category: TruckCategory,
+  logos: Record<string, TruckLogo>
+): { src: string; bg: string; logo: boolean } {
+  const logo = truck && logos[truck.key];
+  return logo
+    ? { src: logo.url, bg: logo.bg, logo: true }
+    : {
+        src: foodPicture(truck?.serves ?? null, category),
+        bg: CUISINES[category].tile,
+        logo: false,
+      };
 }

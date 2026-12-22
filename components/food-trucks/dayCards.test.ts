@@ -20,8 +20,8 @@ const status = (extra: Partial<Visit>, time: string, holiday = false) =>
 
 describe('visitStatus', () => {
   it('counts down the last hour', () => {
-    expect(status({}, '17:00')).toEqual({ state: 'open', label: 'Open till 8 PM' });
-    expect(status({}, '19:15')).toEqual({ state: 'closing', label: 'Closes in 45 min' });
+    expect(status({}, '17:00')).toMatchObject({ state: 'open', label: 'Open till 8 PM' });
+    expect(status({}, '19:15')).toMatchObject({ state: 'closing', label: 'Closes in 45 min' });
   });
 
   it('counts past midnight', () => {
@@ -33,14 +33,14 @@ describe('visitStatus', () => {
       at('2026-12-18', '00:30'),
       false
     );
-    expect(late).toEqual({ state: 'closing', label: 'Closes in 30 min' });
+    expect(late).toMatchObject({ state: 'closing', label: 'Closes in 30 min' });
   });
 
   it('says when it opens, when it was, and when nobody posted a time', () => {
     expect(status({}, '12:00')).toEqual({ state: 'later', label: 'Opens 4 PM' });
     expect(status({}, '20:00')).toEqual({ state: 'done', label: 'Done for today' });
     expect(status({ start: null, end: null }, '12:00')).toMatchObject({ state: 'unknown' });
-    expect(status({ date: '2026-12-19' }, '12:00')).toEqual({ state: 'later', label: '4–8 PM' });
+    expect(status({ date: '2026-12-19' }, '12:00')).toEqual({ state: 'later', label: '4-8 PM' });
   });
 
   it("doesn't trust a usual spot's hours on a holiday, but does a posted stop", () => {
@@ -67,7 +67,11 @@ describe('dayCards', () => {
   } as unknown as FoodTruck;
   const cardsOn = (stops: TruckStop[]) =>
     dayCards(
-      planDay({ trucks: [rover], stops, updatedAt: null }, '2026-12-18', at('2026-12-18', '12:00')),
+      planDay(
+        { trucks: [rover], stops, updatedAt: null, logos: {} },
+        '2026-12-18',
+        at('2026-12-18', '12:00')
+      ),
       new Map([['rover', rover]]),
       new Map()
     );

@@ -52,6 +52,7 @@ test('an upcoming event page leads to both lists, and its preview stays as it wa
   await page.goto('/events/sample-yoga-in-the-park-2026-01-01-b0b0b0');
   await expect(page.getByRole('button', { name: 'Calendar' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'More events around Asheville' })).toBeVisible();
+  await expect(page.getByText('#1 in the next 30 days')).toBeVisible();
   await page.getByRole('link', { name: 'All Asheville events', exact: true }).click();
   await expect(page).toHaveURL(/\/events$/);
 

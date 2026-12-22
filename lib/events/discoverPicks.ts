@@ -6,7 +6,7 @@ import { formatDateEastern, getDateStringEastern } from '@/lib/utils/timezone';
 import { getEventOccurrences, type Top30Candidate } from '@/lib/utils/top30Ranking';
 import { venueLine } from '@/lib/utils/venueName';
 
-/** One event suggested on the page of an event whose date has passed. */
+/** One event suggested on another event's page. */
 export interface DiscoverPick {
   id: string;
   /** Why it's here, shown above its title */
@@ -63,12 +63,14 @@ function toPick(
 const isListed = (event: SimilarCandidate) =>
   !isCampEvent(event) && !/online|virtual/i.test(event.location ?? '');
 
+/** With the venue, since two bars' "Open Mic" are different events */
+const seriesKey = (event: SimilarCandidate) => `${titleKey(event.title)}|${venueLine(event)}`;
+
 /** A weekly event is one candidate: as similar as its closest date, on its soonest one. */
 function soonestPerSeries(similar: SimilarCandidate[]): SimilarCandidate[] {
   const bySeries = new Map<string, SimilarCandidate>();
   for (const event of [...similar].sort((a, b) => a.startDate.localeCompare(b.startDate))) {
-    // With the venue, since two bars' "Open Mic" are different events
-    const key = `${titleKey(event.title)}|${venueLine(event)}`;
+    const key = seriesKey(event);
     const soonest = bySeries.get(key);
     if (!soonest) bySeries.set(key, { ...event });
     else soonest.similarity = Math.max(soonest.similarity, event.similarity);
@@ -77,17 +79,23 @@ function soonestPerSeries(similar: SimilarCandidate[]): SimilarCandidate[] {
 }
 
 /**
- * Up to three events for someone who came for one that's over: the most similar one, a similar
- * one we rate higher in the next 30 days, and the best of the next 30 days. When nothing similar
- * fits one of the first two, the Top 30 fills the space.
+ * Up to three events for someone who came for one event: the most similar one, a similar one we
+ * rate higher in the next 30 days, and the best of the next 30 days. When nothing similar fits one
+ * of the first two, the Top 30 fills the space.
  */
 export function pickDiscoverEvents({
   eventId,
+  upcomingTitle,
   similar,
   top30,
   now = new Date(),
 }: {
   eventId: string;
+  /**
+   * The viewed event's title while it's still coming up. Its other dates are then no suggestion,
+   * though for an event that's over the next one is the best there is.
+   */
+  upcomingTitle?: string;
   /** Upcoming events only */
   similar: SimilarCandidate[];
   /** In rank order */
@@ -95,8 +103,10 @@ export function pickDiscoverEvents({
   now?: Date;
 }): DiscoverPick[] {
   const picks: DiscoverPick[] = [];
+  const isViewed = (title: string) =>
+    upcomingTitle !== undefined && titleKey(title) === titleKey(upcomingTitle);
   const candidates = soonestPerSeries(
-    similar.filter((event) => event.id !== eventId && isListed(event))
+    similar.filter((event) => event.id !== eventId && !isViewed(event.title) && isListed(event))
   );
 
   const closest = candidates[0];
@@ -116,10 +126,16 @@ export function pickDiscoverEvents({
     )
     // Stable, so the more similar of two equal scores wins
     .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))[0];
-  if (better) picks.push(toPick('Similar, but rated higher', better, new Date(better.startDate)));
+  if (better) {
+    // An organizer shares their upcoming event's page, so it doesn't call another one better
+    const reason =
+      upcomingTitle === undefined ? 'Similar, but rated higher' : 'You might also like';
+    picks.push(toPick(reason, better, new Date(better.startDate)));
+  }
 
   for (const [index, event] of top30.entries()) {
     if (picks.length >= MAX_PICKS) break;
+    if (isViewed(event.title)) continue;
     const dates = getEventOccurrences(event);
     if (dates.some(({ id }) => id === eventId || picks.some((pick) => pick.id === id))) continue;
     if (picks.some((pick) => titleKey(pick.title) === titleKey(event.title))) continue;
@@ -134,4 +150,11 @@ export function pickDiscoverEvents({
   }
 
   return picks;
+}
+
+/** The similar events the card doesn't already suggest, on any of their dates */
+export function withoutPicks<T extends SimilarCandidate>(similar: T[], picks: DiscoverPick[]): T[] {
+  const ids = new Set(picks.map((pick) => pick.id));
+  const suggested = new Set(similar.filter((event) => ids.has(event.id)).map(seriesKey));
+  return similar.filter((event) => !suggested.has(seriesKey(event)));
 }

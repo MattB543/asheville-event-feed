@@ -1078,21 +1078,26 @@ links here (a rotating tab, see Group Directory's header note).
 - **Private bookings must never show.** Trucks' calendars mix them in with public stops, so
   `publicPlace` / `isPublicStop` in `parse.ts` keep only known places and names that read as public.
   A public place it drops needs an entry in `places.json`.
-- **"Not here every week"** is the board at the top, Matt's call (2026-12-20): lead with trucks that
-  come seldom, not the regulars. It shows trucks with a `rare` phrase in `trucks.json` that have a stop
-  within 15 miles of Pack Square, and drops one with more than 3 such days in the next 30
-  (`components/food-trucks/rare.ts`). The phrases were set by hand from visits since late September
-  (regulars had about 9 or more days, these 7 or fewer), most counts being minimums. Trucks parked at a
-  usual spot come last. The day buttons count them too, except on holidays; "roaming" is the trucks
-  with a stop that day.
-- **Logos**: each Monday `/api/cron/food-truck-logos` looks at every truck's Facebook picture,
-  else its website's share image, and adds any it hasn't seen for that truck (approved or rejected)
-  to `food_truck_logos` as waiting. It names them in Slack and emails the reviewers (`REVIEWERS` in
-  `lib/notifications/foodTruckLogos.ts`).
-  Admins approve or reject them at `/admin/food-truck-logos`, which shows a truck's current logo
-  beside the new one; a truck shows its approved logo and otherwise a picture of its food.
-  `npm run food-trucks:logos` runs the same check. The first run, on an empty table, approves what
-  it finds: those logos had been looked over before the admin page.
+- **The day's list** is one card per truck, nearest first. It sorts from downtown until the visitor
+  picks a place or taps "Use my location"; the page never asks for their location by itself (Matt,
+  2026-12-22). On a holiday (`isHoliday`) only posted stops count: trucks we know just the usual
+  hours of are listed separately under the count ("Holiday: check first"), and the holiday is never
+  given as a truck's next day out. A search also finds trucks by the stops they have on other days.
+  Every truck opens a popup, with nothing posted too.
+- **"Passing through"** lists the trucks that come seldom, below the day's list. They led the page
+  until 2026-12-22, when Matt was fine with leaving them lower. It shows trucks with a `rare` phrase
+  in `trucks.json` that have a stop within 15 miles of Pack Square, and drops one with more than 3
+  such days in the next 30 (`components/food-trucks/rare.ts`). The phrases were set by hand from visits
+  since late September (regulars had about 9 or more days, these 7 or fewer), most counts being
+  minimums.
+- **Logos**: each Monday `/api/cron/food-truck-logos` looks at every truck's Facebook picture, else its
+  Instagram one, else its website's share image or logo, and adds any it hasn't seen for that truck
+  (approved or rejected) to `food_truck_logos` as waiting, the first run included. It names them in
+  Slack. Admins approve or reject them at `/admin/food-truck-logos`, which shows a truck's current
+  logo beside the new one; a truck shows its approved logo and otherwise a picture of its food. Some
+  finds are wrong (3 of 79 on 2026-12-22), so look at each. `npm run food-trucks:logos` runs the same
+  check: `-- --dry-run` prints what it finds and uses no database, `--only <key,...>` takes just those
+  trucks, and a database that isn't local needs `--live`. A run that can't read any picture fails.
 - **Small text under a truck stays on one line** (Matt, 2026-12-21): `rare`, `note` and `serves` have
   length limits, checked in `lib/food-trucks/directory.test.ts`.
 - **Not read**: Highland Brewing answers 403 and fails every run, so its stops come only from trucks that

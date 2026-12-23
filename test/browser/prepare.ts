@@ -96,8 +96,11 @@ async function prepare() {
 
   // The last run's cached feed would outlive the reseed (its ids no longer exist)
   rmSync('.next/cache/fetch-cache', { recursive: true, force: true });
+  if (process.env.EMAIL_OUTBOX_DIR) {
+    rmSync(process.env.EMAIL_OUTBOX_DIR, { recursive: true, force: true });
+  }
   await setup();
-  await db.execute(sql`TRUNCATE events, groups CASCADE`);
+  await db.execute(sql`TRUNCATE events, groups, email_subscribers CASCADE`);
   await db.insert(events).values(
     SAMPLE_EVENTS.map((event, i) => ({
       id: event.id,

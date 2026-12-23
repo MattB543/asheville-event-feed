@@ -1,20 +1,30 @@
 /**
- * /camps/dates: every camp sign-up date in order. Two sources, merged here (pure, so it's tested
- * without a database):
+ * /camps/dates: every camp sign-up date in order. One list of dates is merged from two sources
+ * (pure, so it's tested without a database), and the page's sections and the calendar are read off it:
  *
  * - data/camps/dates.json, the dates parents set an alarm for, each read on the camp's own page.
- *   Edit that file to add or fix one. `date` with `month: true` is the last day of a month the
- *   camp named without a day.
- * - The camp directory, which the nightly refresh keeps current: public 2027 openings and deadlines
- *   a camp announced to the day, and the AI was sure of. The file wins for a provider it gives an
- *   opening for; a date the file only guesses at (`unsure`) gives way to one the refresh finds.
+ *   Edit that file to add or fix one.
+ * - The camp directory, which the nightly refresh keeps current: public 2027 openings, deadlines and
+ *   closings a camp announced to the day, which the AI was sure of or Matt confirmed.
+ *
+ * The file's opening for a provider wins over the directory's. A guess (`unsure`) or a bare month
+ * gives way to a day the directory has.
  */
 
 import listed from '@/data/camps/dates.json';
 import type { CampListItem } from '@/lib/db/queries/camps';
 import { SITE_URL } from '@/lib/seo/site';
 import { parseAsEastern } from '@/lib/utils/timezone';
-import { formatDate, formatTime, isRemindable, isUnconfirmed, providerLabel } from './display';
+import {
+  formatDate,
+  formatTime,
+  isRemindable,
+  isUnconfirmed,
+  providerLabel,
+  registrationLine,
+} from './display';
+
+export type DateCampType = 'day' | 'overnight' | 'both';
 
 /** A row of data/camps/dates.json. */
 export interface ListedDate {
@@ -22,13 +32,18 @@ export interface ListedDate {
   name: string;
   /** Its page here: /camps/<slug>. */
   camp: string | null;
-  type: 'day' | 'overnight';
-  /** `open`: registration is open already. `news`: the camp posts its details that day. */
-  kind: 'open' | 'opens' | 'deadline' | 'news';
+  type: DateCampType;
+  /**
+   * `open`: registration is open already. `opens`: it opens for everyone. `early`: it opens for
+   * some families (returning campers, those who asked for a time), so it never reads "open now".
+   * `news`: the camp posts its details that day.
+   */
+  kind: 'open' | 'opens' | 'early' | 'deadline' | 'news';
+  /** With `month`, the last day of a month the camp named without a day. */
   date: string | null;
   time?: string;
   month?: boolean;
-  /** The camp hasn't said it for 2027. */
+  /** The camp hasn't said it for 2027: shown as "may open", never put in a calendar. */
   unsure?: boolean;
   what: string;
   note: string | null;
@@ -54,7 +69,7 @@ export interface WaitingCamp {
   id: string;
   name: string;
   href: string | null;
-  type: 'day' | 'overnight';
+  type: DateCampType;
   text: string;
 }
 
@@ -65,24 +80,49 @@ export interface CampDates {
   open: CampDate[];
   /** Camps to watch: no 2027 opening date posted. */
   waiting: WaitingCamp[];
+  /** Every date a camp announced to the day, past ones too, so they stay in a subscriber's calendar. */
+  calendar: CampDate[];
 }
 
 type Camp = Pick<
   CampListItem,
-  'slug' | 'providerKey' | 'providerName' | 'providerUrl' | 'confirmed' | 'checkedAt'
-> & {
-  card: Pick<
-    CampListItem['card'],
-    'name' | 'type' | 'camp_page_url' | 'registration' | 'last_year_registration_opened'
-  >;
-};
+  'slug' | 'providerKey' | 'providerName' | 'providerUrl' | 'confirmed' | 'checkedAt' | 'card'
+>;
 
-const campType = (type: string): 'day' | 'overnight' =>
-  type === 'overnight' || type === 'pre_college' ? 'overnight' : 'day';
+interface CampRow {
+  camp: Camp;
+  kind: 'opens' | 'deadline' | 'closes';
+  date: string;
+  time: string | null;
+}
 
 /** No sign-up opens in the small hours: such a time is a page's midnight ("January 6"), or its end. */
-const statedTime = (time: string | null) =>
+const openingTime = (time: string | null) =>
   !time || time < '05:00' || time === '23:59' ? null : time;
+
+/** An opening passes at its time (or, with none, as its day starts), a deadline at its time or end of day. */
+function hasPassed(row: Pick<CampDate, 'kind' | 'date' | 'time' | 'month'>, now: Date): boolean {
+  if (!row.date) return true;
+  if (row.month) return now > parseAsEastern(row.date, '23:59:59');
+  if (row.kind === 'opens') return now >= parseAsEastern(row.date, `${row.time ?? '00:00'}:00`);
+  if (row.kind === 'deadline' && row.time) return now > parseAsEastern(row.date, `${row.time}:59`);
+  return now > parseAsEastern(row.date, '23:59:59');
+}
+
+const byDate = (
+  a: { date: string | null; time: string | null; name: string },
+  b: { date: string | null; time: string | null; name: string }
+) =>
+  `${a.date ?? ''} ${a.time ?? ''}`.localeCompare(`${b.date ?? ''} ${b.time ?? ''}`) ||
+  a.name.localeCompare(b.name);
+
+/** "A", "A and B", "A, B and 3 more" */
+function nameList(names: string[]): string {
+  if (names.length > 3) return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+  return names.length < 2
+    ? names.join('')
+    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
 
 /** Names that say nothing beside the provider's. */
 const GENERIC = /^(?:summer|day|summer day|summer camps?|day camps?)(?: camps?)?$/i;
@@ -95,63 +135,45 @@ function campName(camp: Camp): string {
   return name.toLowerCase().includes(provider.toLowerCase()) ? name : `${provider}: ${name}`;
 }
 
-/** An opening passes at its time (or, with none, when the day starts); the rest last the day. */
-function hasPassed(row: Pick<CampDate, 'kind' | 'date' | 'time' | 'month'>, now: Date): boolean {
-  if (!row.date) return true;
-  if (row.kind === 'opens' && !row.month) {
-    return now >= parseAsEastern(row.date, `${row.time ?? '00:00'}:00`);
-  }
-  return now > parseAsEastern(row.date, '23:59:59');
-}
-
-/** "A", "A and B", "A, B and 3 more" */
-function nameList(names: string[]): string {
-  if (names.length > 3) return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
-  return names.length < 2
-    ? names.join('')
-    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
-
-/** One entry per provider and date: a provider's six programs opening together are one line. */
-function grouped<T extends { camp: Camp; date: string; time: string | null; kind: string }>(
-  rows: T[]
-): T[][] {
-  const groups = new Map<string, T[]>();
+/** One group per provider and date: its six programs opening together are one line. */
+function grouped(rows: CampRow[]): CampRow[][] {
+  const groups = new Map<string, CampRow[]>();
   for (const row of rows) {
-    const key = [row.camp.providerKey, row.kind, row.date, row.time ?? ''].join('|');
+    const key = groupId(row);
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
   return [...groups.values()];
 }
 
-function groupNames(camps: Camp[]) {
-  const [first] = camps;
-  const provider = providerLabel(first.providerName);
-  return camps.length === 1
-    ? {
-        name: campName(first),
-        href: `/camps/${first.slug}`,
-        programs: null,
-      }
-    : {
-        name: provider,
-        href: `/camps?q=${encodeURIComponent(provider)}`,
-        // A program's day version is a camp of its own: "TruthQuest (day)"
-        programs: nameList([
-          ...new Set(camps.map((camp) => camp.card.name.replace(/ \((?:half )?day\)$/, ''))),
-        ]),
-      };
+const groupId = ({ camp, kind, date, time }: CampRow) =>
+  [camp.providerKey, kind, date, time?.replace(':', '')].filter(Boolean).join('-');
+
+function describe(group: CampRow[]) {
+  const [{ camp }] = group;
+  const provider = providerLabel(camp.providerName);
+  const overnight = group.filter(({ camp: { card } }) =>
+    ['overnight', 'pre_college'].includes(card.type)
+  ).length;
+  const type: DateCampType =
+    overnight === 0 ? 'day' : overnight === group.length ? 'overnight' : 'both';
+  if (group.length === 1) {
+    return { name: campName(camp), href: `/camps/${camp.slug}`, type, programs: null };
+  }
+  // A program's day version is a camp of its own: "TruthQuest (day)"
+  const programs = group.map((row) => row.camp.card.name.replace(/ \((?:half )?day\)$/, ''));
+  return {
+    name: provider,
+    href: `/camps?q=${encodeURIComponent(provider)}`,
+    type,
+    programs: nameList([...new Set(programs)]),
+  };
 }
 
-const groupType = (group: { camp: Camp }[]) =>
-  group.some(({ camp }) => campType(camp.card.type) === 'day') ? 'day' : 'overnight';
-
-const byDate = (
-  a: { date: string | null; time: string | null; name: string },
-  b: { date: string | null; time: string | null; name: string }
-) =>
-  `${a.date} ${a.time ?? ''}`.localeCompare(`${b.date} ${b.time ?? ''}`) ||
-  a.name.localeCompare(b.name);
+const WHAT = {
+  opens: 'Registration opens',
+  deadline: 'Registration deadline',
+  closes: 'Registration closes',
+};
 
 export function campDates(
   camps: Camp[],
@@ -160,124 +182,139 @@ export function campDates(
 ): CampDates {
   const bySlug = new Map(camps.map((camp) => [camp.slug, camp]));
   const providerOf = (row: ListedDate) => (row.camp && bySlug.get(row.camp)?.providerKey) || null;
-  const isOpening = (row: ListedDate) =>
-    row.kind === 'open' || (row.kind === 'opens' && !row.unsure);
-  const providers = (wanted: ListedDate[]) =>
-    new Set(wanted.flatMap((row) => providerOf(row) ?? []));
-  const listedOpening = providers(rows.filter(isOpening));
-  const listedDay = new Set(rows.map((row) => `${providerOf(row)}|${row.kind}|${row.date}`));
-  const others = camps.filter((camp) => !listedOpening.has(camp.providerKey));
-
-  const fromCamps = grouped(
-    others.flatMap((camp) =>
-      camp.card.registration
-        .filter(
-          (milestone) =>
-            milestone.audience === 'public' &&
-            (milestone.kind === 'opens' || milestone.kind === 'deadline') &&
-            isRemindable(milestone) &&
-            !isUnconfirmed(milestone, camp.confirmed) &&
-            !listedDay.has(`${camp.providerKey}|${milestone.kind}|${milestone.date}`)
-        )
-        .map((milestone) => ({
-          camp,
-          kind: milestone.kind as 'opens' | 'deadline',
-          date: milestone.date,
-          time: statedTime(milestone.time),
-        }))
-    )
-  ).map((group): CampDate => {
-    const [{ camp, kind, date, time }] = group;
-    const { name, href, programs } = groupNames(group.map((row) => row.camp));
-    return {
-      id: `${camp.slug}-${kind}-${date}`,
-      name,
-      href,
-      type: groupType(group),
-      kind,
-      date,
-      time,
-      what: kind === 'opens' ? 'Registration opens' : 'Registration deadline',
-      note: programs,
-      url: camp.card.camp_page_url ?? camp.providerUrl ?? `${SITE_URL}${href}`,
-      read: camp.checkedAt?.slice(0, 10) ?? null,
-      listed: false,
-    };
-  });
-
-  // Providers the directory has a 2027 opening for, however sure
-  const known = new Set(
-    camps
-      .filter((camp) =>
-        camp.card.registration.some(
-          (milestone) =>
-            milestone.audience === 'public' && milestone.kind === 'opens' && isRemindable(milestone)
-        )
-      )
-      .map((camp) => camp.providerKey)
+  const isGuess = (row: ListedDate) => !!row.unsure || !!row.month;
+  // What the file settles: providers it has an opening for, and the exact days it has
+  const settled = new Set(
+    rows
+      .filter((row) => row.kind === 'open' || (row.kind === 'opens' && !isGuess(row)))
+      .map(providerOf)
   );
-  const fromList = rows
-    .filter((row) => !(row.unsure && known.has(providerOf(row) ?? '')))
-    .map(({ camp, time, ...row }) => ({
-      ...row,
-      time: time ?? null,
-      listed: true,
-      // A camp page that's gone (retired, hidden) isn't linked
-      href: camp && (camps.length === 0 || bySlug.has(camp)) ? `/camps/${camp}` : null,
-    }))
-    .sort(byDate);
+  const listedDays = new Set(
+    rows.filter((row) => !isGuess(row)).map((row) => `${providerOf(row)} ${row.kind} ${row.date}`)
+  );
 
-  // One line per camp that's open: said so, or its opening has come (the latest of several)
+  const campRows = camps.flatMap((camp) =>
+    camp.card.registration.flatMap((milestone): CampRow[] => {
+      const { kind, date } = milestone;
+      if (kind !== 'opens' && kind !== 'deadline' && kind !== 'closes') return [];
+      if (milestone.audience !== 'public' || !isRemindable(milestone)) return [];
+      if (isUnconfirmed(milestone, camp.confirmed)) return [];
+      if (kind === 'opens' && settled.has(camp.providerKey)) return [];
+      if (listedDays.has(`${camp.providerKey} ${kind} ${date}`)) return [];
+      return [
+        { camp, kind, date, time: kind === 'opens' ? openingTime(milestone.time) : milestone.time },
+      ];
+    })
+  );
+  const opening = new Set(
+    campRows.filter(({ kind }) => kind === 'opens').map(({ camp }) => camp.providerKey)
+  );
+
+  // Every date, once. `camps` are the directory cards a row stands for
+  const dates: Array<{ row: CampDate; camps: Camp[]; later?: string }> = [
+    ...rows
+      .filter((row) => !(isGuess(row) && opening.has(providerOf(row) ?? '')))
+      .map(({ camp, time, later, ...row }) => {
+        const card = camp ? bySlug.get(camp) : undefined;
+        return {
+          row: {
+            ...row,
+            time: time ?? null,
+            // A camp page that's gone (retired, hidden) isn't linked
+            href: card || (camp && camps.length === 0) ? `/camps/${camp}` : null,
+            listed: true,
+          },
+          camps: card ? [card] : [],
+          later: opening.has(card?.providerKey ?? '') ? undefined : later,
+        };
+      }),
+    ...grouped(campRows).map((group) => {
+      const [{ camp, kind, date, time }] = group;
+      const { name, href, type, programs } = describe(group);
+      return {
+        row: {
+          id: groupId(group[0]),
+          name,
+          href,
+          type,
+          kind: kind === 'opens' ? ('opens' as const) : ('deadline' as const),
+          date,
+          time,
+          what: WHAT[kind],
+          note: programs,
+          url: camp.card.camp_page_url ?? camp.providerUrl ?? `${SITE_URL}${href}`,
+          read: camp.checkedAt?.slice(0, 10) ?? null,
+          listed: false,
+        },
+        camps: group.map((row) => row.camp),
+      };
+    }),
+  ].sort((a, b) => byDate(a.row, b.row));
+
+  // One line per camp that said it's open or whose opening has come, the latest of several, until
+  // its directory card says it's full, closed or over
   const open = new Map<string, CampDate>();
-  for (const row of fromList) {
-    if (row.kind === 'open') open.set(row.name, row);
-    if (row.kind === 'opens' && !row.unsure && !row.month && hasPassed(row, now)) {
+  for (const { row, camps: cards } of dates) {
+    const isOpen =
+      row.kind === 'open' ||
+      (row.kind === 'opens' && !row.unsure && !row.month && hasPassed(row, now));
+    if (!isOpen) continue;
+    const over =
+      cards.length > 0 &&
+      cards.every(
+        ({ card, confirmed }) => registrationLine(card, confirmed, now).tone === 'closed'
+      );
+    if (over) open.delete(row.name);
+    else {
       open.set(row.name, {
         ...row,
         kind: 'open',
-        what: row.what.replace(/\bopens\b/, `opened ${formatDate(row.date!)}`),
+        what: row.date ? row.what.replace('opens', `opened ${formatDate(row.date)}`) : row.what,
       });
     }
   }
 
+  const listedProviders = new Set(rows.map(providerOf));
   const lastYear = grouped(
-    others
-      .filter((camp) => !known.has(camp.providerKey) && !providers(rows).has(camp.providerKey))
-      .flatMap((camp) => {
-        const last = camp.card.last_year_registration_opened;
-        return last ? [{ camp, kind: 'opens', date: last.date, time: statedTime(last.time) }] : [];
-      })
+    camps.flatMap((camp): CampRow[] => {
+      const last = camp.card.last_year_registration_opened;
+      if (!last || opening.has(camp.providerKey) || listedProviders.has(camp.providerKey))
+        return [];
+      return [{ camp, kind: 'opens', date: last.date, time: openingTime(last.time) }];
+    })
   )
-    .map((group) => ({ group, ...groupNames(group.map((row) => row.camp)), ...group[0] }))
-    .sort((a, b) => byDate(a, b))
-    .map(({ group, name, href, date, time }): WaitingCamp => {
-      const clock = formatTime(time);
-      return {
-        id: `${group[0].camp.slug}-last-year`,
+    .map((group) => ({ ...describe(group), id: `last-year-${groupId(group[0])}`, ...group[0] }))
+    .sort(byDate)
+    .map(
+      ({ id, name, href, type, date, time }): WaitingCamp => ({
+        id,
         name,
         href,
-        type: groupType(group),
-        text: `Last year: ${formatDate(date)}${clock ? `, ${clock}` : ''}`,
-      };
-    });
+        type,
+        text: ['Last year: ' + formatDate(date), formatTime(time)].filter(Boolean).join(', '),
+      })
+    );
 
   return {
-    ahead: [...fromList, ...fromCamps]
-      .filter((row) => row.kind !== 'open' && !hasPassed(row, now))
-      .sort(byDate),
-    open: [...open.values()].sort((a, b) => a.type.localeCompare(b.type)),
+    ahead: dates.map(({ row }) => row).filter((row) => row.kind !== 'open' && !hasPassed(row, now)),
+    open: [...open.values()].sort(
+      (a, b) => Number(a.type === 'overnight') - Number(b.type === 'overnight')
+    ),
     waiting: [
-      ...rows
-        .filter((row) => row.later && !known.has(providerOf(row) ?? ''))
-        .flatMap((row) => {
-          const shown = fromList.find((other) => other.id === row.id);
-          return shown && hasPassed(shown, now)
-            ? [{ id: row.id, name: row.name, href: shown.href, type: row.type, text: row.later! }]
-            : [];
-        }),
+      ...dates.flatMap(({ row, later }) =>
+        later && hasPassed(row, now)
+          ? [{ id: row.id, name: row.name, href: row.href, type: row.type, text: later }]
+          : []
+      ),
       ...lastYear,
     ],
+    calendar: dates.map(({ row }) => row).filter(hasReminder),
   };
+}
+
+/** A day the camp announced: a guess or a bare month never becomes a calendar event. */
+export function hasReminder(row: CampDate): boolean {
+  return row.date !== null && !row.month && !row.unsure;
 }
 
 /** "9 AM" when the camp gives one. */
@@ -288,7 +325,7 @@ export function dateTime(row: Pick<CampDate, 'time'>): string | null {
 /** A calendar event's title and text for one date. */
 export function calendarText(row: CampDate): { summary: string; description: string } {
   const what = row.what.charAt(0).toLowerCase() + row.what.slice(1);
-  const untimed = row.kind === 'opens' && !row.time && !row.unsure;
+  const untimed = (row.kind === 'opens' || row.kind === 'early') && !row.time;
   return {
     summary: `${row.name}: ${what}${untimed ? ' (time not stated)' : ''}`,
     description: [

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { calendarFile, dateEvent } from '@/app/api/camps/ics';
-import { calendarText, campDates, type CampDate } from '@/lib/camps/dates';
+import { calendarText, campDates } from '@/lib/camps/dates';
 import { listLiveCamps } from '@/lib/db/queries/camps';
 import { SITE_URL } from '@/lib/seo/site';
 
@@ -8,24 +8,23 @@ export const maxDuration = 30;
 
 /**
  * GET /api/camps/dates: every date on /camps/dates as a calendar to subscribe to, so a date posted
- * later reaches it on its own. `?id=` downloads one date. A month with no day is never an event.
+ * later reaches it on its own, and a past one stays. `?id=` downloads one date.
  */
 export async function GET(request: Request) {
   const id = new URL(request.url).searchParams.get('id');
   try {
     const now = new Date();
-    const isDay = (row: CampDate) => row.date !== null && !row.month;
-    const rows = campDates(await listLiveCamps(), now).ahead.filter(
-      (row) => isDay(row) && (!id || row.id === id)
+    const rows = campDates(await listLiveCamps(), now).calendar.filter(
+      (row) => !id || row.id === id
     );
     if (id && rows.length === 0) {
-      return NextResponse.json({ error: 'That date has passed or changed' }, { status: 404 });
+      return NextResponse.json({ error: 'That date has changed' }, { status: 404 });
     }
     const events = rows.map((row) =>
       dateEvent(
         {
-          // The day is in it: a date that moves is a new event, with its own alarms
-          uid: `camp-date-${row.id}-${row.date}@avlgo.com`,
+          // The day is in it (in the directory's ids too): a date that moves is a new event
+          uid: `camp-date-${row.id}${row.listed ? `-${row.date}` : ''}@avlgo.com`,
           ...calendarText(row),
           url: `${SITE_URL}/camps/dates`,
           date: row.date!,

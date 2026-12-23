@@ -36,10 +36,11 @@ const camp = (
     type: 'day',
     camp_page_url: null,
     registration,
-    last_year_registration_opened: lastYear
-      ? { date: lastYear, time: '10:00', text: '', url: '' }
-      : null,
-  },
+    last_year_registration_opened: lastYear ? { date: lastYear, time: '10:00' } : null,
+    availability: null,
+    season: { year: 2027, status: 'posted', start: null, end: null, text: null },
+    sessions: [],
+  } as unknown as Camp['card'],
 });
 
 const row = (id: string, extra: Partial<ListedDate> = {}): ListedDate => ({
@@ -85,6 +86,69 @@ describe('campDates', () => {
     const found = campDates([camp('y-camp', 'y', [milestone('2027-02-20')])], now, rows);
     expect(found.waiting).toEqual([]);
     expect(found.ahead.map(({ date }) => date)).toEqual(['2027-02-20']);
+  });
+
+  it('shows the real date when a camp confirms the very day that was guessed', () => {
+    const rows = [row('y', { camp: 'y-camp', unsure: true, date: '2027-01-01', later: 'Guess.' })];
+    const real = milestone('2027-01-01', { time: '08:00', precision: 'datetime' });
+    const { ahead, calendar } = campDates([camp('y-camp', 'y', [real])], DEC, rows);
+    expect(ahead).toMatchObject([{ time: '08:00', what: 'Registration opens', listed: false }]);
+    expect(calendar).toHaveLength(1);
+  });
+
+  it('keeps the guess and the note when the directory has only an unsure date', () => {
+    const rows = [row('y', { camp: 'y-camp', unsure: true, date: '2027-01-01', later: 'Guess.' })];
+    const camps = [camp('y-camp', 'y', [milestone('2027-02-20', { confidence: 'low' })])];
+    expect(ids(campDates(camps, DEC, rows).ahead)).toEqual(['y']);
+    expect(campDates(camps, at('2027-01-05T12:00:00-05:00'), rows).waiting).toHaveLength(1);
+  });
+
+  it('replaces a bare month with the day the directory finds', () => {
+    const rows = [row('m', { camp: 'm-camp', month: true, date: '2027-03-31' })];
+    const { ahead } = campDates([camp('m-camp', 'm', [milestone('2027-03-10')])], DEC, rows);
+    expect(ahead.map(({ date }) => date)).toEqual(['2027-03-10']);
+  });
+
+  it('moves a directory opening to "Open now", until the camp says it has closed', () => {
+    const dates = [milestone('2027-02-01'), milestone('2027-04-30', { kind: 'closes' })];
+    const camps = [camp('p-camp', 'p', dates)];
+    expect(campDates(camps, at('2027-02-02T12:00:00-05:00'), []).open).toHaveLength(1);
+    expect(campDates(camps, at('2027-05-02T12:00:00-04:00'), []).open).toEqual([]);
+  });
+
+  it('never calls an opening for some families "Open now"', () => {
+    const rows = [row('e', { kind: 'early' })];
+    const after = campDates([], at('2027-02-02T12:00:00-05:00'), rows);
+    expect([after.ahead, after.open]).toEqual([[], []]);
+  });
+
+  it('shows the latest opening of a camp that opens in parts', () => {
+    const rows = [
+      row('weeks', { name: 'Museum', kind: 'open', date: null }),
+      row('days', { name: 'Museum', what: 'Registration opens for single days' }),
+    ];
+    const { open } = campDates([], at('2027-02-02T12:00:00-05:00'), rows);
+    expect(open.map(({ what }) => what)).toEqual(['Registration opened Feb 1 for single days']);
+  });
+
+  it('ends a deadline at its stated time', () => {
+    const dates = [
+      milestone('2027-06-21', { kind: 'deadline', time: '17:00', precision: 'datetime' }),
+    ];
+    const count = (time: string) => campDates([camp('c', 'c', dates)], at(time), []).ahead.length;
+    expect([count('2027-06-21T16:00:00-04:00'), count('2027-06-21T18:00:00-04:00')]).toEqual([
+      1, 0,
+    ]);
+  });
+
+  it('keeps past dates in the calendar, and leaves out guesses and bare months', () => {
+    const rows = [
+      row('past'),
+      row('guess', { unsure: true }),
+      row('month', { month: true }),
+      row('now', { kind: 'open', date: null }),
+    ];
+    expect(ids(campDates([], at('2027-06-01T12:00:00-04:00'), rows).calendar)).toEqual(['past']);
   });
 
   it('adds sure public dates from the directory, one line per provider and day', () => {
@@ -139,12 +203,14 @@ describe('data/camps/dates.json', () => {
   const rows = listed as ListedDate[];
   it('has unique ids, real dates and https links', () => {
     expect(new Set(ids(rows)).size).toBe(rows.length);
-    for (const { id, date, kind, url, time, what } of rows) {
+    for (const { id, date, kind, url, time, what, month, unsure } of rows) {
       expect(url, id).toMatch(/^https:\/\//);
       expect(date === null, id).toBe(kind === 'open');
       if (date) expect(new Date(`${date}T12:00:00Z`).toISOString().slice(0, 10), id).toBe(date);
       if (time) expect(time, id).toMatch(/^([01]\d|2[0-3]):[0-5]\d$/);
       if (kind === 'opens') expect(what, id).toMatch(/open/);
+      if (kind === 'opens' && !month && !unsure) expect(what, id).toContain('opens');
+      if (kind === 'opens' && !month) expect(what, id).toContain(unsure ? 'open' : 'opens');
     }
   });
 });

@@ -4,13 +4,13 @@ import { formatDate } from '@/lib/camps/display';
 import { listLiveCamps } from '@/lib/db/queries/camps';
 import { fraunces } from '@/lib/og/fraunces';
 
-export const alt = 'The next summer camp sign-up dates in Asheville';
+export const alt = 'When summer camp registration opens in Asheville, 2027';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 // Drawn fresh each hour, so a shared link shows the dates still ahead
 export const revalidate = 3600;
 
-/** The next five openings: the day camps of the hand-kept list, or any camp's once few are left. */
+/** The next five main day camps to open, from the hand-kept list; any camp's once few are left. */
 async function nextDates(): Promise<CampDate[]> {
   let rows: CampDate[];
   try {
@@ -20,7 +20,7 @@ async function nextDates(): Promise<CampDate[]> {
     rows = campDates([], new Date()).ahead;
   }
   const openings = rows.filter((row) => row.kind === 'opens' && !row.month && !row.unsure);
-  const main = openings.filter((row) => row.listed && row.type === 'day');
+  const main = openings.filter((row) => row.listed && row.type !== 'overnight');
   return (main.length >= 5 ? main : openings).slice(0, 5);
 }
 

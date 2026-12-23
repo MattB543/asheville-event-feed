@@ -10,6 +10,7 @@ import BackToCamps from '@/components/camps/BackToCamps';
 import {
   calendarText,
   campDates,
+  hasReminder,
   type CampDate,
   type CampDates,
   type WaitingCamp,
@@ -68,11 +69,11 @@ function Name({ name, href }: { name: string; href: string | null }) {
   );
 }
 
-function Overnight({ type }: { type: CampDate['type'] }) {
+function TypeTag({ type }: { type: CampDate['type'] }) {
   if (type === 'day') return null;
   return (
     <span className="rounded-full bg-gray-100 dark:bg-gray-800 px-2 py-0.5 text-xs font-normal text-gray-700 dark:text-gray-300">
-      Overnight
+      {type === 'both' ? 'Day and overnight' : 'Overnight'}
     </span>
   );
 }
@@ -81,6 +82,7 @@ function Website({ row }: { row: CampDate }) {
   return (
     <a href={row.url} target="_blank" rel="noopener noreferrer" className={linkClasses}>
       Website
+      <span className="sr-only"> of {row.name}</span>
       <ExternalLink size={13} aria-hidden="true" />
     </a>
   );
@@ -90,12 +92,12 @@ function Website({ row }: { row: CampDate }) {
 function DateRow({ row }: { row: CampDate }) {
   const date = row.date!;
   const time = formatTime(row.time);
-  const opens = row.kind === 'opens';
+  const opens = (row.kind === 'opens' || row.kind === 'early') && !row.unsure;
   return (
     <li id={row.id} className="flex gap-3 p-3 sm:gap-4 sm:p-4 scroll-mt-24">
       <div
         className={`flex h-16 w-14 shrink-0 flex-col items-center justify-center rounded-lg text-center ${
-          opens && !row.unsure
+          opens
             ? 'bg-emerald-50 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-100'
             : 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200'
         }`}
@@ -116,11 +118,11 @@ function DateRow({ row }: { row: CampDate }) {
       <div className="min-w-0 flex-1">
         <h3 className={headingClasses}>
           <Name name={row.name} href={row.href} />
-          <Overnight type={row.type} />
+          <TypeTag type={row.type} />
         </h3>
         <p
           className={
-            opens && !row.unsure
+            opens
               ? 'font-medium text-emerald-800 dark:text-emerald-300'
               : 'font-medium text-gray-800 dark:text-gray-200'
           }
@@ -131,7 +133,7 @@ function DateRow({ row }: { row: CampDate }) {
         {row.note && <p className="mt-0.5 text-sm text-gray-600 dark:text-gray-400">{row.note}</p>}
         <div className="mt-1 flex flex-wrap items-center gap-x-3 sm:gap-x-4">
           <Website row={row} />
-          {!row.month && (
+          {hasReminder(row) && (
             <>
               <a
                 href={googleDateUrl({ ...calendarText(row), date }, row.time)}
@@ -141,7 +143,7 @@ function DateRow({ row }: { row: CampDate }) {
               >
                 <CalendarPlus size={14} aria-hidden="true" />
                 Google
-                <span className="sr-only"> Calendar: add {row.name}</span>
+                <span className="sr-only"> Calendar: add {calendarText(row).summary}</span>
               </a>
               <a
                 href={`/api/camps/dates?id=${encodeURIComponent(row.id)}`}
@@ -153,7 +155,7 @@ function DateRow({ row }: { row: CampDate }) {
                 <span>
                   Apple<span className="hidden sm:inline"> / Outlook</span>
                 </span>
-                <span className="sr-only"> calendar: add {row.name}</span>
+                <span className="sr-only"> calendar: add {calendarText(row).summary}</span>
               </a>
             </>
           )}
@@ -189,7 +191,7 @@ function OpenRow({ row }: { row: CampDate }) {
     <li className="p-3">
       <h3 className={headingClasses}>
         <Name name={row.name} href={row.href} />
-        <Overnight type={row.type} />
+        <TypeTag type={row.type} />
       </h3>
       <p className="text-sm text-gray-600 dark:text-gray-400">
         {[row.what, row.note].filter(Boolean).join('. ')}
@@ -204,7 +206,7 @@ function WaitingRow({ row }: { row: WaitingCamp }) {
     <li className="p-3">
       <h3 className={headingClasses}>
         <Name name={row.name} href={row.href} />
-        <Overnight type={row.type} />
+        <TypeTag type={row.type} />
       </h3>
       <p className="text-sm text-gray-600 dark:text-gray-400">{row.text}</p>
     </li>
@@ -230,7 +232,7 @@ export default async function CampDatesPage({
     dates = campDates([], new Date());
   }
   const shown = <T extends { type: CampDate['type'] }>(rows: T[]) =>
-    filter ? rows.filter((row) => row.type === filter) : rows;
+    filter ? rows.filter((row) => row.type === filter || row.type === 'both') : rows;
   const ahead = shown(dates.ahead);
   const open = shown(dates.open);
   const waiting = shown(dates.waiting);
@@ -353,12 +355,19 @@ export default async function CampDatesPage({
                 </SideCard>
               )}
               <p className="text-sm text-gray-600 dark:text-gray-400">
-                Looking for ages, weeks and prices?{' '}
+                These aren’t all of them:{' '}
+                <Link
+                  href="/camps?reg=open"
+                  className={`font-medium underline underline-offset-2 ${focusRing}`}
+                >
+                  see every camp taking sign-ups
+                </Link>
+                , or{' '}
                 <Link
                   href="/camps"
                   className={`font-medium underline underline-offset-2 ${focusRing}`}
                 >
-                  See every camp near Asheville
+                  every camp near Asheville
                 </Link>
                 .
               </p>

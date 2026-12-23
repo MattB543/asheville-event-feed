@@ -15,13 +15,16 @@ export interface FoundLogo {
   look: string;
 }
 
-function facebookPicture(truck: FoodTruck): string | null {
-  if (!truck.facebookUrl) return null;
-  const id = truck.facebookUrl.match(/[?&]id=(\d+)/)?.[1];
-  const name = truck.facebookUrl
-    .replace(/^https?:\/\/(www\.|m\.)?facebook\.com\//, '')
-    .replace(/[/?#].*$/, '');
-  return `https://graph.facebook.com/${id ?? name}/picture?width=${SIZE}&height=${SIZE}`;
+/**
+ * Where Facebook serves a page's picture, by the number at the end of /profile.php?id=<number>,
+ * /people/<name>/<number> and /p/<name>-<number>, or else by the page's name.
+ */
+export function facebookPicture(pageUrl: string): string {
+  const { pathname, searchParams } = new URL(pageUrl);
+  const [first] = pathname.split('/').filter(Boolean);
+  const ending = ['people', 'p'].includes(first) ? pathname.match(/(\d+)\/?$/)?.[1] : null;
+  const page = searchParams.get('id') ?? ending ?? first;
+  return `https://graph.facebook.com/${page}/picture?width=${SIZE}&height=${SIZE}`;
 }
 
 /** Sites whose terms ban scraping */
@@ -47,10 +50,10 @@ async function sitePictures(truck: FoodTruck): Promise<string[]> {
   });
 }
 
-/** Many trucks have no Facebook picture, so a refused image is expected and not logged */
 /** Bigger than any logo; these come from pages we don't control */
 const MOST_BYTES = 10 * 1024 * 1024;
 
+/** Many trucks have no Facebook picture, so a refused image is expected and not logged */
 async function download(url: string): Promise<{ url: string; bytes: Buffer } | null> {
   const response = await fetch(url, { signal: AbortSignal.timeout(30_000) }).catch(() => null);
   if (!response?.ok || !response.body) return null;
@@ -90,7 +93,8 @@ export async function looks(bytes: Buffer): Promise<string> {
   return BigInt(`0b${bits}`).toString(16).padStart(16, '0');
 }
 
-const sameLook = (a: string, b: string) =>
+/** Two looks a re-encode apart */
+export const sameLook = (a: string, b: string) =>
   [...(BigInt(`0x${a}`) ^ BigInt(`0x${b}`)).toString(2)].filter((bit) => bit === '1').length <= 6;
 
 /** Smaller than this is a favicon or a button, not a logo */
@@ -108,8 +112,7 @@ async function find(
   truck: FoodTruck,
   blank: string | null
 ): Promise<{ from: string; bytes: Buffer } | null> {
-  const facebook = facebookPicture(truck);
-  const picture = facebook ? await download(facebook) : null;
+  const picture = truck.facebookUrl ? await download(facebookPicture(truck.facebookUrl)) : null;
   if (picture && !new URL(picture.url).hostname.startsWith('static.')) {
     if (sha(picture.bytes) !== blank) return { from: 'facebook', bytes: picture.bytes };
   }
@@ -127,12 +130,12 @@ async function find(
 
 /**
  * Each truck's logo where it looks like none we've seen for that truck, approved or rejected.
- * `seen` holds the looks we have, by truck key.
+ * `seen` holds the looks we have, by truck key. `read` counts the trucks with any picture at all.
  */
 export async function findLogos(
   trucks: FoodTruck[],
   seen: Map<string, string[]>
-): Promise<FoundLogo[]> {
+): Promise<{ logos: FoundLogo[]; read: number }> {
   // Facebook's blank picture is one file; this profile shows it to anyone signed out
   const blankPicture = await download(
     `https://graph.facebook.com/4/picture?width=${SIZE}&height=${SIZE}`
@@ -163,7 +166,10 @@ export async function findLogos(
     const known = seen.get(picture.truck.key) ?? [];
     if (!known.some((other) => sameLook(other, look))) out.push({ ...picture, look });
   }
-  return out.sort((a, b) => a.truck.key.localeCompare(b.truck.key));
+  return {
+    logos: out.sort((a, b) => a.truck.key.localeCompare(b.truck.key)),
+    read: found.length,
+  };
 }
 
 /**

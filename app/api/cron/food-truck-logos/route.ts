@@ -3,9 +3,8 @@ import { env } from '@/lib/config/env';
 import { verifyAuthToken } from '@/lib/utils/auth';
 import { startCronJob, completeCronJob, failCronJob } from '@/lib/cron/jobTracker';
 import { checkLogos } from '@/lib/db/queries/foodTruckLogos';
-import { invalidateFoodTrucksCache } from '@/lib/db/queries/foodTrucks';
 import { FOOD_TRUCKS } from '@/lib/food-trucks/directory';
-import { notifyLogosWaiting } from '@/lib/notifications/foodTruckLogos';
+import { sendFoodTruckLogosNotification } from '@/lib/notifications/slack';
 
 export const maxDuration = 300;
 
@@ -26,10 +25,9 @@ export async function GET(request: Request) {
   }
 
   try {
-    const { trucks, approved } = await checkLogos(FOOD_TRUCKS);
-    const result = { [approved ? 'approved' : 'waiting']: trucks.map((truck) => truck.key) };
-    if (approved) invalidateFoodTrucksCache();
-    else if (trucks.length > 0) await notifyLogosWaiting(trucks);
+    const { added, read } = await checkLogos(FOOD_TRUCKS);
+    const result = { waiting: added.map((truck) => truck.key), read };
+    if (added.length > 0) await sendFoodTruckLogosNotification(added);
     await completeCronJob(runId, result);
     return NextResponse.json({ success: true, ...result });
   } catch (error) {

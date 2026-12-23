@@ -11,38 +11,37 @@ export type LogoStatus = 'pending' | 'approved' | 'rejected' | 'replaced';
 export const logoUrl = (id: string) => `/food-trucks/logos/${id}.webp`;
 
 /**
- * Adds each truck's new or changed logo as waiting for review, and returns those trucks; on the
- * first run they are approved instead. A picture already seen for a truck is never added again.
+ * Adds each truck's new or changed logo as waiting for review, and returns those trucks. A picture
+ * already seen for a truck is never added again. Throws when no truck had a picture to read: some
+ * always do, so the sites must be refusing us.
  */
 export async function checkLogos(
   trucks: FoodTruck[]
-): Promise<{ trucks: FoodTruck[]; approved: boolean }> {
+): Promise<{ added: FoodTruck[]; read: number }> {
   const rows = await db
     .select({ truckKey: foodTruckLogos.truckKey, look: foodTruckLogos.look })
     .from(foodTruckLogos);
   const seen = new Map<string, string[]>();
   for (const { truckKey, look } of rows) seen.set(truckKey, [...(seen.get(truckKey) ?? []), look]);
 
-  const found = await findLogos(trucks, seen);
-  // The first run's logos were looked over before the admin page existed, so they go live
-  const status = rows.length === 0 ? 'approved' : 'pending';
-  const reviewedAt = status === 'approved' ? new Date() : null;
+  const { logos, read } = await findLogos(trucks, seen);
+  if (read === 0) throw new Error("Couldn't read a picture for any truck");
   const added: FoodTruck[] = [];
-  for (const { truck, from, bytes, look } of found) {
+  for (const { truck, from, bytes, look } of logos) {
     // A hand-picked crop holds only for the picture it was picked on
     const crop = truck.logoCrop?.from === from ? truck.logoCrop : undefined;
     try {
       const { image, bg } = await prepareLogo(bytes, crop);
       await db
         .insert(foodTruckLogos)
-        .values({ truckKey: truck.key, status, source: from, look, bg, image, reviewedAt });
+        .values({ truckKey: truck.key, status: 'pending', source: from, look, bg, image });
       added.push(truck);
     } catch (error) {
       // One bad picture fails alone; the next run tries it again
       console.error(`[Logos] Couldn't add ${truck.key}'s logo:`, error);
     }
   }
-  return { trucks: added, approved: status === 'approved' };
+  return { added, read };
 }
 
 async function queryLiveLogos(): Promise<Record<string, TruckLogo>> {
@@ -95,10 +94,17 @@ export async function reviewLogo(id: string, approve: boolean): Promise<boolean>
     const [logo] = await tx
       .select({ truckKey: foodTruckLogos.truckKey })
       .from(foodTruckLogos)
-      .where(
-        and(eq(foodTruckLogos.id, id), inArray(foodTruckLogos.status, ['pending', 'approved']))
-      );
+      .where(eq(foodTruckLogos.id, id));
     if (!logo) return false;
+    // Locks all of the truck's logos, so two approvals at once can't leave two of them live
+    const logos = await tx
+      .select({ id: foodTruckLogos.id, status: foodTruckLogos.status })
+      .from(foodTruckLogos)
+      .where(eq(foodTruckLogos.truckKey, logo.truckKey))
+      .orderBy(foodTruckLogos.id)
+      .for('update');
+    const status = logos.find((row) => row.id === id)?.status;
+    if (status !== 'pending' && status !== 'approved') return false;
     const reviewedAt = new Date();
     if (approve) {
       await tx

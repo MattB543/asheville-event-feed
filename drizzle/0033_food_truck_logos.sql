@@ -2,7 +2,7 @@
 -- changed ones as 'pending', and an admin approves or rejects them at /admin/food-truck-logos.
 -- A truck shows its newest approved logo. The picture is stored in the row.
 --
--- Additive only, and idempotent. The first check approves the logos it finds.
+-- Additive only, and idempotent.
 
 CREATE TABLE IF NOT EXISTS "food_truck_logos" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,

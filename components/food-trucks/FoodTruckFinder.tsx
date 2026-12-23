@@ -26,7 +26,6 @@ import {
   isServing,
   leadVisit,
   milesBetween,
-  rankVisits,
   truckCard,
   type DayCard,
   type Point,
@@ -35,7 +34,7 @@ import { planDay } from './dayPlan';
 import { CUISINES, truckPicture } from './food';
 import { dayParts, formatDay, formatHours, otherTown, setUrlParams } from './format';
 import { nextVisits, rareTip, rareTrucks } from './rare';
-import { findCard, otherMatches, searchWords, type NextOut, type TruckRow } from './search';
+import { daysOut, findCard, otherMatches, searchWords, type TruckRow } from './search';
 import TruckDirectory from './TruckDirectory';
 import TruckSheet, { pillClass } from './TruckSheet';
 import './food-trucks.css';
@@ -160,12 +159,12 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
   const [openOnly, setOpenOnly] = useState(false);
   const [showDone, setShowDone] = useState(false);
   const [browse, setBrowse] = useState(false);
-  /** The open popup: a card's key, its day, and the truck and search that led to it */
+  /** The open popup: a card's key and day, with the truck and place on what was tapped */
   const [sheet, setSheet] = useState<{
     key: string;
     date: string;
     truck?: FoodTruck | null;
-    words?: string[];
+    place?: string;
   } | null>(null);
   const settledQuery = useDebounce(query, 300);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -229,25 +228,10 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
 
   const visits = nextVisits(data.trucks, rare, now);
 
-  // Each truck's next day out, for the list of trucks. Past the last stop there are still weekly
-  // hours to come, two weeks on when a holiday falls on the first.
-  const nextOut = useMemo(() => {
-    const twoWeeks = addDays(today, 14);
-    const until = lastDay > twoWeeks ? lastDay : twoWeeks;
-    const out = new Map<string, NextOut>();
-    for (let day = today; day <= until; day = addDays(day, 1)) {
-      const dayPlan = planDay(data, day, now);
-      for (const card of dayCards(dayPlan, trucksByKey, rare)) {
-        // By truck, since the two that share a card can be out on different days
-        for (const { visit, state } of rankVisits(card, origin.point, now, dayPlan.holiday)) {
-          if (!visit.truckKey || out.has(visit.truckKey)) continue;
-          if (state === 'done' || state === 'unconfirmed') continue;
-          out.set(visit.truckKey, { date: day, place: visit.place.name });
-        }
-      }
-    }
-    return out;
-  }, [data, today, lastDay, now, trucksByKey, rare, origin.point]);
+  const upcoming = useMemo(
+    () => daysOut(data, trucksByKey, rare, origin.point, now),
+    [data, trucksByKey, rare, origin.point, now]
+  );
 
   // With a search or a cuisine, the trucks it finds on other days, or with nothing posted
   const elsewhere =
@@ -260,8 +244,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
           ),
           words,
           cuisine,
-          nextOut,
-          now,
+          upcoming,
         })
       : [];
 
@@ -271,9 +254,14 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
   }
   // The popup has its own date, so the page stays put behind it
   const openCard = ({ card, lead }: Listed) =>
-    setSheet({ key: card.key, date, truck: trucksByKey.get(lead.visit.truckKey ?? ''), words });
-  const openRow = ({ name, truck, out }: TruckRow, foundBy?: string[]) =>
-    setSheet({ key: cardName(name), date: out?.date ?? today, truck, words: foundBy });
+    setSheet({
+      key: card.key,
+      date,
+      truck: trucksByKey.get(lead.visit.truckKey ?? ''),
+      place: lead.visit.place.name,
+    });
+  const openRow = ({ name, truck, out }: TruckRow) =>
+    setSheet({ key: cardName(name), date: out?.date ?? today, truck, place: out?.place.name });
   function clearSearch() {
     setQuery('');
     setCuisine(null);
@@ -288,10 +276,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
         (!sheet.truck || card.visits.some((visit) => visit.truckKey === sheet.truck?.key))
     );
   const sheetCard = sheetDay
-    ? {
-        ...(findCard(sheetDay, sheet.words ?? []) ?? sheetDay),
-        truck: sheet.truck ?? sheetDay.truck,
-      }
+    ? { ...sheetDay, truck: sheet.truck ?? sheetDay.truck }
     : sheet?.truck && truckCard(sheet.truck);
   const what = cuisine
     ? CUISINES[cuisine].label.toLowerCase()
@@ -594,7 +579,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
             logos={data.logos}
             today={today}
             rare={rare}
-            onOpen={(row) => openRow(row, words)}
+            onOpen={openRow}
           />
         </section>
       )}
@@ -617,7 +602,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
                 <li key={truck.key} className="flex">
                   <button
                     type="button"
-                    onClick={() => setSheet({ key: cardName(truck.name), date: stop.date, truck })}
+                    onClick={() => openRow({ name: truck.name, truck, out: stop })}
                     className={`truck-ticket ${FOCUS_RING}`}
                   >
                     <span className="truck-ticket-stub">
@@ -659,18 +644,19 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
           rows={data.trucks.map((truck) => ({
             name: truck.name,
             truck,
-            out: nextOut.get(truck.key),
+            out: upcoming.get(truck.key)?.[0],
           }))}
           logos={data.logos}
           today={today}
           rare={rare}
-          onOpen={(row) => openRow(row)}
+          onOpen={openRow}
         />
       )}
 
       {sheet && sheetCard && (
         <TruckSheet
           card={sheetCard}
+          place={sheet.place}
           logos={data.logos}
           date={sheet.date}
           now={now}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { FoodTruck, TruckCategory, TruckStop } from '@/lib/food-trucks/types';
+import type { FoodTruck, TruckCategory, TruckStop, UsualSpot } from '@/lib/food-trucks/types';
 import type { DayCard, Visit } from './dayCards';
-import { findCard, otherMatches, searchWords } from './search';
+import { daysOut, findCard, otherMatches, searchWords } from './search';
 
 const truck = (key: string, extra: Partial<FoodTruck> = {}) =>
   ({
@@ -13,6 +13,18 @@ const truck = (key: string, extra: Partial<FoodTruck> = {}) =>
     usualSpot: null,
     ...extra,
   }) as unknown as FoodTruck;
+
+const spot = (extra: Partial<UsualSpot>): UsualSpot => ({
+  name: 'Lot',
+  address: null,
+  town: 'Fletcher',
+  lat: null,
+  lng: null,
+  hours: [],
+  sourceUrl: '',
+  checkedOn: '',
+  ...extra,
+});
 
 const stop = (truckKey: string, date: string, place: string, town = 'Asheville'): TruckStop => ({
   truckKey,
@@ -28,6 +40,16 @@ const trucks = [
   truck("José's"),
   truck('Rover', { category: 'BBQ & Southern', serves: 'Brisket' }),
   truck('Quiet'),
+  truck('Parked', {
+    category: 'Coffee & Drinks',
+    serves: 'Espresso',
+    usualSpot: spot({ hours: [{ day: 5, open: '08:00', close: '14:00' }] }),
+  }),
+  truck('Unknown hours', {
+    category: 'Coffee & Drinks',
+    serves: 'Cocoa',
+    usualSpot: spot({ town: 'Arden' }),
+  }),
 ];
 const stops = [
   stop("José's", '2026-12-22', 'Dry Falls Brewing', 'Hendersonville'),
@@ -38,42 +60,45 @@ const stops = [
   { ...stop('', '2027-01-12', 'Taproom', 'Marshall'), truckKey: null, truckName: 'Taco Bus' },
   { ...stop('', '2027-01-19', 'Taproom', 'Marshall'), truckKey: null, truckName: 'Taco Bus' },
 ];
-const nextOut = new Map([
-  ["José's", { date: '2026-12-23', place: 'Pub' }],
-  ['Rover', { date: '2026-12-24', place: 'Pub' }],
-]);
+const data = { trucks, stops, updatedAt: null, logos: {} };
+const byKey = new Map(trucks.map((t) => [t.key, t]));
+// The first stop is over
+const upcoming = daysOut(data, byKey, new Map(), [35.6, -82.55], {
+  date: '2026-12-22',
+  time: '21:00',
+});
 const search = (
   query: string,
   { cuisine = null, shown = [] }: { cuisine?: TruckCategory | null; shown?: string[] } = {}
 ) =>
   otherMatches({
-    data: { trucks, stops, updatedAt: null, logos: {} },
+    data,
     shown: new Set(shown),
     words: searchWords(query),
     cuisine,
-    nextOut,
-    // The first stop is over
-    now: { date: '2026-12-22', time: '21:00' },
-  }).map(({ name, out }) => [name, out?.date, out?.place]);
+    upcoming,
+  }).map(({ name, out }) => [name, out?.date, out?.place.name]);
+
+describe('daysOut', () => {
+  const on = (key: string) => upcoming.get(key)?.map(({ date }) => date);
+
+  it('has the days to come, without what is over', () => {
+    expect(on("José's")).toEqual(['2026-12-23']);
+    expect(on('Taco Bus')).toEqual(['2027-01-12', '2027-01-19']);
+  });
+
+  it("skips a holiday's usual hours, and finds them on days nobody posted", () => {
+    // Open Fridays: Christmas and New Year's Day come first
+    expect(on('Parked')?.slice(0, 2)).toEqual(['2027-01-08', '2027-01-15']);
+  });
+});
 
 describe('findCard', () => {
   const visit = (place: string) => ({ place: stop('Rover', '', place).place }) as Visit;
   const card = {
     key: 'Rover',
     name: 'Rover',
-    truck: truck('Rover', {
-      serves: 'Brisket',
-      usualSpot: {
-        name: 'Lot',
-        address: null,
-        town: 'Fletcher',
-        lat: null,
-        lng: null,
-        hours: [],
-        sourceUrl: '',
-        checkedOn: '',
-      },
-    }),
+    truck: truck('Rover', { serves: 'Brisket', usualSpot: spot({}) }),
     visits: [visit('Taproom'), visit('Dry Falls Brewing')],
   } as unknown as DayCard;
   const found = (query: string) =>
@@ -87,8 +112,8 @@ describe('findCard', () => {
     expect(found('zzz')).toBeUndefined();
   });
 
-  it('still finds a truck by its usual spot on a day it is somewhere else', () => {
-    expect(found('fletcher')).toEqual(['Taproom', 'Dry Falls Brewing']);
+  it("doesn't match a day the truck is somewhere else by its usual spot", () => {
+    expect(found('fletcher')).toBeUndefined();
   });
 });
 
@@ -108,6 +133,11 @@ describe('otherMatches', () => {
       ['Taco Bus', '2027-01-12', 'Taproom'],
     ]);
     expect(search('joses')).toEqual([["José's", '2026-12-23', 'Pub']]);
+  });
+
+  it('finds a truck by its usual spot, with its next day there or without one', () => {
+    expect(search('fletcher')).toEqual([['Parked', '2027-01-08', 'Lot']]);
+    expect(search('arden')).toEqual([['Unknown hours', undefined, undefined]]);
   });
 
   it("finds a truck that isn't in the directory by its name or place, once", () => {

@@ -1,11 +1,45 @@
-import { isOver, type EasternNow } from '@/lib/food-trucks/hours';
+import { addDays, type EasternNow } from '@/lib/food-trucks/hours';
 import type { FoodTruck, FoodTrucksData, TruckCategory, TruckStop } from '@/lib/food-trucks/types';
-import { cardName, type DayCard } from './dayCards';
+import { cardName, dayCards, rankVisits, type DayCard, type Point } from './dayCards';
+import { planDay } from './dayPlan';
+import type { RareTrucks } from './rare';
 
-/** Where a truck is next */
+/** A day a truck is out, and where */
 export interface NextOut {
   date: string;
-  place: string;
+  place: TruckStop['place'];
+}
+
+/**
+ * Each truck's days out, soonest first: by key, or by name when it isn't in the directory. Leaves
+ * out what's over, and usual hours on a holiday.
+ */
+export function daysOut(
+  data: FoodTrucksData,
+  trucksByKey: Map<string, FoodTruck>,
+  rare: RareTrucks,
+  from: Point,
+  now: EasternNow
+): Map<string, NextOut[]> {
+  // Past the last stop there are still weekly hours to come, two weeks on when a holiday falls on
+  // the first
+  const until = data.stops.reduce(
+    (last, { date }) => (date > last ? date : last),
+    addDays(now.date, 14)
+  );
+  const days = new Map<string, NextOut[]>();
+  for (let date = now.date; date <= until; date = addDays(date, 1)) {
+    const plan = planDay(data, date, now);
+    for (const card of dayCards(plan, trucksByKey, rare)) {
+      // By truck, since the two that share a card can be out on different days
+      for (const { visit, state } of rankVisits(card, from, now, plan.holiday)) {
+        if (state === 'done' || state === 'unconfirmed') continue;
+        const key = visit.truckKey ?? card.name;
+        days.set(key, [...(days.get(key) ?? []), { date, place: visit.place }]);
+      }
+    }
+  }
+  return days;
 }
 
 /** A row in the list of trucks */
@@ -46,12 +80,6 @@ const placeText = ({ name, town, address }: Omit<TruckStop['place'], 'key'>) => 
   name,
   town ?? address,
 ];
-/** The truck's own words with where it usually parks, though it may be elsewhere that day */
-const spotText = (truck: FoodTruck | null, name: string) => [
-  ...truckText(truck, name),
-  ...(truck?.usualSpot ? placeText(truck.usualSpot) : []),
-];
-
 /**
  * The day's card, if it matches. One that matches only by where the truck is keeps just those
  * visits, so a search for a brewery never leads with the truck's other stop.
@@ -60,59 +88,45 @@ export function findCard(card: DayCard, words: string[]): DayCard | null {
   const own = truckText(card.truck, card.name);
   if (matches(own, words)) return card;
   const visits = card.visits.filter(({ place }) => matches([...own, ...placeText(place)], words));
-  if (visits.length > 0) return { ...card, visits };
-  return matches(spotText(card.truck, card.name), words) ? card : null;
+  return visits.length > 0 ? { ...card, visits } : null;
 }
 
 /**
  * The trucks a search finds beyond the day's own cards. One that matches by itself comes with its
- * next day out; one that matches only by where it will be, with that stop.
+ * next day out; one that matches only by where it will be, with that day.
  */
 export function otherMatches({
   data,
   shown,
   words,
   cuisine,
-  nextOut,
-  now,
+  upcoming,
 }: {
   data: FoodTrucksData;
   /** Keys of the cards already on the page */
   shown: Set<string>;
   words: string[];
   cuisine: TruckCategory | null;
-  nextOut: Map<string, NextOut>;
-  now: EasternNow;
+  /** From `daysOut` */
+  upcoming: Map<string, NextOut[]>;
 }): TruckRow[] {
-  const upcoming = data.stops.filter((stop) => stop.date >= now.date && !isOver(stop, now));
-  const row = (name: string, truck: FoodTruck | null, { date, place }: TruckStop) => ({
-    name,
-    truck,
-    out: { date, place: place.name },
-  });
-
-  const known = data.trucks.flatMap((truck): TruckRow[] => {
-    const { name } = truck;
-    if (shown.has(cardName(name)) || (cuisine && truck.category !== cuisine)) return [];
+  const unlisted = new Set(data.stops.filter((s) => !s.truckKey).map((s) => cardName(s.truckName)));
+  const trucks = [
+    ...data.trucks.map((truck) => ({ key: truck.key, name: truck.name, truck })),
+    ...[...unlisted].map((name) => ({ key: name, name, truck: null })),
+  ];
+  return trucks.flatMap(({ key, name, truck }): TruckRow[] => {
+    if (shown.has(cardName(name))) return [];
+    if (cuisine && (truck?.category ?? 'Everything else') !== cuisine) return [];
     const own = truckText(truck, name);
-    if (matches(own, words)) return [{ name, truck, out: nextOut.get(truck.key) }];
-    const stop = upcoming.find(
-      (s) => s.truckKey === truck.key && matches([...own, ...placeText(s.place)], words)
-    );
-    if (stop) return [row(name, truck, stop)];
-    return matches(spotText(truck, name), words)
-      ? [{ name, truck, out: nextOut.get(truck.key) }]
-      : [];
+    const outs = upcoming.get(key) ?? [];
+    const row = { name, truck, out: outs[0] };
+    // One that isn't in the directory is only worth a row for a stop it has coming up
+    if (matches(own, words)) return truck || row.out ? [row] : [];
+    const out = outs.find(({ place }) => matches([...own, ...placeText(place)], words));
+    if (out) return [{ ...row, out }];
+    // Its usual spot, with no hours listed there
+    const spot = truck?.usualSpot;
+    return spot && matches([...own, ...placeText(spot)], words) ? [row] : [];
   });
-
-  // Trucks that aren't in the directory, by their first stop that matches
-  const others = new Map<string, TruckRow>();
-  if (!cuisine || cuisine === 'Everything else') {
-    for (const stop of upcoming) {
-      const name = stop.truckName;
-      if (stop.truckKey || shown.has(cardName(name)) || others.has(name)) continue;
-      if (matches([name, ...placeText(stop.place)], words)) others.set(name, row(name, null, stop));
-    }
-  }
-  return [...known, ...others.values()];
 }

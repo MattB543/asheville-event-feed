@@ -82,7 +82,7 @@ export default function TruckDirectory({
                 )}
                 {out ? (
                   <span className="block text-sm text-gray-800 dark:text-gray-200">
-                    <b className="font-semibold">{when(out.date)}</b> at {out.place}
+                    <b className="font-semibold">{when(out.date)}</b> at {out.place.name}
                   </span>
                 ) : (
                   usual && (

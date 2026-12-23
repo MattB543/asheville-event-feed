@@ -35,6 +35,7 @@ export const pillClass = (state: VisitState) =>
  */
 export default function TruckSheet({
   card,
+  place,
   logos,
   date,
   now,
@@ -43,6 +44,8 @@ export default function TruckSheet({
   onClose,
 }: {
   card: DayCard;
+  /** The place shown on the card or row that opened it */
+  place?: string;
   logos: Record<string, TruckLogo>;
   date: string;
   now: EasternNow;
@@ -69,12 +72,12 @@ export default function TruckSheet({
   const spot = truck?.usualSpot ?? null;
   const week = spot ? weekHours(currentHours(spot, date)) : [];
   const reopens = spot && reopensOn(spot, date);
+  // The business's other truck can share the card
   const isOwn = (visit: Visit) => visit.truckKey === (truck?.key ?? null);
-  // In the card's order, so Directions goes where the card says the truck is. Where the business's
-  // other truck is comes after.
-  const visits = rankVisits(card, origin, now, holiday).sort(
-    (a, b) => Number(isOwn(b.visit)) - Number(isOwn(a.visit))
-  );
+  // The place on what was tapped leads, so Directions goes there, unless the truck is done there
+  const ranked = rankVisits(card, origin, now, holiday);
+  const tapped = ranked.filter((v) => v.visit.place.name === place && v.state !== 'done');
+  const visits = [...tapped, ...ranked.filter((v) => !tapped.includes(v))];
   const posted = visits.length > 0;
   const atSpot = card.visits.some((visit) => !visit.isStop && isOwn(visit));
   const alone = card.visits.every(isOwn);

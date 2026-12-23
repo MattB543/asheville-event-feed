@@ -120,7 +120,9 @@ const themeScript = `
 // Rolls which of the header's four rotating pages gets the tab on this page load (ROTATING in
 // components/EventTabSwitcher.tsx). All four are in the HTML and globals.css hides the three
 // that lost, so this must run before first paint or the tab would visibly swap.
-const navPickScript = `document.documentElement.dataset.navPick = Math.floor(Math.random() * 4);`;
+// Food trucks (3) keeps the tab for everyone through January 6, 2027 Eastern, then the roll is back.
+const FOOD_TRUCKS_TAB_UNTIL = Date.parse('2027-01-07T00:00:00-05:00');
+const navPickScript = `document.documentElement.dataset.navPick = Date.now() < ${FOOD_TRUCKS_TAB_UNTIL} ? 3 : Math.floor(Math.random() * 4);`;
 
 export default async function RootLayout({
   children,

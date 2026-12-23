@@ -27,6 +27,7 @@ export interface WeekendRow {
   location: string | null;
   organizer: string | null;
   price: string | null;
+  /** One next/image takes, or null */
   imageUrl: string | null;
   aiSummary: string | null;
   score: number | null;
@@ -61,14 +62,20 @@ export function weekendRange(today?: string): string {
   return `${label(friday)}-${label(friday).startsWith(month) ? day : label(sunday)}`;
 }
 
-/** Every event the feed lists for this weekend, from today on. */
+/** Every event the feed lists for this weekend, from today on, for a visitor with no filters. */
 export function getWeekendRows(): Promise<WeekendRow[]> {
   return unstable_cache(
     async () => {
       const rows: WeekendRow[] = [];
       let cursor: string | undefined;
       do {
-        const page = await queryFilteredEvents({ dateFilter: 'weekend', limit: 500, cursor });
+        const page = await queryFilteredEvents({
+          dateFilter: 'weekend',
+          // Off, as in the feed until a visitor turns them on: a run is one row, on its first day
+          showDailyEvents: false,
+          limit: 500,
+          cursor,
+        });
         rows.push(
           ...page.events.map((event) => ({
             id: event.id,
@@ -78,7 +85,8 @@ export function getWeekendRows(): Promise<WeekendRow[]> {
             location: event.location,
             organizer: event.organizer,
             price: event.price,
-            imageUrl: event.imageUrl,
+            // Before it's cached: a few old rows hold the picture itself, and an entry over 2 MB fails
+            imageUrl: nextImageSrc(event.imageUrl),
             aiSummary: event.aiSummary,
             score: event.score,
           }))
@@ -111,7 +119,7 @@ export function planWeekend(rows: WeekendRow[], now = new Date()): WeekendDay[] 
         .filter((row) => getDateStringEastern(new Date(row.startDate)) === date)
         .sort((a, b) => a.startDate.localeCompare(b.startDate) || a.id.localeCompare(b.id));
       const events = groupShowings(onDay.filter((row) => !isOver(row)));
-      const score = ([row]: WeekendRow[]) => row.score ?? 0;
+      const score = (showings: WeekendRow[]) => Math.max(...showings.map((row) => row.score ?? 0));
       const best = [...events].sort((a, b) => score(b) - score(a)).slice(0, BEST_PER_DAY);
       return {
         date,
@@ -140,7 +148,7 @@ function toEvent(showings: WeekendRow[]): WeekendEvent {
     // venueLine calls an event with neither "Online"
     venue: first.location || first.organizer ? venueLine(first) : '',
     price: price && /^(free|\$\s*\d)/i.test(price) ? price : null,
-    imageUrl: nextImageSrc(first.imageUrl),
+    imageUrl: first.imageUrl,
     summary: first.aiSummary,
     showings: showings.map((row) => {
       const startDate = new Date(row.startDate);

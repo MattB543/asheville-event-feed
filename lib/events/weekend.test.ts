@@ -69,6 +69,21 @@ describe('planWeekend', () => {
     expect(titles(friday.rest)).toEqual(['Morning', 'Evening, unscored']);
   });
 
+  it("ranks an event by its best showing's score", () => {
+    const [friday] = planWeekend(
+      [
+        row('Rudolph', '2026-12-25T19:00:00Z', { score: null }),
+        row('Rudolph', '2026-12-25T23:30:00Z', { score: 20 }),
+        ...Array.from({ length: 6 }, (_, i) =>
+          row(`Score ${10 + i}`, '2026-12-25T18:00:00Z', { score: 10 + i })
+        ),
+      ],
+      WEDNESDAY
+    );
+    expect(titles(friday.best)[0]).toBe('Rudolph');
+    expect(titles(friday.rest)).toEqual(['Score 10']);
+  });
+
   it("shows one entry for a day's showings of one event, but not for two venues' or two days'", () => {
     const days = planWeekend(
       [

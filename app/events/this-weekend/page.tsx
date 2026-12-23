@@ -209,10 +209,14 @@ function EventLine({ event }: { event: WeekendEvent }) {
 function LaterShowings({ showings }: { showings: WeekendEvent['showings'] }) {
   if (showings.length === 0) return null;
   return (
-    <p className="relative z-10 mt-1 flex flex-wrap gap-x-3 text-sm text-gray-500 dark:text-gray-400">
+    <p className="relative z-10 flex flex-wrap items-center gap-x-4 text-sm text-gray-500 dark:text-gray-400">
       Also at
       {showings.map(({ href, time }) => (
-        <IntentLink key={href} href={href} className={linkClasses}>
+        <IntentLink
+          key={href}
+          href={href}
+          className={`inline-flex min-h-11 items-center sm:min-h-8 ${linkClasses}`}
+        >
           {time ?? 'another time'}
         </IntentLink>
       ))}

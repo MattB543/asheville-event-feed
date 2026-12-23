@@ -7,7 +7,9 @@ import FoodTruckFinder from '@/components/food-trucks/FoodTruckFinder';
 import { getFoodTrucksData } from '@/lib/db/queries/foodTrucks';
 import { easternNow, isOverdue } from '@/lib/food-trucks/hours';
 import type { FoodTrucksData } from '@/lib/food-trucks/types';
+import { buildFoodTrucksJsonLd } from '@/lib/seo/foodTruckJsonLd';
 import { SITE_URL } from '@/lib/seo/site';
+import { planDay } from '@/components/food-trucks/dayPlan';
 import { formatDateEastern } from '@/lib/utils/timezone';
 
 const pageUrl = `${SITE_URL}/food-trucks`;
@@ -26,15 +28,9 @@ export const metadata: Metadata = {
     description,
     siteName: 'AVL GO',
     locale: 'en_US',
-    images: [{ url: '/avlgo-og.png', width: 1200, height: 630, alt: 'AVL GO' }],
   },
-  twitter: {
-    card: 'summary_large_image',
-    title,
-    description,
-    images: ['/avlgo-og.png'],
-    creator: '@mattbrooksxyz',
-  },
+  // The picture is opengraph-image.tsx, which both cards use
+  twitter: { card: 'summary_large_image', title, description, creator: '@mattbrooksxyz' },
 };
 
 export default async function FoodTrucksPage() {
@@ -48,8 +44,18 @@ export default async function FoodTrucksPage() {
     console.error('[Food trucks] Failed to load the trucks:', error);
   }
 
+  const now = easternNow();
+  const jsonLd =
+    data && buildFoodTrucksJsonLd(planDay(data, now.date, now), data.trucks, pageUrl, SITE_URL);
+
   return (
     <main className="min-h-screen flex flex-col bg-gray-50 dark:bg-gray-950">
+      {jsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
+        />
+      )}
       <Header activeTab="foodTrucks" />
 
       <div className="flex-grow">
@@ -68,7 +74,7 @@ export default async function FoodTrucksPage() {
 
           {data && data.trucks.length + data.stops.length > 0 ? (
             <Suspense fallback={null}>
-              <FoodTruckFinder data={data} initialNow={easternNow()} />
+              <FoodTruckFinder data={data} initialNow={now} />
             </Suspense>
           ) : (
             <div className="mt-6 p-8 text-center bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl">

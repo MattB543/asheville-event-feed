@@ -48,10 +48,31 @@ async function sitePictures(truck: FoodTruck): Promise<string[]> {
 }
 
 /** Many trucks have no Facebook picture, so a refused image is expected and not logged */
+/** Bigger than any logo; these come from pages we don't control */
+const MOST_BYTES = 10 * 1024 * 1024;
+
 async function download(url: string): Promise<{ url: string; bytes: Buffer } | null> {
   const response = await fetch(url, { signal: AbortSignal.timeout(30_000) }).catch(() => null);
-  if (!response?.ok || !response.headers.get('content-type')?.startsWith('image/')) return null;
-  return { url: response.url, bytes: Buffer.from(await response.arrayBuffer()) };
+  if (!response?.ok || !response.body) return null;
+  if (!response.headers.get('content-type')?.startsWith('image/')) return null;
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > MOST_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  }
+  return { url: response.url, bytes: Buffer.concat(chunks) };
 }
 
 const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex').slice(0, 16);
@@ -133,7 +154,12 @@ export async function findLogos(
   const out: FoundLogo[] = [];
   for (const picture of found) {
     if (shared.get(sha(picture.bytes))! > 1) continue;
-    const look = await looks(picture.bytes);
+    // A picture that can't be read fails alone, not the whole check
+    const look = await looks(picture.bytes).catch((error: unknown) => {
+      console.error(`[Logos] Can't read ${picture.truck.key}'s picture:`, error);
+      return null;
+    });
+    if (!look) continue;
     const known = seen.get(picture.truck.key) ?? [];
     if (!known.some((other) => sameLook(other, look))) out.push({ ...picture, look });
   }

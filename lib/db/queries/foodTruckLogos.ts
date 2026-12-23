@@ -27,15 +27,22 @@ export async function checkLogos(
   // The first run's logos were looked over before the admin page existed, so they go live
   const status = rows.length === 0 ? 'approved' : 'pending';
   const reviewedAt = status === 'approved' ? new Date() : null;
+  const added: FoodTruck[] = [];
   for (const { truck, from, bytes, look } of found) {
     // A hand-picked crop holds only for the picture it was picked on
     const crop = truck.logoCrop?.from === from ? truck.logoCrop : undefined;
-    const { image, bg } = await prepareLogo(bytes, crop);
-    await db
-      .insert(foodTruckLogos)
-      .values({ truckKey: truck.key, status, source: from, look, bg, image, reviewedAt });
+    try {
+      const { image, bg } = await prepareLogo(bytes, crop);
+      await db
+        .insert(foodTruckLogos)
+        .values({ truckKey: truck.key, status, source: from, look, bg, image, reviewedAt });
+      added.push(truck);
+    } catch (error) {
+      // One bad picture fails alone; the next run tries it again
+      console.error(`[Logos] Couldn't add ${truck.key}'s logo:`, error);
+    }
   }
-  return { trucks: found.map(({ truck }) => truck), approved: status === 'approved' };
+  return { trucks: added, approved: status === 'approved' };
 }
 
 async function queryLiveLogos(): Promise<Record<string, TruckLogo>> {

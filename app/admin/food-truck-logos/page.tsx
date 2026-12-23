@@ -10,6 +10,7 @@ import LogoReview from '@/components/food-trucks/admin/LogoReview';
 import { createClient } from '@/lib/supabase/server';
 import { isAdmin } from '@/lib/utils/admin';
 import { listLogosForReview, logoUrl } from '@/lib/db/queries/foodTruckLogos';
+import { truckPicture } from '@/components/food-trucks/food';
 import { FOOD_TRUCKS } from '@/lib/food-trucks/directory';
 
 export const metadata: Metadata = {
@@ -32,31 +33,41 @@ export default async function AdminFoodTruckLogosPage() {
   const live = new Map(
     rows.filter((row) => row.status === 'approved').map((row) => [row.truckKey, row])
   );
-  const logos = rows.flatMap(({ id, truckKey, status, source, bg }) => {
-    const truck = trucks.get(truckKey);
-    if (!truck) return [];
-    const now = status === 'pending' ? live.get(truckKey) : undefined;
-    return [
-      {
-        id,
-        name: truck.name,
-        live: status === 'approved',
-        url: logoUrl(id),
-        bg,
-        // What approving would replace
-        current: now ? { url: logoUrl(now.id), bg: now.bg } : null,
-        // Where to see it in its own place
-        page:
-          source === 'facebook'
-            ? truck.facebookUrl
-            : source === 'instagram'
-              ? truck.instagramUrl
-              : truck.websiteUrl,
-        site:
-          source === 'facebook' ? 'Facebook' : source === 'instagram' ? 'Instagram' : 'its website',
-      },
-    ];
-  });
+  const logos = rows
+    .flatMap(({ id, truckKey, status, source, bg }) => {
+      const truck = trucks.get(truckKey);
+      if (!truck) return [];
+      const now = status === 'pending' ? live.get(truckKey) : undefined;
+      return [
+        {
+          id,
+          name: truck.name,
+          live: status === 'approved',
+          url: logoUrl(id),
+          bg,
+          // What approving would replace: the live logo, or the emoji the truck shows without one
+          current: now
+            ? { url: logoUrl(now.id), bg: now.bg, logo: true }
+            : (({ src, bg }) => ({ url: src, bg, logo: false }))(
+                truckPicture(truck, truck.category, {})
+              ),
+          // Where to see it in its own place
+          page:
+            source === 'facebook'
+              ? truck.facebookUrl
+              : source === 'instagram'
+                ? truck.instagramUrl
+                : truck.websiteUrl,
+          site:
+            source === 'facebook'
+              ? 'Facebook'
+              : source === 'instagram'
+                ? 'Instagram'
+                : 'its website',
+        },
+      ];
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, 'en'));
 
   return (
     <main className="min-h-screen flex flex-col bg-gray-50 dark:bg-gray-950">

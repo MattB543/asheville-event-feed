@@ -10,11 +10,26 @@ import {
   type EventMetadata,
   type Top30EventsByCategory,
 } from '@/lib/db/queries/events';
+import { SITE_OPEN_GRAPH, SITE_URL } from '@/lib/seo/site';
+
+const pageUrl = `${SITE_URL}/events`;
+const title = 'Asheville events: everything coming up';
+const description =
+  'Everything coming up in and around Asheville, NC in one list: live music, comedy, markets, classes, family events and more. Filter by date, price, place or type of event.';
 
 export const metadata: Metadata = {
-  title: 'All Events',
-  description:
-    'Browse all Asheville events aggregated from 10+ sources. Filter by date, price, tags, and location.',
+  title,
+  description,
+  // Without a query string: a filtered link is this same page
+  alternates: { canonical: pageUrl },
+  openGraph: { ...SITE_OPEN_GRAPH, url: pageUrl, title, description },
+  twitter: {
+    card: 'summary_large_image',
+    title,
+    description,
+    images: ['/avlgo-og.png'],
+    creator: '@mattbrooksxyz',
+  },
 };
 
 export const revalidate = 3600; // Fallback revalidation every hour

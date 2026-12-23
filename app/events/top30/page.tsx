@@ -8,11 +8,26 @@ import {
   type EventMetadata,
   type Top30EventsByCategory,
 } from '@/lib/db/queries/events';
+import { SITE_OPEN_GRAPH, SITE_URL } from '@/lib/seo/site';
+
+const pageUrl = `${SITE_URL}/events/top30`;
+const title = 'Top 30 things to do in Asheville this month';
+const description =
+  'The 30 best events in and around Asheville, NC in the next 30 days, in order: concerts, festivals, shows and one-of-a-kind local happenings. Updated every day.';
 
 export const metadata: Metadata = {
-  title: 'Top 30 Events',
-  description:
-    'Discover the top 30 most popular Asheville events, ranked by community interest and engagement.',
+  title,
+  description,
+  // Without a query string: a filtered link is this same page
+  alternates: { canonical: pageUrl },
+  openGraph: { ...SITE_OPEN_GRAPH, url: pageUrl, title, description },
+  twitter: {
+    card: 'summary_large_image',
+    title,
+    description,
+    images: ['/avlgo-og.png'],
+    creator: '@mattbrooksxyz',
+  },
 };
 
 export const revalidate = 3600; // Fallback revalidation every hour

@@ -14,6 +14,7 @@ import ActiveFilters, { type ActiveFilter } from './ActiveFilters';
 import { parse, isValid } from 'date-fns';
 import dynamic from 'next/dynamic';
 import { EventFeedSkeleton, EventListSkeleton } from './EventCardSkeleton';
+import FirstEvents from './FirstEvents';
 import {
   useEventQuery,
   useInfiniteScrollTrigger,
@@ -1763,9 +1764,25 @@ export default function EventFeed({
     }
   }, [shareParams, sharedEventIds, isLoaded]);
 
-  // SSR renders skeleton, client renders events after hydration (no artificial delay)
-  // This keeps the page size small for Vercel's ISR limits
-  if (!isLoaded) return <EventFeedSkeleton />;
+  // Until the app starts, the page shows a plain list made only from the props, which the server
+  // and the browser have alike. Not the real cards: 30 of them would add hundreds of KB of HTML
+  if (!isLoaded) {
+    if (activeTab === 'yourList') return <EventFeedSkeleton />;
+    const ranked = activeTab === 'top30';
+    const firstEvents = ranked
+      ? mergeTop30CategoryEvents(initialTop30Events?.overall ?? [])
+      : (initialEvents ?? [])
+          .map((event) => ({ ...event, tier: getEventScoreTier(event.score) }))
+          .filter(({ tier }) => tier !== 'hidden')
+          .map(({ tier, ...event }) => ({ ...event, compact: tier === 'quality' }));
+    return (
+      <FirstEvents
+        events={firstEvents.slice(0, 30)}
+        ranked={ranked}
+        filtered={hasUrlFilters || hasLocalStorageFilters || top30Category !== 'overall'}
+      />
+    );
+  }
 
   const renderListCard = (event: Event | DatedInitialEvent, removable: boolean) => (
     <EventCard

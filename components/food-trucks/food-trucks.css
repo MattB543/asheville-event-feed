@@ -75,7 +75,8 @@
 
 @media (min-width: 640px) {
   .truck-card {
-    grid-template-columns: 8.5rem minmax(0, 1fr);
+    /* Cards are narrowest just past 640px and 1024px, where a wide tile left no room for the words */
+    grid-template-columns: clamp(7rem, 36%, 8.5rem) minmax(0, 1fr);
     min-height: 8.5rem;
   }
 }

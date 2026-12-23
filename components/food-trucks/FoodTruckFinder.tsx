@@ -689,7 +689,7 @@ function CardGrid({
             >
               <CardTile card={card} rare={lead.visit.rare} logos={logos} />
               <span className="grid min-w-0 content-center gap-1 px-3.5 py-3 text-left">
-                <span className="flex items-center justify-between gap-2">
+                <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                   <span className={pillClass(lead.state)}>{lead.label}</span>
                   {lead.miles !== null && (
                     <span className="text-[13px] font-semibold whitespace-nowrap text-gray-600 tabular-nums dark:text-gray-400">
@@ -710,10 +710,7 @@ function CardGrid({
                 </span>
                 {(otherTown(place) || more > 0) && (
                   <span className="-mt-1 text-[13px] text-gray-600 dark:text-gray-400">
-                    {[
-                      otherTown(place),
-                      more > 0 && `${more} more ${more === 1 ? 'spot' : 'spots'} today`,
-                    ]
+                    {[otherTown(place), more > 0 && `${more} more ${more === 1 ? 'spot' : 'spots'}`]
                       .filter(Boolean)
                       .join(' · ')}
                   </span>

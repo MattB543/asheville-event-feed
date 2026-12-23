@@ -35,6 +35,9 @@ type SimilarCandidate = Pick<
   | 'similarity'
 >;
 
+/** The same event on a later date */
+export type NextDate = Omit<SimilarCandidate, 'startDate' | 'similarity'> & { startDate: Date };
+
 const MAX_PICKS = 3;
 /** How many of the closest events count as similar enough to swap for a better-rated one */
 const SIMILAR_TITLES = 25;
@@ -42,12 +45,42 @@ const SOON_MS = 30 * 24 * 60 * 60 * 1000;
 
 const titleKey = (title: string) => title.toLowerCase().replace(/\s+/g, ' ').trim();
 
-/** The same for every date of one event: its title and venue, whatever their case and spacing */
+const STREET_WORDS: Record<string, string> = {
+  north: 'n',
+  south: 's',
+  east: 'e',
+  west: 'w',
+  street: 'st',
+  avenue: 'ave',
+  road: 'rd',
+  drive: 'dr',
+};
+
+/** "101 n main st" from "City Arts, 101 North Main Street #4, Asheville, NC"; empty without one */
+function streetKey(location: string | null | undefined): string {
+  const parts = (location ?? '').split(/[,|]/).map((part) =>
+    part
+      .toLowerCase()
+      .replace(/#\S+/g, '')
+      .split(/[^a-z0-9]+/)
+      .filter(Boolean)
+      .map((word) => STREET_WORDS[word] ?? word)
+      .join(' ')
+  );
+  // A number and then a word, which "NC 28801" isn't
+  return [...new Set(parts.filter((part) => /\d\S* [a-z]/.test(part)))].join(', ');
+}
+
+/**
+ * The same for every date of one event: its title and venue, whatever their case and spacing.
+ * With the street, since one organizer's "Open Mic" can run at two addresses. A listing without
+ * its street doesn't match one that has it.
+ */
 export const sameEventKey = (event: {
   title: string;
   location?: string | null;
   organizer?: string | null;
-}) => `${titleKey(event.title)}|${titleKey(venueLine(event))}`;
+}) => [titleKey(event.title), titleKey(venueLine(event)), streetKey(event.location)].join('|');
 
 function toPick(
   reason: string,
@@ -67,15 +100,14 @@ function toPick(
 }
 
 /** Online events and camps are off the site's lists, so they aren't suggested either. */
-const isListed = (event: SimilarCandidate) =>
+export const isListed = (event: Pick<SimilarCandidate, 'source' | 'tags' | 'location'>) =>
   !isCampEvent(event) && !/online|virtual/i.test(event.location ?? '');
 
 /** A weekly event is one candidate: as similar as its closest date, on its soonest one. */
 function soonestPerSeries(similar: SimilarCandidate[]): SimilarCandidate[] {
   const bySeries = new Map<string, SimilarCandidate>();
   for (const event of [...similar].sort((a, b) => a.startDate.localeCompare(b.startDate))) {
-    // With the venue, since two bars' "Open Mic" are different events
-    const key = `${titleKey(event.title)}|${venueLine(event)}`;
+    const key = sameEventKey(event);
     const soonest = bySeries.get(key);
     if (!soonest) bySeries.set(key, { ...event });
     else soonest.similarity = Math.max(soonest.similarity, event.similarity);
@@ -84,16 +116,16 @@ function soonestPerSeries(similar: SimilarCandidate[]): SimilarCandidate[] {
 }
 
 /**
- * Up to three events for someone who came for one that's over: the most similar one, a similar
- * one we rate higher in the next 30 days, and the best of the next 30 days. When nothing similar
- * fits one of the first two, the Top 30 fills the space.
+ * Up to three events for someone who came for one that's over: its own next date or else the most
+ * similar one, a similar one we rate higher in the next 30 days, and the best of the next 30 days.
+ * When nothing similar fits one of the first two, the Top 30 fills the space.
  */
 export function pickDiscoverEvents({
   eventId,
   similar,
   top30,
   now = new Date(),
-  viewed,
+  next,
 }: {
   eventId: string;
   /** Upcoming events only */
@@ -101,23 +133,14 @@ export function pickDiscoverEvents({
   /** In rank order */
   top30: Top30Candidate[];
   now?: Date;
-  /** The event the visitor came for: its own next date, if it has one, takes the first place */
-  viewed?: Pick<Top30Candidate, 'title' | 'location' | 'organizer' | 'startDate'>;
+  /** The next date of the event the visitor came for (getNextDate) */
+  next?: NextDate | null;
 }): DiscoverPick[] {
   const picks: DiscoverPick[] = [];
   const candidates = soonestPerSeries(
     similar.filter((event) => event.id !== eventId && isListed(event))
   );
 
-  const next =
-    viewed &&
-    candidates
-      .filter(
-        (event) =>
-          sameEventKey(event) === sameEventKey(viewed) &&
-          new Date(event.startDate) > new Date(viewed.startDate)
-      )
-      .sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
   const closest = next ?? candidates[0];
   if (closest) {
     const reason = next ? 'Next one' : 'Most like this one';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pickDiscoverEvents } from './discoverPicks';
+import { pickDiscoverEvents, sameEventKey } from './discoverPicks';
 
 const NOW = new Date('2026-12-21T17:00:00Z');
 
@@ -23,6 +23,32 @@ const run = (
   top30: ReturnType<typeof event>[],
   eventId = 'viewed'
 ) => pickDiscoverEvents({ eventId, similar, top30, now: NOW });
+
+describe('sameEventKey', () => {
+  const key = (location: string | null, organizer: string | null = 'City Arts') =>
+    sameEventKey({ title: 'Open Mic', location, organizer });
+
+  it('reads one event through its case, spacing and street spellings', () => {
+    expect(sameEventKey({ title: ' OPEN  mic', location: 'EULOGY, 10 Buxton Avenue' })).toBe(
+      sameEventKey({ title: 'Open Mic', location: 'Eulogy,  10 Buxton Ave, Asheville, NC 28801' })
+    );
+    expect(key('The Well, 3 South Main St. #4, Asheville')).toBe(key('The Well, 3 S Main Street'));
+  });
+
+  it('never matches two street addresses', () => {
+    const keys = [
+      key('101 Main St, Asheville, NC'),
+      key('202 Patton Ave, Asheville, NC'),
+      key('101 N Main St, Asheville, NC'),
+      key('101 S Main St, Asheville, NC'),
+      key('City Arts, 303 Main St, Asheville, NC'),
+      // The venue's name starts with a number too
+      key('27 Club, 180 Patton Ave, Asheville, NC'),
+      key('27 Club, 1 Haywood St, Asheville, NC'),
+    ];
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+});
 
 describe('pickDiscoverEvents', () => {
   it('picks the closest, a higher-rated similar one, then the top event', () => {
@@ -93,36 +119,23 @@ describe('pickDiscoverEvents', () => {
     expect(picks[0].id).toBe(soonest.id);
   });
 
-  it('puts the next date of the same event first, over a more similar different one', () => {
-    const viewed = {
-      title: 'Trivia  Night',
-      startDate: new Date('2026-12-15T23:00:00Z'),
-      location: 'EULOGY, 10 Buxton Ave, Asheville, NC',
-      organizer: null,
-    };
-    const other = event('Music Trivia', '2026-12-22T23:00:00Z', { similarity: 0.99 });
-    const later = event('trivia night', '2027-01-05T23:00:00Z', { similarity: 0.97 });
-    const soonest = event('Trivia Night ', '2026-12-29T23:00:00Z', { similarity: 0.9 });
-    const elsewhere = event('Trivia Night', '2026-12-23T23:00:00Z', {
-      location: 'The Odd, 1045 Haywood Rd, Asheville, NC',
-      similarity: 0.95,
+  it('puts the next date first, and offers none of its other dates', () => {
+    const next = event('Trivia Night', '2026-12-27T23:00:00Z', { score: 5 });
+    const picks = pickDiscoverEvents({
+      eventId: 'viewed',
+      similar: [
+        event('Music Trivia', '2026-12-22T23:00:00Z', { similarity: 0.99, score: 9 }),
+        event('Trivia Night', '2026-12-25T23:00:00Z', { similarity: 0.98, score: 12 }),
+        event('trivia night', '2027-01-05T23:00:00Z', { similarity: 0.97, score: 12 }),
+      ],
+      top30: [next],
+      now: NOW,
+      next: { ...next, startDate: new Date(next.startDate) },
     });
-    const pick = (similar: ReturnType<typeof event>[], startDate = viewed.startDate) =>
-      pickDiscoverEvents({
-        eventId: 'viewed',
-        similar,
-        top30: [],
-        now: NOW,
-        viewed: { ...viewed, startDate },
-      })[0];
-
-    expect(pick([other, elsewhere, later, soonest])).toMatchObject({
-      id: soonest.id,
-      reason: 'Next one',
-    });
-    expect(pick([other, elsewhere])).toMatchObject({ id: other.id, reason: 'Most like this one' });
-    // A listing that went away before its date: an earlier one isn't its next
-    expect(pick([soonest], new Date('2027-01-20T23:00:00Z')).reason).toBe('Most like this one');
+    expect(picks.map(({ reason, title, date }) => [reason, title, date])).toEqual([
+      ['Next one', 'Trivia Night', 'Sun, Dec 27'],
+      ['Similar, but rated higher', 'Music Trivia', 'Tue, Dec 22'],
+    ]);
   });
 
   it('fills up from the Top 30, keeping its ranks and repeating nothing', () => {

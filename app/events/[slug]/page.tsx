@@ -3,7 +3,12 @@ import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { generateEventSlug } from '@/lib/utils/slugify';
 import EventPageClient from './EventPageClient';
-import { getEventBySlug, getSimilarEvents, serializeEvent } from '@/lib/events/getEvent';
+import {
+  getEventBySlug,
+  getNextDate,
+  getSimilarEvents,
+  serializeEvent,
+} from '@/lib/events/getEvent';
 import { pickDiscoverEvents } from '@/lib/events/discoverPicks';
 import { eventPageNotice, eventPageState } from '@/lib/events/pageState';
 import { getRankedTop30 } from '@/lib/events/top30';
@@ -123,7 +128,7 @@ export default async function EventPage({ params }: PageProps) {
   const pageState = eventPageState(event);
 
   // An event that isn't coming up gets suggestions, which the page can do without
-  const [similar, top30] = await Promise.all([
+  const [similar, top30, next] = await Promise.all([
     // More for the suggestions: a weekly event's own dates can fill the first 50
     getSimilarEvents(event.id, pageState === 'upcoming' ? 50 : 100),
     pageState === 'upcoming'
@@ -132,11 +137,15 @@ export default async function EventPage({ params }: PageProps) {
           console.error('[EventPage] Could not load the Top 30:', error);
           return [];
         }),
+    pageState === 'upcoming'
+      ? null
+      : getNextDate(event).catch((error: unknown) => {
+          console.error('[EventPage] Could not look up the next date:', error);
+          return null;
+        }),
   ]);
   const discoverPicks =
-    pageState === 'upcoming'
-      ? []
-      : pickDiscoverEvents({ eventId: event.id, similar, top30, viewed: event });
+    pageState === 'upcoming' ? [] : pickDiscoverEvents({ eventId: event.id, similar, top30, next });
 
   // JSON-LD structured data for SEO (null for deduped/dead rows)
   const jsonLd = buildEventJsonLd(event, eventUrl, SITE_URL);

@@ -1,8 +1,11 @@
 import { db } from '@/lib/db';
 import { events } from '@/lib/db/schema';
-import { sql, type InferSelectModel } from 'drizzle-orm';
+import { and, asc, gt, gte, or, sql, type InferSelectModel, type SQLWrapper } from 'drizzle-orm';
+import { liveEvent } from '@/lib/db/liveEvent';
 import { findSimilarEvents } from '@/lib/db/similaritySearch';
+import { isListed, sameEventKey, type NextDate } from '@/lib/events/discoverPicks';
 import { cleanTitle, generateEventSlug, parseEventSlug } from '@/lib/utils/slugify';
+import { getDateStringEastern, getDayBoundariesEastern } from '@/lib/utils/timezone';
 
 export type DbEvent = InferSelectModel<typeof events>;
 
@@ -142,6 +145,45 @@ export async function getSimilarEvents(eventId: string, limit = 50): Promise<Sim
     // Silently fail if similarity search fails (e.g., no embedding)
     return [];
   }
+}
+
+/**
+ * The soonest upcoming date of the same event (sameEventKey) after the one given. Asked of the
+ * database, since the similar events leave out any that has no embedding yet.
+ */
+export async function getNextDate(
+  event: Pick<DbEvent, 'title' | 'location' | 'organizer' | 'startDate'>,
+  now = new Date()
+): Promise<NextDate | null> {
+  // As sameEventKey reads a title. The no-break space isn't in Postgres's \s
+  const plainTitle = (title: SQLWrapper | string) =>
+    sql`lower(btrim(regexp_replace(${title}, '[\\s\\u00a0]+', ' ', 'g')))`;
+  const sameTitle = await db
+    .select({
+      id: events.id,
+      source: events.source,
+      title: events.title,
+      startDate: events.startDate,
+      location: events.location,
+      organizer: events.organizer,
+      imageUrl: events.imageUrl,
+      tags: events.tags,
+      score: events.score,
+    })
+    .from(events)
+    .where(
+      and(
+        liveEvent,
+        gt(events.startDate, event.startDate),
+        gte(events.startDate, getDayBoundariesEastern(getDateStringEastern(now)).start),
+        // One of today's without a time may still be ahead
+        or(gte(events.startDate, now), sql`${events.timeUnknown}`),
+        sql`${plainTitle(events.title)} = ${plainTitle(event.title)}`
+      )
+    )
+    .orderBy(asc(events.startDate));
+  const key = sameEventKey(event);
+  return sameTitle.find((row) => sameEventKey(row) === key && isListed(row)) ?? null;
 }
 
 /**

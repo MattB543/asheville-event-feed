@@ -12,12 +12,12 @@ export const logoUrl = (id: string) => `/food-trucks/logos/${id}.webp`;
 
 /**
  * Adds each truck's new or changed logo as waiting for review, and returns those trucks. A picture
- * already seen for a truck is never added again. Throws when no truck had a picture to read: some
- * always do, so the sites must be refusing us.
+ * already seen for a truck is never added again. Throws when no truck had a picture to read (some
+ * always do, so the sites must be refusing us) or when none of the new ones could be added.
  */
 export async function checkLogos(
   trucks: FoodTruck[]
-): Promise<{ added: FoodTruck[]; read: number }> {
+): Promise<{ added: FoodTruck[]; failed: FoodTruck[]; read: number }> {
   const rows = await db
     .select({ truckKey: foodTruckLogos.truckKey, look: foodTruckLogos.look })
     .from(foodTruckLogos);
@@ -27,6 +27,7 @@ export async function checkLogos(
   const { logos, read } = await findLogos(trucks, seen);
   if (read === 0) throw new Error("Couldn't read a picture for any truck");
   const added: FoodTruck[] = [];
+  const failed: FoodTruck[] = [];
   for (const { truck, from, bytes, look } of logos) {
     // A hand-picked crop holds only for the picture it was picked on
     const crop = truck.logoCrop?.from === from ? truck.logoCrop : undefined;
@@ -39,9 +40,13 @@ export async function checkLogos(
     } catch (error) {
       // One bad picture fails alone; the next run tries it again
       console.error(`[Logos] Couldn't add ${truck.key}'s logo:`, error);
+      failed.push(truck);
     }
   }
-  return { added, read };
+  if (failed.length > 0 && added.length === 0) {
+    throw new Error(`Couldn't add any of the ${failed.length} new logos`);
+  }
+  return { added, failed, read };
 }
 
 async function queryLiveLogos(): Promise<Record<string, TruckLogo>> {
@@ -123,10 +128,10 @@ export async function reviewLogo(id: string, approve: boolean): Promise<boolean>
 }
 
 /** A logo's picture, while it is waiting or live */
-export async function getLogoImage(id: string): Promise<Buffer | null> {
+export async function getLogoImage(id: string): Promise<{ image: Buffer; live: boolean } | null> {
   const [row] = await db
-    .select({ image: foodTruckLogos.image })
+    .select({ image: foodTruckLogos.image, status: foodTruckLogos.status })
     .from(foodTruckLogos)
     .where(and(eq(foodTruckLogos.id, id), inArray(foodTruckLogos.status, ['pending', 'approved'])));
-  return row?.image ?? null;
+  return row ? { image: row.image, live: row.status === 'approved' } : null;
 }

@@ -130,7 +130,7 @@ async function find(
 
 /**
  * Each truck's logo where it looks like none we've seen for that truck, approved or rejected.
- * `seen` holds the looks we have, by truck key. `read` counts the trucks with any picture at all.
+ * `seen` holds the looks we have, by truck key. `read` counts the trucks with a picture of their own.
  */
 export async function findLogos(
   trucks: FoodTruck[],
@@ -155,6 +155,7 @@ export async function findLogos(
   const shared = new Map<string, number>();
   for (const { bytes } of found) shared.set(sha(bytes), (shared.get(sha(bytes)) ?? 0) + 1);
   const out: FoundLogo[] = [];
+  let read = 0;
   for (const picture of found) {
     if (shared.get(sha(picture.bytes))! > 1) continue;
     // A picture that can't be read fails alone, not the whole check
@@ -163,12 +164,13 @@ export async function findLogos(
       return null;
     });
     if (!look) continue;
+    read++;
     const known = seen.get(picture.truck.key) ?? [];
     if (!known.some((other) => sameLook(other, look))) out.push({ ...picture, look });
   }
   return {
     logos: out.sort((a, b) => a.truck.key.localeCompare(b.truck.key)),
-    read: found.length,
+    read,
   };
 }
 

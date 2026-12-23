@@ -25,8 +25,9 @@ export async function GET(request: Request) {
   }
 
   try {
-    const { added, read } = await checkLogos(FOOD_TRUCKS);
-    const result = { waiting: added.map((truck) => truck.key), read };
+    const { added, failed, read } = await checkLogos(FOOD_TRUCKS);
+    const keys = (trucks: typeof added) => trucks.map((truck) => truck.key);
+    const result = { waiting: keys(added), failed: keys(failed), read };
     if (added.length > 0) await sendFoodTruckLogosNotification(added);
     await completeCronJob(runId, result);
     return NextResponse.json({ success: true, ...result });

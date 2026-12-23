@@ -28,8 +28,9 @@ async function main() {
   }
 
   checkDatabase(live);
-  const { added, read } = await checkLogos(trucks);
+  const { added, failed, read } = await checkLogos(trucks);
   for (const truck of added) console.log(`Waiting for review: ${truck.name}`);
+  for (const truck of failed) console.log(`Couldn't add: ${truck.name}`);
   console.log(`${added.length} new or changed; ${read} of ${trucks.length} trucks had a picture`);
 }
 

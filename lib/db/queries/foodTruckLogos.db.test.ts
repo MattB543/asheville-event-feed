@@ -50,7 +50,7 @@ describe('food truck logos', () => {
 
   it('waits for review even on the first run, on an empty table', async () => {
     logos = [{ truck: rover, from: 'facebook', bytes: picture, look: 'aa' }];
-    expect(await checkLogos([rover])).toEqual({ added: [rover], read: 1 });
+    expect(await checkLogos([rover])).toEqual({ added: [rover], failed: [], read: 1 });
     expect(await listLogosForReview()).toMatchObject([
       { truckKey: 'rover', status: 'pending', source: 'facebook' },
     ]);
@@ -65,7 +65,10 @@ describe('food truck logos', () => {
     // The old one can't come back, and its picture is no longer served
     expect(await reviewLogo(first, true)).toBe(false);
     expect(await getLogoImage(first)).toBeNull();
-    expect(await getLogoImage(second)).toBeInstanceOf(Buffer);
+    const live = await getLogoImage(second);
+    expect(live?.live).toBe(true);
+    expect((await sharp(live?.image).metadata()).format).toBe('webp');
+    expect(await getLogoImage(await find('cc'))).toMatchObject({ live: false });
   });
 
   it('leaves one live when two are approved at the same moment', async () => {
@@ -78,5 +81,13 @@ describe('food truck logos', () => {
     logos = [];
     read = 0;
     await expect(checkLogos([rover])).rejects.toThrow("Couldn't read a picture");
+  });
+
+  it('names a picture it could not add, and fails when that is all of them', async () => {
+    const bad = { truck: rover, from: 'facebook', bytes: Buffer.from('not a picture'), look: 'aa' };
+    logos = [bad];
+    await expect(checkLogos([rover])).rejects.toThrow("Couldn't add any of the 1 new logos");
+    logos = [bad, { ...bad, bytes: picture, look: 'bb' }];
+    expect(await checkLogos([rover])).toEqual({ added: [rover], failed: [rover], read: 1 });
   });
 });

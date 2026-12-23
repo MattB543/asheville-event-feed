@@ -118,7 +118,10 @@ export function visitStatus(
       : { state: 'open', label: `Open till ${formatTime(visit.end!)}`, minutesLeft: left };
   }
   if (isOver(visit, now)) return { state: 'done', label: 'Done for today' };
-  if (!visit.start) return { state: 'unknown', label: 'Time not listed' };
+  // Begun with no end posted, or no start posted: nobody can say whether it's serving
+  if (!visit.start || visit.start <= now.time) {
+    return { state: 'unknown', label: hours ?? 'Time not listed' };
+  }
   return { state: 'later', label: `Opens ${formatTime(visit.start)}` };
 }
 

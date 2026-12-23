@@ -40,8 +40,17 @@ describe('visitStatus', () => {
   it('says when it opens, when it was, and when nobody posted a time', () => {
     expect(status({}, '12:00')).toEqual({ state: 'later', label: 'Opens 4 PM' });
     expect(status({}, '20:00')).toEqual({ state: 'done', label: 'Done for today' });
-    expect(status({ start: null, end: null }, '12:00')).toMatchObject({ state: 'unknown' });
+    expect(status({ start: null, end: null }, '12:00')).toEqual({
+      state: 'unknown',
+      label: 'Time not listed',
+    });
     expect(status({ date: '2026-12-19' }, '12:00')).toEqual({ state: 'later', label: '4-8 PM' });
+  });
+
+  it("doesn't say it opens later once it has, when nobody posted an end", () => {
+    expect(status({ end: null }, '15:00')).toEqual({ state: 'later', label: 'Opens 4 PM' });
+    expect(status({ end: null }, '20:30')).toEqual({ state: 'unknown', label: 'From 4 PM' });
+    expect(status({ start: null }, '12:00')).toEqual({ state: 'unknown', label: 'Until 8 PM' });
   });
 
   it("doesn't trust a usual spot's hours on a holiday, but does a posted stop", () => {

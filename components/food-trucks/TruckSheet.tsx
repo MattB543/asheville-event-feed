@@ -7,9 +7,11 @@ import type { TruckLogo } from '@/lib/food-trucks/types';
 import {
   closesIn,
   formatMiles,
+  isServing,
   rankVisits,
   type DayCard,
   type Point,
+  type Visit,
   type VisitState,
 } from './dayCards';
 import { truckPicture } from './food';
@@ -67,10 +69,15 @@ export default function TruckSheet({
   const spot = truck?.usualSpot ?? null;
   const week = spot ? weekHours(currentHours(spot, date)) : [];
   const reopens = spot && reopensOn(spot, date);
-  // In the card's order, so Directions goes where the card says the truck is
-  const visits = rankVisits(card, origin, now, holiday);
+  const isOwn = (visit: Visit) => visit.truckKey === (truck?.key ?? null);
+  // In the card's order, so Directions goes where the card says the truck is. Where the business's
+  // other truck is comes after.
+  const visits = rankVisits(card, origin, now, holiday).sort(
+    (a, b) => Number(isOwn(b.visit)) - Number(isOwn(a.visit))
+  );
   const posted = visits.length > 0;
-  const atSpot = card.visits.some((visit) => !visit.isStop);
+  const atSpot = card.visits.some((visit) => !visit.isStop && isOwn(visit));
+  const alone = card.visits.every(isOwn);
   const goTo = posted ? visits[0].visit.place : spot;
   const rare = !posted || card.visits.some((visit) => visit.rare) ? truck?.rare : null;
   const sources = [
@@ -173,8 +180,10 @@ export default function TruckSheet({
                         <span className="text-gray-600 dark:text-gray-400"> at its usual spot</span>
                       )}
                     </span>
-                    {((visit.date === now.date && state !== 'unknown') ||
-                      state === 'unconfirmed') && (
+                    {/* Last night's hours, still on after midnight, have yesterday's date */}
+                    {(isServing(state) ||
+                      state === 'unconfirmed' ||
+                      (visit.date === now.date && state !== 'unknown')) && (
                       <span className={pillClass(state)}>
                         {/* The hours are beside it, so say how long is left */}
                         {state === 'open' && minutesLeft ? closesIn(minutesLeft) : label}
@@ -195,7 +204,7 @@ export default function TruckSheet({
                   <span className="min-w-0">
                     {atSpot ? (
                       <span className="block font-semibold text-gray-900 dark:text-gray-100">
-                        Usual hours
+                        {alone ? 'Usual hours' : `Usual hours at ${usualPlace(truck)}`}
                       </span>
                     ) : (
                       <a

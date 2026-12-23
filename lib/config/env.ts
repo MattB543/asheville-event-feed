@@ -53,6 +53,17 @@ export const env = {
   get POSTMARK_FROM_EMAIL() {
     return process.env.POSTMARK_FROM_EMAIL;
   },
+  // Postmark's Broadcast stream for the email alerts (lib/emails). Empty: they're switched off
+  get POSTMARK_BROADCAST_STREAM() {
+    return process.env.POSTMARK_BROADCAST_STREAM?.trim();
+  },
+  get THURSDAY_EMAIL_ENABLED() {
+    return process.env.THURSDAY_EMAIL_ENABLED?.trim() === 'true';
+  },
+  // Shown at the foot of those emails; US law wants a postal address in commercial ones
+  get EMAIL_POSTAL_ADDRESS() {
+    return process.env.EMAIL_POSTAL_ADDRESS?.trim();
+  },
   get NEXT_PUBLIC_APP_URL() {
     return process.env.NEXT_PUBLIC_APP_URL || SITE_URL;
   },
@@ -119,6 +130,13 @@ export function isSlackEnabled(): boolean {
 // Helper to check if Postmark email is enabled
 export function isPostmarkEnabled(): boolean {
   return !!(env.POSTMARK_API_KEY && env.POSTMARK_FROM_EMAIL);
+}
+
+// Which email sign-ups are offered: neither until Postmark has a Broadcast stream for them, and
+// the Thursday email only once it is switched on too
+export function emailOffer(): { alerts: boolean; thursday: boolean } {
+  const alerts = isPostmarkEnabled() && !!env.POSTMARK_BROADCAST_STREAM;
+  return { alerts, thursday: alerts && env.THURSDAY_EMAIL_ENABLED };
 }
 
 // Helper to check if the weekly Spotify playlist can run

@@ -161,7 +161,7 @@ function getWeekendBoundaries(): { start: Date; end: Date } {
  * WHERE conditions every listed event meets, before any user filter. Camps are listed only
  * while the Summer Camp tag is selected (campOptIn).
  */
-function listedEventConditions(startOfToday: Date, tagsInclude?: string[]): SQL[] {
+export function listedEventConditions(startOfToday: Date, tagsInclude?: string[]): SQL[] {
   return [
     // Future events only
     gte(events.startDate, startOfToday),

@@ -18,6 +18,7 @@ import {
 import { sql } from 'drizzle-orm';
 import type { CampCard } from '../camps/contract';
 import type { EditedFields } from '../events/edits';
+import type { AlertFilters } from '../emails/filters';
 
 export const events = pgTable(
   'events',
@@ -1067,5 +1068,77 @@ export const foodTruckLogos = pgTable(
   },
   (table) => ({
     foodTruckLogosTruckIdx: index('food_truck_logos_truck_idx').on(table.truckKey),
+  })
+);
+
+// Email alerts anyone can sign up for with just an address (drizzle/0034, lib/emails). One row
+// per address; nothing goes to it until its owner taps the link in the confirmation email.
+export const emailSubscribers = pgTable(
+  'email_subscribers',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    email: text('email').notNull(), // Lower-cased
+    // 'pending' | 'confirmed' | 'unsubscribed' | 'bounced' (Postmark refuses the address)
+    status: text('status').default('pending').notNull(),
+    token: text('token').notNull(), // The private link in every email: /emails/manage?t=<token>
+    signedUpOn: text('signed_up_on').notNull(), // SignupPlace in lib/emails/filters.ts
+    confirmSends: integer('confirm_sends').default(0).notNull(), // Confirmation emails on confirmSentOn
+    confirmSentOn: date('confirm_sent_on', { mode: 'string' }), // Eastern date
+    // The Eastern date of their last email. Set before sending, so no one gets two in a day
+    lastSentOn: date('last_sent_on', { mode: 'string' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+    unsubscribedAt: timestamp('unsubscribed_at', { withTimezone: true }),
+  },
+  (table) => ({
+    emailIdx: uniqueIndex('email_subscribers_email_idx').on(table.email),
+    tokenIdx: uniqueIndex('email_subscribers_token_idx').on(table.token),
+  })
+);
+
+// What one person asked for
+export const emailAlerts = pgTable(
+  'email_alerts',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    subscriberId: uuid('subscriber_id')
+      .notNull()
+      .references(() => emailSubscribers.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(), // 'search' | 'thursday' | 'top30'
+    filters: jsonb('filters').$type<AlertFilters>().default({}).notNull(), // {} unless a search
+    label: text('label').notNull(), // The filters in words, written by describeFilters
+    frequency: text('frequency').notNull(), // 'daily' | 'weekly' (Thursday)
+    ipHash: text('ip_hash'), // For the hourly sign-up limit; cleared after a day
+    // An event is new to this alert when we first listed it after this
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    // Null until the address's owner taps the link, also when someone else typed the address in
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+  },
+  (table) => ({
+    distinctIdx: uniqueIndex('email_alerts_distinct_idx').on(
+      table.subscriberId,
+      table.kind,
+      table.filters
+    ),
+    ipHashIdx: index('email_alerts_ip_hash_idx')
+      .on(table.ipHash)
+      .where(sql`${table.ipHash} IS NOT NULL`),
+  })
+);
+
+// Events already sent for an alert, so none goes out twice. Written before the email is sent.
+export const emailAlertEvents = pgTable(
+  'email_alert_events',
+  {
+    alertId: uuid('alert_id')
+      .notNull()
+      .references(() => emailAlerts.id, { onDelete: 'cascade' }),
+    eventId: uuid('event_id')
+      .notNull()
+      .references(() => events.id, { onDelete: 'cascade' }),
+    sentAt: timestamp('sent_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => ({
+    pk: primaryKey({ name: 'email_alert_events_pk', columns: [table.alertId, table.eventId] }),
   })
 );

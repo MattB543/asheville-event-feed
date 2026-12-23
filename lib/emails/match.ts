@@ -1,0 +1,131 @@
+/**
+ * Which events are new for an alert. Pure, so the rules can be tested without a database.
+ */
+
+import type { DateFilterBounds } from '@/lib/utils/dateFilters';
+import { matchesEventFilters, type EventMatchFilters } from '@/lib/utils/eventFilterMatch';
+import { getDateStringEastern } from '@/lib/utils/timezone';
+import { normalizeTop30KeyPart } from '@/lib/utils/top30Ranking';
+import type { AlertFilters } from './filters';
+import { eventVenueKey, isAtVenue, isFromOrganizer } from './place';
+
+/** What the "already listed" check reads of every event, past ones included. */
+export interface ListedEvent {
+  id: string;
+  title: string;
+  organizer: string | null;
+  location: string | null;
+  startDate: Date;
+  createdAt: Date | null; // When we first listed it
+}
+
+export interface AlertEvent extends ListedEvent {
+  description: string | null;
+  aiSummary: string | null;
+  source: string;
+  zip: string | null;
+  price: string | null;
+  imageUrl: string | null;
+  tags: string[] | null;
+  timeUnknown: boolean | null;
+  score: number | null;
+}
+
+/** An event to send, with the other new dates of the same series. */
+export interface NewEvent {
+  event: AlertEvent;
+  otherDates: AlertEvent[];
+}
+
+/** How far apart two dates of one series can be. Past it, it's the yearly festival coming back. */
+export const SERIES_DAYS = 180;
+const SERIES_MS = SERIES_DAYS * 24 * 60 * 60 * 1000;
+
+/** Whether an event passes an alert's filters, by the feed's own rules. */
+export function matchesAlert(
+  event: AlertEvent,
+  filters: AlertFilters,
+  bounds: DateFilterBounds
+): boolean {
+  if (filters.venue && !isAtVenue(event, filters.venue)) return false;
+  if (filters.organizer && !isFromOrganizer(event, filters.organizer)) return false;
+  const day = getDateStringEastern(event.startDate);
+  if (filters.dateStart && day < filters.dateStart) return false;
+  if (filters.dateEnd && day > filters.dateEnd) return false;
+
+  // The rest is the feed's own filtering
+  const feed: EventMatchFilters = {
+    search: filters.search ?? '',
+    dateFilter: filters.days ? 'dayOfWeek' : 'all',
+    customDateRange: { start: null, end: null },
+    selectedDays: filters.days ?? [],
+    selectedTimes: filters.times ?? [],
+    priceFilter: filters.price ?? (filters.maxPrice !== undefined ? 'custom' : 'any'),
+    customMaxPrice: filters.maxPrice ?? null,
+    tagsInclude: filters.tagsInclude ?? [],
+    tagsExclude: filters.tagsExclude ?? [],
+    selectedLocations: filters.locations ?? [],
+    selectedZips: filters.zips ?? [],
+    blockedHosts: [],
+    blockedKeywords: [],
+  };
+  return matchesEventFilters(event, [event], feed, bounds);
+}
+
+/** Titles written alike. A title with no plain letters (all emoji) is compared as it is. */
+export function titleKey(title: string): string {
+  return normalizeTop30KeyPart(title) || title.trim().toLowerCase();
+}
+
+/** Every listed event by its title, to look up the other dates of a series. */
+export function indexByTitle(listed: ListedEvent[]): Map<string, ListedEvent[]> {
+  const index = new Map<string, ListedEvent[]>();
+  for (const event of listed) {
+    const key = titleKey(event.title);
+    const same = index.get(key);
+    if (same) same.push(event);
+    else index.set(key, [event]);
+  }
+  return index;
+}
+
+/** Two dates of one series, or two sources' copies of one event: same title, and same organizer or venue. */
+export function isSameSeries(a: ListedEvent, b: ListedEvent): boolean {
+  if (titleKey(a.title) !== titleKey(b.title)) return false;
+  if (Math.abs(a.startDate.getTime() - b.startDate.getTime()) > SERIES_MS) return false;
+  if (a.organizer && b.organizer && isFromOrganizer(a, b.organizer)) return true;
+  const place = (event: ListedEvent) =>
+    eventVenueKey(event) ?? normalizeTop30KeyPart(event.location);
+  return !!place(a) && place(a) === place(b);
+}
+
+/**
+ * The events to send for one alert, best first: they match, we first listed them after the alert
+ * was made, and neither they nor another date of the same series was listed before that or sent
+ * already. Asking "listed since the alert was made and not sent yet", not "listed since the last
+ * run", is what lets a tag the AI adds hours later still count.
+ */
+export function newEventsForAlert(
+  alert: { filters: AlertFilters; createdAt: Date },
+  sent: ReadonlySet<string>,
+  events: AlertEvent[],
+  listedByTitle: Map<string, ListedEvent[]>,
+  bounds: DateFilterBounds
+): NewEvent[] {
+  const isOld = (event: ListedEvent) =>
+    !event.createdAt || event.createdAt <= alert.createdAt || sent.has(event.id);
+
+  const groups: NewEvent[] = [];
+  const byDate = [...events].sort((a, b) => a.startDate.getTime() - b.startDate.getTime());
+  for (const event of byDate) {
+    if (isOld(event) || !matchesAlert(event, alert.filters, bounds)) continue;
+    const others = listedByTitle.get(titleKey(event.title)) ?? [];
+    if (others.some((other) => other.id !== event.id && isOld(other) && isSameSeries(other, event)))
+      continue;
+    const group = groups.find((candidate) => isSameSeries(candidate.event, event));
+    if (group) group.otherDates.push(event);
+    else groups.push({ event, otherDates: [] });
+  }
+  // Sorting is stable, so events with the same score stay in date order
+  return groups.sort((a, b) => (b.event.score ?? -1) - (a.event.score ?? -1));
+}

@@ -1,4 +1,4 @@
-import type { FoodTruck, TruckLogo } from '@/lib/food-trucks/types';
+import type { TruckLogo } from '@/lib/food-trucks/types';
 import { addDays } from '@/lib/food-trucks/hours';
 import { truckPicture } from './food';
 import { dayParts, usualPlace } from './format';
@@ -21,10 +21,9 @@ export default function TruckDirectory({
   logos: Record<string, TruckLogo>;
   today: string;
   rare: RareTrucks;
-  /** Opens a truck's popup on that day, or with nothing posted */
-  onOpen: (truck: FoodTruck, date?: string) => void;
+  onOpen: (row: TruckRow) => void;
 }) {
-  const sorted = [...rows].sort((a, b) => a.truck.name.localeCompare(b.truck.name, 'en'));
+  const sorted = [...rows].sort((a, b) => a.name.localeCompare(b.name, 'en'));
   const placed = sorted.filter((row) => row.out);
   const unplaced = sorted.filter((row) => !row.out);
 
@@ -37,14 +36,16 @@ export default function TruckDirectory({
 
   const list = (items: TruckRow[]) => (
     <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-      {items.map(({ truck, out }) => {
-        const picture = truckPicture(truck, truck.category, logos);
-        const usual = usualPlace(truck);
+      {items.map((row) => {
+        const { name, truck, out } = row;
+        const category = truck?.category ?? 'Everything else';
+        const picture = truckPicture(truck, category, logos);
+        const usual = truck && usualPlace(truck);
         return (
-          <li key={truck.key} className="flex min-w-0">
+          <li key={truck?.key ?? name} className="flex min-w-0">
             <button
               type="button"
-              onClick={() => onOpen(truck, out?.date)}
+              onClick={() => onOpen(row)}
               className={`flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-xl border border-gray-200 bg-white p-2 text-left hover:border-gray-300 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-gray-700 ${FOCUS_RING}`}
             >
               <span
@@ -63,8 +64,8 @@ export default function TruckDirectory({
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold text-gray-900 dark:text-gray-100">
-                  {truck.name}
-                  {rare.has(truck.key) && (
+                  {name}
+                  {truck && rare.has(truck.key) && (
                     <Tooltip
                       underline={false}
                       content={rareTip(truck)}
@@ -74,9 +75,11 @@ export default function TruckDirectory({
                     </Tooltip>
                   )}
                 </span>
-                <span className="block text-sm text-gray-600 dark:text-gray-400">
-                  {truck.serves ?? truck.category}
-                </span>
+                {truck && (
+                  <span className="block text-sm text-gray-600 dark:text-gray-400">
+                    {truck.serves ?? category}
+                  </span>
+                )}
                 {out ? (
                   <span className="block text-sm text-gray-800 dark:text-gray-200">
                     <b className="font-semibold">{when(out.date)}</b> at {out.place}

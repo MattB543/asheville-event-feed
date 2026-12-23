@@ -8,9 +8,12 @@ export interface NextOut {
   place: string;
 }
 
-/** A row in the list of trucks. Without `out`, nobody has posted where it's next. */
+/** A row in the list of trucks */
 export interface TruckRow {
-  truck: FoodTruck;
+  name: string;
+  /** Null for a truck that isn't in the directory */
+  truck: FoodTruck | null;
+  /** Without it, nobody has posted where the truck is next */
   out?: NextOut;
 }
 
@@ -38,17 +41,28 @@ const truckText = (truck: FoodTruck | null, name: string) => [
   ...(truck?.aliases ?? []),
   truck?.category,
   truck?.serves,
-  truck?.usualSpot?.name,
-  truck?.usualSpot?.town,
 ];
-const placeText = ({ name, town, address }: TruckStop['place']) => [name, town ?? address];
+const placeText = ({ name, town, address }: Omit<TruckStop['place'], 'key'>) => [
+  name,
+  town ?? address,
+];
+/** The truck's own words with where it usually parks, though it may be elsewhere that day */
+const spotText = (truck: FoodTruck | null, name: string) => [
+  ...truckText(truck, name),
+  ...(truck?.usualSpot ? placeText(truck.usualSpot) : []),
+];
 
-/** Does the day's card match, by the truck or by where it is that day? */
-export const cardMatches = (card: DayCard, words: string[]) =>
-  matches(
-    [...truckText(card.truck, card.name), ...card.visits.flatMap((v) => placeText(v.place))],
-    words
-  );
+/**
+ * The day's card, if it matches. One that matches only by where the truck is keeps just those
+ * visits, so a search for a brewery never leads with the truck's other stop.
+ */
+export function findCard(card: DayCard, words: string[]): DayCard | null {
+  const own = truckText(card.truck, card.name);
+  if (matches(own, words)) return card;
+  const visits = card.visits.filter(({ place }) => matches([...own, ...placeText(place)], words));
+  if (visits.length > 0) return { ...card, visits };
+  return matches(spotText(card.truck, card.name), words) ? card : null;
+}
 
 /**
  * The trucks a search finds beyond the day's own cards. One that matches by itself comes with its
@@ -70,17 +84,35 @@ export function otherMatches({
   nextOut: Map<string, NextOut>;
   now: EasternNow;
 }): TruckRow[] {
-  return data.trucks.flatMap((truck): TruckRow[] => {
-    if (shown.has(cardName(truck.name)) || (cuisine && truck.category !== cuisine)) return [];
-    const own = truckText(truck, truck.name);
-    if (matches(own, words)) return [{ truck, out: nextOut.get(truck.key) }];
-    const stop = data.stops.find(
-      (s) =>
-        s.truckKey === truck.key &&
-        s.date >= now.date &&
-        !isOver(s, now) &&
-        matches([...own, ...placeText(s.place)], words)
-    );
-    return stop ? [{ truck, out: { date: stop.date, place: stop.place.name } }] : [];
+  const upcoming = data.stops.filter((stop) => stop.date >= now.date && !isOver(stop, now));
+  const row = (name: string, truck: FoodTruck | null, { date, place }: TruckStop) => ({
+    name,
+    truck,
+    out: { date, place: place.name },
   });
+
+  const known = data.trucks.flatMap((truck): TruckRow[] => {
+    const { name } = truck;
+    if (shown.has(cardName(name)) || (cuisine && truck.category !== cuisine)) return [];
+    const own = truckText(truck, name);
+    if (matches(own, words)) return [{ name, truck, out: nextOut.get(truck.key) }];
+    const stop = upcoming.find(
+      (s) => s.truckKey === truck.key && matches([...own, ...placeText(s.place)], words)
+    );
+    if (stop) return [row(name, truck, stop)];
+    return matches(spotText(truck, name), words)
+      ? [{ name, truck, out: nextOut.get(truck.key) }]
+      : [];
+  });
+
+  // Trucks that aren't in the directory, by their first stop that matches
+  const others = new Map<string, TruckRow>();
+  if (!cuisine || cuisine === 'Everything else') {
+    for (const stop of upcoming) {
+      const name = stop.truckName;
+      if (stop.truckKey || shown.has(cardName(name)) || others.has(name)) continue;
+      if (matches([name, ...placeText(stop.place)], words)) others.set(name, row(name, null, stop));
+    }
+  }
+  return [...known, ...others.values()];
 }

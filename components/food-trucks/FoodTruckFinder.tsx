@@ -35,7 +35,7 @@ import { planDay } from './dayPlan';
 import { CUISINES, truckPicture } from './food';
 import { dayParts, formatDay, formatHours, otherTown, setUrlParams } from './format';
 import { nextVisits, rareTip, rareTrucks } from './rare';
-import { cardMatches, otherMatches, searchWords, type NextOut } from './search';
+import { findCard, otherMatches, searchWords, type NextOut, type TruckRow } from './search';
 import TruckDirectory from './TruckDirectory';
 import TruckSheet, { pillClass } from './TruckSheet';
 import './food-trucks.css';
@@ -154,7 +154,13 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
   const [openOnly, setOpenOnly] = useState(false);
   const [showDone, setShowDone] = useState(false);
   const [browse, setBrowse] = useState(false);
-  const [sheet, setSheet] = useState<{ key: string; date: string; truck?: FoodTruck } | null>(null);
+  /** The open popup: a card's key, its day, and the truck and search that led to it */
+  const [sheet, setSheet] = useState<{
+    key: string;
+    date: string;
+    truck?: FoodTruck | null;
+    words?: string[];
+  } | null>(null);
   const settledQuery = useDebounce(query, 300);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -195,14 +201,11 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
   }, [date, today, settledQuery, cuisine]);
 
   const words = searchWords(query);
-  const leads = cards.map((card) => ({
-    card,
-    lead: leadVisit(card, origin.point, now, plan.holiday),
-  }));
-  const found = leads.filter(
-    ({ card }) => (!cuisine || card.category === cuisine) && cardMatches(card, words)
-  );
-  const byDistance = (a: (typeof leads)[number], b: (typeof leads)[number]) =>
+  const found = cards.flatMap((whole): Listed[] => {
+    const card = !cuisine || whole.category === cuisine ? findCard(whole, words) : null;
+    return card ? [{ card, lead: leadVisit(card, origin.point, now, plan.holiday) }] : [];
+  });
+  const byDistance = (a: Listed, b: Listed) =>
     (a.lead.miles ?? Infinity) - (b.lead.miles ?? Infinity) ||
     a.card.name.localeCompare(b.card.name, 'en');
   const live = found
@@ -245,7 +248,10 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
     words.length > 0 || cuisine
       ? otherMatches({
           data,
-          shown: new Set(found.map(({ card }) => card.key)),
+          // One that's done for today can still be out another day
+          shown: new Set(
+            found.filter(({ lead }) => lead.state !== 'done').map(({ card }) => card.key)
+          ),
           words,
           cuisine,
           nextOut,
@@ -257,23 +263,30 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
     setPicked(day);
     setShowDone(false);
   }
-  // The popup has its own date, so the page stays put behind it. Without one it's today's, if any.
-  const openTruck = (truck: FoodTruck, day = today) =>
-    setSheet({ key: cardName(truck.name), date: day, truck });
+  // The popup has its own date, so the page stays put behind it
+  const openCard = ({ card, lead }: Listed) =>
+    setSheet({ key: card.key, date, truck: trucksByKey.get(lead.visit.truckKey ?? ''), words });
+  const openRow = ({ name, truck, out }: TruckRow, foundBy?: string[]) =>
+    setSheet({ key: cardName(name), date: out?.date ?? today, truck, words: foundBy });
   function clearSearch() {
     setQuery('');
     setCuisine(null);
     searchRef.current?.focus();
   }
 
-  const sheetCard =
+  const sheetDay =
     sheet &&
-    (dayCards(planFor(sheet.date), trucksByKey, rare).find(
+    dayCards(planFor(sheet.date), trucksByKey, rare).find(
       (card) =>
         card.key === sheet.key &&
         (!sheet.truck || card.visits.some((visit) => visit.truckKey === sheet.truck?.key))
-    ) ??
-      (sheet.truck && truckCard(sheet.truck)));
+    );
+  const sheetCard = sheetDay
+    ? {
+        ...(findCard(sheetDay, sheet.words ?? []) ?? sheetDay),
+        truck: sheet.truck ?? sheetDay.truck,
+      }
+    : sheet?.truck && truckCard(sheet.truck);
   const what = cuisine
     ? CUISINES[cuisine].label.toLowerCase()
     : words.length
@@ -496,7 +509,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
       )}
 
       {live.length > 0 ? (
-        <CardGrid items={live} logos={data.logos} onOpen={(key) => setSheet({ key, date })} />
+        <CardGrid items={live} logos={data.logos} onOpen={openCard} />
       ) : (
         <EmptyDay
           message={
@@ -515,7 +528,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
           }
           ways={[
             openNow && laterCount
-              ? { label: `Show ${laterCount} opening later`, act: () => setOpenOnly(false) }
+              ? { label: `Show ${laterCount} more out today`, act: () => setOpenOnly(false) }
               : null,
             openNow && !laterCount && unconfirmed.length
               ? { label: `Show ${unconfirmed.length} that may open`, act: () => setOpenOnly(false) }
@@ -540,7 +553,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
           </button>
           {showDone && (
             <div className="mt-2">
-              <CardGrid items={done} logos={data.logos} onOpen={(key) => setSheet({ key, date })} />
+              <CardGrid items={done} logos={data.logos} onOpen={openCard} />
             </div>
           )}
         </>
@@ -555,14 +568,10 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
             {`${unconfirmed.length} ${what ?? (unconfirmed.length === 1 ? 'truck' : 'trucks')} usually out on ${dayParts(date).weekday}s`}
           </h2>
           <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">
-            They haven&apos;t said if they&apos;re open on {holidayName(date)}, so check before you
-            go.
+            These are their usual hours. Many trucks close or change them on {holidayName(date)}, so
+            check before you go.
           </p>
-          <CardGrid
-            items={unconfirmed}
-            logos={data.logos}
-            onOpen={(key) => setSheet({ key, date })}
-          />
+          <CardGrid items={unconfirmed} logos={data.logos} onOpen={openCard} />
         </section>
       )}
 
@@ -579,7 +588,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
             logos={data.logos}
             today={today}
             rare={rare}
-            onOpen={openTruck}
+            onOpen={(row) => openRow(row, words)}
           />
         </section>
       )}
@@ -602,7 +611,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
                 <li key={truck.key} className="flex">
                   <button
                     type="button"
-                    onClick={() => openTruck(truck, stop.date)}
+                    onClick={() => setSheet({ key: cardName(truck.name), date: stop.date, truck })}
                     className={`truck-ticket ${FOCUS_RING}`}
                   >
                     <span className="truck-ticket-stub">
@@ -641,11 +650,15 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
       </div>
       {browse && (
         <TruckDirectory
-          rows={data.trucks.map((truck) => ({ truck, out: nextOut.get(truck.key) }))}
+          rows={data.trucks.map((truck) => ({
+            name: truck.name,
+            truck,
+            out: nextOut.get(truck.key),
+          }))}
           logos={data.logos}
           today={today}
           rare={rare}
-          onOpen={openTruck}
+          onOpen={(row) => openRow(row)}
         />
       )}
 
@@ -664,27 +677,32 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
   );
 }
 
-type Lead = ReturnType<typeof leadVisit>;
+/** A card on the page, with the visit it leads with */
+interface Listed {
+  card: DayCard;
+  lead: ReturnType<typeof leadVisit>;
+}
 
 function CardGrid({
   items,
   logos,
   onOpen,
 }: {
-  items: { card: DayCard; lead: Lead }[];
+  items: Listed[];
   logos: Record<string, TruckLogo>;
-  onOpen: (key: string) => void;
+  onOpen: (item: Listed) => void;
 }) {
   return (
     <ul className="grid gap-3 sm:auto-rows-fr sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
-      {items.map(({ card, lead }) => {
+      {items.map((item) => {
+        const { card, lead } = item;
         const { place } = lead.visit;
         const more = new Set(card.visits.map((visit) => visit.place.name)).size - 1;
         return (
           <li key={card.key} className="flex min-w-0">
             <button
               type="button"
-              onClick={() => onOpen(card.key)}
+              onClick={() => onOpen(item)}
               className={`truck-card ${lead.state === 'done' ? 'opacity-55' : ''} ${FOCUS_RING}`}
             >
               <CardTile card={card} rare={lead.visit.rare} logos={logos} />

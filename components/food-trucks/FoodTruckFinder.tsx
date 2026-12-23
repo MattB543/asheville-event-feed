@@ -27,6 +27,7 @@ import {
   isServing,
   leadVisit,
   milesBetween,
+  rankVisits,
   type DayCard,
   type Point,
 } from './dayCards';
@@ -34,7 +35,8 @@ import { planDay } from './dayPlan';
 import { CUISINES, truckPicture } from './food';
 import { dayParts, formatDay, formatHours, otherTown, setUrlParams } from './format';
 import { nextVisits, rareTip, rareTrucks } from './rare';
-import TruckDirectory, { type NextOut } from './TruckDirectory';
+import { cardMatches, otherMatches, searchWords, type NextOut } from './search';
+import TruckDirectory from './TruckDirectory';
 import TruckSheet, { pillClass } from './TruckSheet';
 import './food-trucks.css';
 
@@ -65,31 +67,6 @@ const FOCUS_RING =
 
 /** 'Mexican & Latin' -> 'mexican-latin', for ?cuisine= */
 const slugOf = (category: string) => category.toLowerCase().replace(/[^a-z]+/g, '-');
-
-/** Lowercase, without accents or apostrophes, so "joses" finds "José's" */
-export const searchable = (text: string) =>
-  text
-    .normalize('NFD')
-    .replace(/[\p{M}'’]/gu, '')
-    .toLowerCase();
-
-/** Every word has to appear somewhere; "tacos" also finds "taco" */
-export const matchesWords = (text: string, words: string[]) =>
-  words.every(
-    (word) =>
-      text.includes(word) ||
-      (word.length >= 4 && word.endsWith('s') && text.includes(word.slice(0, -1)))
-  );
-
-const truckText = (truck: FoodTruck | null, name: string) =>
-  [
-    name,
-    ...(truck?.aliases ?? []),
-    truck?.category,
-    truck?.serves,
-    truck?.usualSpot?.name,
-    truck?.usualSpot?.town,
-  ].join(' ');
 
 /** The Eastern wall clock. Starts from the server's, so the HTML and the first render agree. */
 function useEasternNow(initial: EasternNow): EasternNow {
@@ -211,23 +188,13 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
     });
   }, [date, today, settledQuery, cuisine]);
 
-  const words = searchable(query).split(/\s+/).filter(Boolean);
+  const words = searchWords(query);
   const leads = cards.map((card) => ({
     card,
     lead: leadVisit(card, origin.point, now, plan.holiday),
   }));
   const found = leads.filter(
-    ({ card }) =>
-      (!cuisine || card.category === cuisine) &&
-      matchesWords(
-        searchable(
-          [
-            truckText(card.truck, card.name),
-            ...card.visits.flatMap((v) => [v.place.name, v.place.town]),
-          ].join(' ')
-        ),
-        words
-      )
+    ({ card }) => (!cuisine || card.category === cuisine) && cardMatches(card, words)
   );
   const byDistance = (a: (typeof leads)[number], b: (typeof leads)[number]) =>
     (a.lead.miles ?? Infinity) - (b.lead.miles ?? Infinity) ||
@@ -245,19 +212,8 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
     ({ lead }) => lead.state === 'later' || lead.state === 'unknown'
   ).length;
 
-  // With a search or a cuisine, trucks that aren't out that day still show, with their next stop
-  const outKeys = new Set(cards.map((card) => card.key));
   const pickStop = (stop: TruckStop) =>
     openTruck(cardName(trucksByKey.get(stop.truckKey ?? '')?.name ?? stop.truckName), stop.date);
-  const elsewhere =
-    words.length > 0 || cuisine
-      ? data.trucks.filter(
-          (truck) =>
-            !outKeys.has(cardName(truck.name)) &&
-            (!cuisine || truck.category === cuisine) &&
-            matchesWords(searchable(truckText(truck, truck.name)), words)
-        )
-      : [];
 
   const visits = nextVisits(data.trucks, rare, now);
 
@@ -270,14 +226,29 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
     for (const day of [...strip, ...[...new Set(later)].sort()]) {
       const dayPlan = planDay(data, day, now);
       for (const card of dayCards(dayPlan, trucksByKey, rare)) {
-        if (out.has(card.key)) continue;
-        const lead = leadVisit(card, origin.point, now, dayPlan.holiday);
-        if (lead.state !== 'done' && lead.state !== 'unconfirmed')
-          out.set(card.key, { date: day, place: lead.visit.place.name });
+        // By truck, since the two that share a card can be out on different days
+        for (const { visit, state } of rankVisits(card, origin.point, now, dayPlan.holiday)) {
+          if (!visit.truckKey || out.has(visit.truckKey)) continue;
+          if (state === 'done' || state === 'unconfirmed') continue;
+          out.set(visit.truckKey, { date: day, place: visit.place.name });
+        }
       }
     }
     return out;
   }, [data, strip, now, trucksByKey, rare, origin.point]);
+
+  // With a search or a cuisine, the trucks it finds on other days, or with nothing posted
+  const elsewhere =
+    words.length > 0 || cuisine
+      ? otherMatches({
+          data,
+          shown: new Set(found.map(({ card }) => card.key)),
+          words,
+          cuisine,
+          nextOut,
+          now,
+        })
+      : [];
 
   function pickDay(day: string) {
     setPicked(day);
@@ -524,7 +495,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
                 : `No ${what ?? 'trucks'} out ${isToday ? 'today' : `on ${formatDay(date)}`}`
           }
           hint={
-            words.length > 0 && elsewhere.length === 0
+            words.length > 0 && found.length === 0 && elsewhere.length === 0
               ? 'None of the trucks we follow match that. Try a food, like tacos or pizza.'
               : unconfirmed.length > 0 && !openNow
                 ? `The ones below usually come out on ${dayParts(date).weekday}s, but check first.`
@@ -584,17 +555,16 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
       )}
 
       {elsewhere.length > 0 && (
-        <section aria-labelledby="not-out" className="mt-8">
+        <section aria-labelledby="other-days" className="mt-8">
           <h2
-            id="not-out"
+            id="other-days"
             className="font-display text-xl font-semibold text-gray-900 dark:text-gray-100"
           >
-            Not out {isToday ? 'today' : `on ${formatDay(date)}`}
+            On other days
           </h2>
           <TruckDirectory
-            trucks={elsewhere}
+            rows={elsewhere}
             logos={data.logos}
-            next={nextOut}
             today={today}
             rare={rare}
             onOpen={openTruck}
@@ -659,9 +629,8 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
       </div>
       {browse && (
         <TruckDirectory
-          trucks={data.trucks}
+          rows={data.trucks.map((truck) => ({ truck, out: nextOut.get(truck.key) }))}
           logos={data.logos}
-          next={nextOut}
           today={today}
           rare={rare}
           onOpen={openTruck}

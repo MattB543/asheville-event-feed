@@ -1,42 +1,34 @@
-import type { FoodTruck, TruckLogo } from '@/lib/food-trucks/types';
+import type { TruckLogo } from '@/lib/food-trucks/types';
 import { addDays } from '@/lib/food-trucks/hours';
 import { cardName } from './dayCards';
 import { truckPicture } from './food';
 import { dayParts } from './format';
 import Tooltip from '@/components/ui/Tooltip';
 import { rareTip, type RareTrucks } from './rare';
+import type { TruckRow } from './search';
 import TruckLinks from './TruckLinks';
-
-/** Where a truck is next: the day and the place it's nearest to */
-export interface NextOut {
-  date: string;
-  place: string;
-}
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900';
 
 /** Trucks A to Z as small rows, each with where it's next; ones with nowhere to be go last */
 export default function TruckDirectory({
-  trucks,
+  rows,
   logos,
-  next,
   today,
   rare,
   onOpen,
 }: {
-  trucks: FoodTruck[];
+  rows: TruckRow[];
   logos: Record<string, TruckLogo>;
-  /** By card key (cardName) */
-  next: Map<string, NextOut>;
   today: string;
   rare: RareTrucks;
   /** Opens a truck's popup on that day */
   onOpen: (key: string, date: string) => void;
 }) {
-  const sorted = [...trucks].sort((a, b) => a.name.localeCompare(b.name, 'en'));
-  const placed = sorted.filter((truck) => next.has(cardName(truck.name)));
-  const unplaced = sorted.filter((truck) => !next.has(cardName(truck.name)));
+  const sorted = [...rows].sort((a, b) => a.truck.name.localeCompare(b.truck.name, 'en'));
+  const placed = sorted.filter((row) => row.out);
+  const unplaced = sorted.filter((row) => !row.out);
 
   const when = (date: string) => {
     if (date === today) return 'Today';
@@ -45,10 +37,9 @@ export default function TruckDirectory({
     return `${weekday.slice(0, 3)}, ${monthDay.slice(0, 3)} ${monthDay.split(' ')[1]}`;
   };
 
-  const rows = (list: FoodTruck[]) => (
+  const list = (items: TruckRow[]) => (
     <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-      {list.map((truck) => {
-        const out = next.get(cardName(truck.name));
+      {items.map(({ truck, out }) => {
         const picture = truckPicture(truck, truck.category, logos);
         const body = (
           <>
@@ -118,7 +109,7 @@ export default function TruckDirectory({
 
   return (
     <>
-      {placed.length > 0 && rows(placed)}
+      {placed.length > 0 && list(placed)}
       {unplaced.length > 0 && (
         <>
           {/* Alone, they need no heading of their own under the section's */}
@@ -131,7 +122,7 @@ export default function TruckDirectory({
             {placed.length === 0 && 'No stops posted right now. '}
             Check the truck&apos;s own page to see where it&apos;ll be next.
           </p>
-          {rows(unplaced)}
+          {list(unplaced)}
         </>
       )}
     </>

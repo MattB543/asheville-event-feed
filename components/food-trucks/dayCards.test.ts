@@ -6,6 +6,7 @@ import { foodPicture } from './food';
 
 const at = (date: string, time: string) => ({ date, time });
 const visit = (extra: Partial<Visit> = {}): Visit => ({
+  truckKey: 'rover',
   date: '2026-12-18',
   start: '16:00',
   end: '20:00',

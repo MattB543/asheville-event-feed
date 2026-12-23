@@ -14,6 +14,8 @@ export type Point = [number, number];
 
 /** One place a truck is at on the day: a stop, or a stretch of hours at its usual spot */
 export interface Visit {
+  /** Null for a truck that isn't in the directory */
+  truckKey: string | null;
   date: string;
   start: string | null;
   end: string | null;
@@ -55,6 +57,7 @@ export function dayCards(plan: DayPlan, trucksByKey: Map<string, FoodTruck>, rar
       const truck = (stop.truckKey && trucksByKey.get(stop.truckKey)) || null;
       const name = cardName(truck?.name ?? stop.truckName);
       add(name, name, truck, {
+        truckKey: stop.truckKey,
         date: stop.date,
         start: stop.start,
         end: stop.end,
@@ -69,6 +72,7 @@ export function dayCards(plan: DayPlan, trucksByKey: Map<string, FoodTruck>, rar
   for (const { truck, spot, periods } of plan.spots) {
     for (const period of periods) {
       add(cardName(truck.name), cardName(truck.name), truck, {
+        truckKey: truck.key,
         // Today's list also has last night's hours that run past midnight
         date: period.day === weekday ? plan.date : addDays(plan.date, -1),
         start: period.open,

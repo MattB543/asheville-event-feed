@@ -1765,7 +1765,7 @@ export default function EventFeed({
   }, [shareParams, sharedEventIds, isLoaded]);
 
   // Until the app starts, the page shows a plain list made only from the props, which the server
-  // and the browser have alike. Not the real cards: 30 of them would add hundreds of KB of HTML
+  // and the browser have alike. Not the real cards, which are up to about 8 KB of HTML each
   if (!isLoaded) {
     if (activeTab === 'yourList') return <EventFeedSkeleton />;
     const ranked = activeTab === 'top30';

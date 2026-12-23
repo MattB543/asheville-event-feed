@@ -3,6 +3,7 @@
 import { Suspense } from 'react';
 import {
   CalendarDays,
+  CalendarRange,
   Heart,
   LifeBuoy,
   Music,
@@ -21,6 +22,7 @@ import { useSeasonalMenuItem } from '@/components/seasonal/SeasonalLinks';
 export type HeaderTab =
   | 'all'
   | 'top30'
+  | 'weekend'
   | 'yourList'
   | 'groups'
   | 'plan'
@@ -177,7 +179,7 @@ function tabClass(active: boolean, activeTone = 'brand'): string {
     : `${TAB_BASE} text-brand-600 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/30`;
 }
 
-/** "Events" with All events / Top events / Your feed / Groups underneath; the label links to the feed */
+/** "Events" with All events / Top events / This weekend / Your feed / Groups underneath; the label links to the feed */
 function EventsMenu({
   activeTab,
   allHref,
@@ -191,11 +193,19 @@ function EventsMenu({
   const isEvents =
     activeTab === 'all' ||
     activeTab === 'top30' ||
+    activeTab === 'weekend' ||
     activeTab === 'yourList' ||
     activeTab === 'groups';
   const items: HeaderMenuItem[] = [
     { href: allHref, label: 'All events', icon: CalendarDays, active: activeTab === 'all' },
     { href: top30Href, label: 'Top events', icon: Trophy, active: activeTab === 'top30' },
+    // Plain: this page has no filters
+    {
+      href: '/events/this-weekend',
+      label: 'This weekend',
+      icon: CalendarRange,
+      active: activeTab === 'weekend',
+    },
     // Plain: the feed's filter params don't apply to a list of favorites
     {
       href: '/events/your-list',

@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+import { planWeekend, weekendRange, type WeekendRow } from './weekend';
+
+let nextId = 0;
+const row = (title: string, startDate: string, more: Partial<WeekendRow> = {}): WeekendRow => ({
+  id: `${String(++nextId).padStart(8, '0')}-0000-4000-8000-000000000000`,
+  title,
+  startDate,
+  timeUnknown: false,
+  location: 'Eulogy, 10 Buxton Ave, Asheville, NC',
+  organizer: null,
+  price: null,
+  imageUrl: null,
+  aiSummary: null,
+  score: 5,
+  ...more,
+});
+
+const titles = (events: { title: string }[]) => events.map(({ title }) => title);
+
+describe('weekendRange', () => {
+  it('names the month once, or both when the weekend spans two', () => {
+    expect(weekendRange('2026-12-23')).toBe('Dec 25-27');
+    expect(weekendRange('2027-04-28')).toBe('Apr 30-May 2');
+  });
+});
+
+describe('planWeekend', () => {
+  const WEDNESDAY = new Date('2026-12-23T17:00:00Z');
+  // 6 PM on Saturday, December 26
+  const SATURDAY = new Date('2026-12-26T23:00:00Z');
+
+  it('sorts events into their Eastern days and leaves out the rest of the week', () => {
+    const days = planWeekend(
+      [
+        row('Thursday, late', '2026-12-25T04:30:00Z'),
+        row('Friday, late', '2026-12-26T04:30:00Z'),
+        row('Sunday', '2026-12-27T20:00:00Z'),
+        row('Monday', '2026-12-28T20:00:00Z'),
+      ],
+      WEDNESDAY
+    );
+    expect(days.map(({ date, best }) => [date, titles(best)])).toEqual([
+      ['2026-12-25', ['Friday, late']],
+      ['2026-12-26', []],
+      ['2026-12-27', ['Sunday']],
+    ]);
+  });
+
+  it('leads with the six best by score and lists the others by time', () => {
+    const [friday] = planWeekend(
+      [
+        row('Evening, unscored', '2026-12-26T00:00:00Z', { score: null }),
+        row('Morning', '2026-12-25T15:00:00Z', { score: 1 }),
+        ...[12, 20, 14, 13, 11, 10].map((score) =>
+          row(`Score ${score}`, '2026-12-25T18:00:00Z', { score })
+        ),
+      ],
+      WEDNESDAY
+    );
+    expect(titles(friday.best)).toEqual([
+      'Score 20',
+      'Score 14',
+      'Score 13',
+      'Score 12',
+      'Score 11',
+      'Score 10',
+    ]);
+    expect(titles(friday.rest)).toEqual(['Morning', 'Evening, unscored']);
+  });
+
+  it("shows one entry for a day's showings of one event, but not for two venues' or two days'", () => {
+    const days = planWeekend(
+      [
+        row('Rudolph', '2026-12-26T19:00:00Z'),
+        row('RUDOLPH ', '2026-12-26T23:30:00Z'),
+        row('Rudolph', '2026-12-27T19:00:00Z'),
+        row('Rudolph', '2026-12-26T20:00:00Z', { location: 'The Odd, 1045 Haywood Rd' }),
+      ],
+      WEDNESDAY
+    );
+    expect(days.map(({ best }) => best.map((e) => e.showings.map(({ time }) => time)))).toEqual([
+      [],
+      [['2:00 PM', '6:30 PM'], ['3:00 PM']],
+      [['2:00 PM']],
+    ]);
+  });
+
+  it('drops the days that are over, and folds away what began hours ago', () => {
+    const days = planWeekend(
+      [
+        row('Friday', '2026-12-26T00:00:00Z'),
+        row('Breakfast', '2026-12-26T14:00:00Z'),
+        row('Under way', '2026-12-26T21:00:00Z'),
+        row('No time given', '2026-12-26T05:00:00Z'),
+        row('Tonight', '2026-12-27T01:00:00Z'),
+      ],
+      SATURDAY
+    );
+    expect(days.map(({ date }) => date)).toEqual(['2026-12-26', '2026-12-27']);
+    expect(titles(days[0].best)).toEqual(['No time given', 'Under way', 'Tonight']);
+    expect(days[0].best[0].showings[0].time).toBeNull();
+    expect(titles(days[0].earlier)).toEqual(['Breakfast']);
+  });
+});

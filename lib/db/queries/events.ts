@@ -29,7 +29,7 @@ import { matchesDefaultFilter } from '@/lib/config/defaultFilters';
 import { extractCity, isAshevilleArea } from '@/lib/utils/geo';
 import { isAshevilleZip } from '@/lib/config/zipNames';
 import { parsePrice, isFreeEvent } from '@/lib/utils/eventFilterMatch';
-import { addDaysToDateString } from '@/lib/utils/dateFilters';
+import { addDaysToDateString, getWeekendDays } from '@/lib/utils/dateFilters';
 import { campOptIn, liveEvent, notCampEvent } from '@/lib/db/liveEvent';
 
 // Verbose per-request query logging, dev only
@@ -141,15 +141,7 @@ function createCursor(event: DbEvent): string {
 
 // Get this weekend's boundaries (Fri-Sun) in Eastern timezone
 function getWeekendBoundaries(): { start: Date; end: Date } {
-  const todayStr = getTodayStringEastern();
-  const [year, month, day] = todayStr.split('-').map(Number);
-  const todayDate = new Date(year, month - 1, day);
-  const dayOfWeek = todayDate.getDay();
-
-  // Calculate Friday of this week (in Eastern)
-  const daysUntilFriday = dayOfWeek === 0 ? -2 : 5 - dayOfWeek;
-  const fridayStr = addDaysToDateString(todayStr, daysUntilFriday);
-  const sundayStr = addDaysToDateString(fridayStr, 2);
+  const [fridayStr, , sundayStr] = getWeekendDays();
 
   const { start } = getDayBoundariesEastern(fridayStr);
   const { end } = getDayBoundariesEastern(sundayStr);

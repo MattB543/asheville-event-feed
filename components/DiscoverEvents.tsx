@@ -31,7 +31,7 @@ export function DiscoverBar({ className = 'px-4 sm:px-0 -mt-2 mb-2' }: { classNa
   );
 }
 
-/** Points someone on a single event's or group's page to the two lists */
+/** Points someone on a single event's or group's page to the lists */
 export function DiscoverCard({
   title,
   picks = [],
@@ -74,6 +74,13 @@ export function DiscoverCard({
           Browse all events
         </IntentLink>
       </div>
+      <IntentLink
+        href="/events/this-weekend"
+        className="mt-1 inline-block py-2 text-sm font-medium text-brand-600 dark:text-brand-400 hover:text-brand-700 dark:hover:text-brand-300"
+        data-ph-capture-attribute-discover="card_weekend"
+      >
+        Things to do this weekend
+      </IntentLink>
 
       {picks.length > 0 && (
         <ul className="mt-4 divide-y lg:divide-y-0 divide-gray-200 dark:divide-gray-700 border-t border-gray-200 dark:border-gray-700 lg:grid lg:grid-cols-3 lg:gap-6">

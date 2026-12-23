@@ -22,6 +22,17 @@ export function addDaysToDateString(dateStr: string, days: number): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
+/**
+ * Friday, Saturday and Sunday (YYYY-MM-DD) of "this weekend": the coming one from Monday to
+ * Thursday, and the one under way from Friday to Sunday.
+ */
+export function getWeekendDays(today = getTodayStringEastern()): string[] {
+  const [year, month, day] = today.split('-').map(Number);
+  const dayOfWeek = new Date(year, month - 1, day).getDay();
+  const friday = addDaysToDateString(today, dayOfWeek === 0 ? -2 : 5 - dayOfWeek);
+  return [friday, addDaysToDateString(friday, 1), addDaysToDateString(friday, 2)];
+}
+
 // Day name to number mapping (module-level to avoid recreation per call)
 const DAY_NAME_TO_NUMBER: Record<string, number> = {
   Sun: 0,
@@ -49,9 +60,6 @@ export interface DateFilterBounds {
 
 export function computeDateFilterBounds(): DateFilterBounds {
   const todayStr = getTodayStringEastern();
-  const [year, month, day] = todayStr.split('-').map(Number);
-  const todayDate = new Date(year, month - 1, day);
-  const dayOfWeek = todayDate.getDay();
 
   // Today bounds
   const todayBounds = getDayBoundariesEastern(todayStr);
@@ -61,9 +69,7 @@ export function computeDateFilterBounds(): DateFilterBounds {
   const tomorrowBounds = getDayBoundariesEastern(tomorrowStr);
 
   // Weekend bounds (Fri-Sun)
-  const daysUntilFriday = dayOfWeek === 0 ? -2 : 5 - dayOfWeek;
-  const fridayStr = addDaysToDateString(todayStr, daysUntilFriday);
-  const sundayStr = addDaysToDateString(fridayStr, 2);
+  const [fridayStr, , sundayStr] = getWeekendDays(todayStr);
   const weekendBounds = {
     start: getDayBoundariesEastern(fridayStr).start,
     end: getDayBoundariesEastern(sundayStr).end,

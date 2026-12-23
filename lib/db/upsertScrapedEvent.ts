@@ -20,6 +20,11 @@ export async function upsertScrapedEvent(event: ScrapedEvent): Promise<{ inserte
   const newEvent = sql`COALESCE(${events.editedFields} ->> 'title', ${events.title}) IS DISTINCT FROM ${event.title}::text`;
   const unlessNewEvent = (column: AnyPgColumn, fresh: SQL = sql`NULL`) =>
     sql`CASE WHEN ${newEvent} THEN ${fresh} ELSE ${column} END`;
+  // A summary written without a description only says that nothing more is known, so the
+  // first description to arrive has it written again
+  const firstDescription = sql`(NULLIF(trim(${events.description}), '') IS NULL AND NULLIF(trim(${event.description ?? null}::text), '') IS NOT NULL)`;
+  const unlessNewText = (column: AnyPgColumn) =>
+    sql`CASE WHEN ${newEvent} OR ${firstDescription} THEN NULL ELSE ${column} END`;
   // A duplicate verdict was about the old title and start time. When either
   // changes (a reschedule, or a new event on the URL), the row is live again
   // and this run's dedup pass judges it afresh; if it still matches a row, it
@@ -91,8 +96,8 @@ export async function upsertScrapedEvent(event: ScrapedEvent): Promise<{ inserte
         lastSeenAt: new Date(),
         // Tags are otherwise NOT updated on conflict - preserves AI-generated tags
         tags: unlessNewEvent(events.tags, sql`'{}'::text[]`),
-        aiSummary: unlessNewEvent(events.aiSummary),
-        embedding: unlessNewEvent(events.embedding),
+        aiSummary: unlessNewText(events.aiSummary),
+        embedding: unlessNewText(events.embedding),
         score: unlessNewEvent(events.score),
         scoreRarity: unlessNewEvent(events.scoreRarity),
         scoreUnique: unlessNewEvent(events.scoreUnique),

@@ -81,6 +81,28 @@ describe('saving a scraped event', () => {
     expect(row.score).toBeNull();
   });
 
+  it('has the summary written again when the first description arrives, and only then', async () => {
+    await upsertScrapedEvent(scraped({ description: '' }));
+    const withSummary = () =>
+      db
+        .update(events)
+        .set({ aiSummary: 'Live music.', tags: ['Live Music'] })
+        .where(eq(events.url, URL));
+    await withSummary();
+
+    await upsertScrapedEvent(scraped({ description: undefined }));
+    expect((await stored()).aiSummary).toBe('Live music.');
+
+    await upsertScrapedEvent(scraped({ description: 'Pickers trade tunes by the fire.' }));
+    expect(await stored()).toMatchObject({ aiSummary: null, tags: ['Live Music'] });
+
+    await withSummary();
+    await upsertScrapedEvent(
+      scraped({ description: 'Pickers trade tunes by the fire until ten.' })
+    );
+    expect((await stored()).aiSummary).toBe('Live music.');
+  });
+
   it('keeps our copy of a Facebook image over the fresh Facebook link', async () => {
     const fb = 'https://scontent-atl3-2.xx.fbcdn.net/v/poster.jpg?oe=6A000000';
     const copy = 'https://x.supabase.co/storage/v1/object/public/event-images/facebook/1.jpg?v=1';

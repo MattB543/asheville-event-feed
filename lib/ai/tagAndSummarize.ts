@@ -22,6 +22,8 @@ export interface EventData {
   location?: string | null;
   organizer?: string | null;
   startDate: Date;
+  /** Which scraper it came from: often the only clue to what a bare title is */
+  source?: string | null;
 }
 
 export interface TagAndSummaryResult {
@@ -142,11 +144,15 @@ ${buildAllowedTagsSection()}
 ${HOLIDAY_RULES}
 
 ## SUMMARY RULES:
-- LENGTH: 1 to 2 descriptive sentences (approx 25-35 words).
+- ONLY WHAT THE LISTING SAYS: people decide whether to go from this. Every detail must come from the listing below. Never guess the genre, music, mood, crowd, food, activities, costumes, price or who it suits, however likely they seem.
+- A TITLE IS NOT A DESCRIPTION: it is often just the name of a band or performer. "Shake It Like A Caveman" is a one-man band, not a caveman party; "Breakfast for Dinner" is a band, not a meal. Never explain what a title might mean. The source says what kind of listing it is: LIVE_MUSIC_AVL lists only live music, so its titles are the acts playing.
+- NO DESCRIPTION, OR ONE THAT SAYS NOTHING ABOUT THE EVENT: write one short, plain sentence with only what the title, venue and source make certain, and stop: "Live music at a wine bar.", "Trivia night at a brewery.", "A community kirtan led by JoJo Silverman." Don't say what the listing leaves out. If even the kind of event is unclear, write "An event at" and the venue. The rules below don't apply.
+- TAGS follow the same rule: no genre, mood or activity the listing doesn't state. Still give at least one official tag, the safest one for the venue.
+- LENGTH: otherwise 1 to 2 descriptive sentences (approx 25-35 words), shorter when the listing says little.
 - NO REPETITION: assume the user has read the title/venue.
-- DYNAMIC OPENING: Never start with "Featuring," "Offering," "Showcasing," "This event is," or "Join us." Jump straight into the sensory details or the core action.
-- VIVID DETAIL: Use specific adjectives from the description (e.g., instead of "instruments," use "fiddles and upright bass"; instead of "food," use "hand-tossed wood-fired pizza").
-- SEARCH OPTIMIZATION: Ensure the summary contains the most important keywords for semantic search (vibe, genre, specific activities).
+- DYNAMIC OPENING: Never start with "Featuring," "Offering," "Showcasing," "This event is," or "Join us." Jump straight into the core action.
+- SPECIFIC: Prefer the description's own specifics (e.g., instead of "instruments," use "fiddles and upright bass" when it names them).
+- SEARCH OPTIMIZATION: Include the listing's most important keywords for semantic search (genre, specific activities).
 - GOOD EXAMPLE: "Participatory acoustic circle jams of Appalachian old-time fiddle, banjo, and guitar. Players and listeners gather in a low-lit taproom for traditional mountain melodies and community connection."
 - Bad: "Live music at The Orange Peel featuring Mersiv." (Redundant)
 - Good: "Bass-heavy electronic sets with immersive lighting and experimental beat-driven performances."
@@ -168,9 +174,11 @@ export async function generateTagsAndSummary(event: EventData): Promise<TagAndSu
 
   const eventInfo = [
     `Title: ${event.title}`,
-    event.description ? `Description: ${event.description.slice(0, 500)}` : null,
+    // Said outright, so a missing description isn't taken as one to fill in
+    `Description: ${event.description?.trim().slice(0, 500) || '(none: the listing has no description)'}`,
     event.location ? `Location: ${event.location}` : null,
     event.organizer ? `Organizer: ${event.organizer}` : null,
+    event.source ? `Source: ${event.source}` : null,
     `Date: ${event.startDate.toISOString()}`,
   ]
     .filter(Boolean)

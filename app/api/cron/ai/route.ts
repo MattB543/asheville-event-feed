@@ -227,6 +227,7 @@ export async function GET(request: Request) {
                 location: event.location,
                 organizer: event.organizer,
                 startDate: event.startDate,
+                source: event.source,
               });
 
               // Update with results (only update fields that were empty)

@@ -688,6 +688,8 @@ export async function applyVerification(
           set[field] = to;
           fieldsUnchanged.push(sql`${events[field]} IS NOT DISTINCT FROM ${event[field]}`);
         }
+        // The summary was written without this description, so the AI cron writes it again
+        if (changes.description) Object.assign(set, { aiSummary: null, embedding: null });
         return await stamp(set, 'updated', { changes }, and(unchanged, ...fieldsUnchanged));
       }
     }

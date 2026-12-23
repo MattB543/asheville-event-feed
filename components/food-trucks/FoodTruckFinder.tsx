@@ -111,15 +111,21 @@ function useOrigin() {
   const [origin, setOrigin] = useState<Origin>(DOWNTOWN);
   /** Why the visitor's own location wasn't used */
   const [problem, setProblem] = useState<string | null>(null);
+  // The browser can take a while to answer, and by then the visitor may have picked a place
+  const asked = useRef(0);
   const pick = (next: Origin) => {
+    asked.current++;
     setOrigin(next);
     setProblem(null);
   };
-  const unshared = () => setProblem("Your browser didn't share your location");
   const locate = () => {
+    const ask = ++asked.current;
+    const unshared = () =>
+      ask === asked.current && setProblem("Your browser didn't share your location");
     if (!navigator.geolocation) return unshared();
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
+        if (ask !== asked.current) return;
         const point: Point = [coords.latitude, coords.longitude];
         if (milesBetween(point, DOWNTOWN.point) <= LOCAL_MILES) {
           pick({ name: 'you', point, mine: true });

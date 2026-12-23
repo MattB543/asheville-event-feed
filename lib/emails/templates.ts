@@ -63,7 +63,8 @@ function detailLine(event: EmailEvent, free = false): string {
   const parts = [when(event)];
   if (event.location || event.organizer) parts.push(venueLine(event));
   const price = free ? 'Free' : event.price;
-  if (price && !/^unknown$/i.test(price)) parts.push(price);
+  // Some sources put a paragraph of terms here, which the event's page has room for
+  if (price && price.length <= 40 && !/^unknown$/i.test(price)) parts.push(price);
   return parts.join(' · ');
 }
 

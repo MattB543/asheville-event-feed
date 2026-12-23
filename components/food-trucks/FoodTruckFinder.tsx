@@ -229,13 +229,13 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
 
   const visits = nextVisits(data.trucks, rare, now);
 
-  // Each truck's next day out, for the list of trucks: the strip's days, then any later stop
+  // Each truck's next day out, for the list of trucks. Past the last stop there are still weekly
+  // hours to come, two weeks on when a holiday falls on the first.
   const nextOut = useMemo(() => {
-    const later = data.stops
-      .map((stop) => stop.date)
-      .filter((day) => day > strip[strip.length - 1]);
+    const twoWeeks = addDays(today, 14);
+    const until = lastDay > twoWeeks ? lastDay : twoWeeks;
     const out = new Map<string, NextOut>();
-    for (const day of [...strip, ...[...new Set(later)].sort()]) {
+    for (let day = today; day <= until; day = addDays(day, 1)) {
       const dayPlan = planDay(data, day, now);
       for (const card of dayCards(dayPlan, trucksByKey, rare)) {
         // By truck, since the two that share a card can be out on different days
@@ -247,7 +247,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
       }
     }
     return out;
-  }, [data, strip, now, trucksByKey, rare, origin.point]);
+  }, [data, today, lastDay, now, trucksByKey, rare, origin.point]);
 
   // With a search or a cuisine, the trucks it finds on other days, or with nothing posted
   const elsewhere =

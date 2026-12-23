@@ -26,7 +26,7 @@ import {
 } from './dayCards';
 import { planDay } from './dayPlan';
 import { CUISINES, truckPicture } from './food';
-import { dayParts, formatDay, formatHours, setUrlParams } from './format';
+import { dayParts, formatDay, formatHours, otherTown, setUrlParams } from './format';
 import { nextVisits, rareTip, rareTrucks } from './rare';
 import TruckDirectory, { type NextOut } from './TruckDirectory';
 import TruckSheet, { pillClass } from './TruckSheet';
@@ -316,7 +316,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
             </button>
           )}
         </div>
-        <label className="relative flex min-w-0 items-center text-gray-900 dark:text-gray-100">
+        <label className="relative flex w-full min-w-0 items-center text-gray-900 sm:w-auto dark:text-gray-100">
           <MapPin
             size={16}
             aria-hidden="true"
@@ -332,7 +332,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
               if (value === 'locate') locate();
               else if (value !== 'me') setOrigin({ ...PLACES[Number(value)], mine: false });
             }}
-            className={`h-12 max-w-full cursor-pointer appearance-none rounded-xl border-2 border-gray-200 bg-white pl-10 pr-10 text-[15px] font-medium dark:border-gray-800 dark:bg-gray-900 ${FOCUS_RING}`}
+            className={`h-12 w-full cursor-pointer appearance-none rounded-xl border-2 border-gray-200 bg-white pl-10 pr-10 text-[15px] font-medium dark:border-gray-800 dark:bg-gray-900 ${FOCUS_RING}`}
           >
             {origin.mine && <option value="me">Near you</option>}
             {PLACES.map((place, index) => (
@@ -390,11 +390,12 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
         })}
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div className="mt-3">
         <div
           role="group"
           aria-label="Pick a day"
-          className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          // On a phone the strip runs off the edge, and the fade says it scrolls
+          className="-mr-3 flex min-w-0 gap-1.5 overflow-x-auto pr-3 [mask-image:linear-gradient(to_right,#000_85%,transparent)] [scrollbar-width:none] sm:mr-0 sm:pr-0 sm:[mask-image:none] [&::-webkit-scrollbar]:hidden"
         >
           {strip.map((day, index) => {
             const active = day === date;
@@ -455,17 +456,6 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
             </label>
           )}
         </div>
-        {isToday && (
-          <button
-            type="button"
-            aria-pressed={openOnly}
-            onClick={() => setOpenOnly(!openOnly)}
-            className={`truck-toggle inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full py-1 text-sm font-semibold text-gray-900 dark:text-gray-100 ${FOCUS_RING}`}
-          >
-            <span aria-hidden="true" className="truck-switch" />
-            Open now
-          </button>
-        )}
       </div>
 
       {plan.holiday && (
@@ -474,19 +464,35 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
         </p>
       )}
 
+      {/* Open now sits with the count it changes */}
+      <div className="mt-5 mb-3 flex items-center justify-between gap-3">
+        {live.length > 0 && (
+          <h2
+            aria-live="polite"
+            className="min-w-0 font-display text-xl font-semibold text-gray-900 dark:text-gray-100"
+          >
+            {/* Counts what's listed: with Open now off, that includes the trucks opening later */}
+            {`${live.length} ${what ?? (live.length === 1 ? 'truck' : 'trucks')} `}
+            {isToday ? (openOnly ? 'open now' : 'out today') : `on ${formatDay(date)}`}
+          </h2>
+        )}
+        {isToday && (
+          <button
+            type="button"
+            aria-pressed={openOnly}
+            onClick={() => setOpenOnly(!openOnly)}
+            className={`truck-toggle mt-1 ml-auto inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full py-1 text-sm font-semibold text-gray-900 dark:text-gray-100 ${FOCUS_RING}`}
+          >
+            <span aria-hidden="true" className="truck-switch" />
+            Open now
+          </button>
+        )}
+      </div>
       {live.length > 0 && (
-        <h2
-          aria-live="polite"
-          className="mt-5 mb-3 font-display text-xl font-semibold text-gray-900 dark:text-gray-100"
-        >
-          {/* Counts what's listed: with Open now off, that includes the trucks opening later */}
-          {`${live.length} ${what ?? (live.length === 1 ? 'truck' : 'trucks')} `}
-          {isToday ? (openOnly ? 'open now' : 'out today') : `on ${formatDay(date)}`}
-          <span className="ml-2 font-sans text-sm font-normal text-gray-600 dark:text-gray-400">
-            {isToday && !openOnly && openCount < live.length && `${openCount} open now, `}
-            nearest to {origin.name} first
-          </span>
-        </h2>
+        <p className="-mt-2 mb-3 text-sm text-gray-600 dark:text-gray-400">
+          {isToday && !openOnly && openCount < live.length && `${openCount} open now, `}
+          nearest to {origin.name} first
+        </p>
       )}
 
       {live.length > 0 ? (
@@ -582,9 +588,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
                       {truck.serves && <span className="block text-sm">{truck.serves}</span>}
                       <span className="block text-sm">
                         {stop.place.name}
-                        {stop.place.town &&
-                          !stop.place.name.includes(stop.place.town) &&
-                          `, ${stop.place.town}`}
+                        {otherTown(stop.place) && `, ${otherTown(stop.place)}`}
                       </span>
                       <span className="block text-sm font-semibold">
                         {formatHours(stop.start, stop.end) ?? 'Time not listed'}
@@ -679,11 +683,14 @@ function CardGrid({
                 <span className="mt-0.5 text-[13.5px] text-gray-900 dark:text-gray-100">
                   {place.name}
                 </span>
-                {(place.town || more > 0) && (
+                {(otherTown(place) || more > 0) && (
                   <span className="-mt-1 text-[13px] text-gray-600 dark:text-gray-400">
-                    {place.town && !place.name.includes(place.town) ? place.town : ''}
-                    {place.town && !place.name.includes(place.town) && more > 0 && ' · '}
-                    {more > 0 && `${more} more ${more === 1 ? 'spot' : 'spots'} today`}
+                    {[
+                      otherTown(place),
+                      more > 0 && `${more} more ${more === 1 ? 'spot' : 'spots'} today`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </span>
                 )}
               </span>

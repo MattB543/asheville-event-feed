@@ -71,6 +71,10 @@ export function weekHours(hours: OpenHours[]): string[] {
   });
 }
 
+/** A place's town, unless it's Asheville (the site is about Asheville) or the name already says it */
+export const otherTown = ({ name, town }: TruckStop['place']): string | null =>
+  town && town !== 'Asheville' && !name.includes(town) ? town : null;
+
 /**
  * Google Maps directions: by address when there is one, then the exact point, then the name. Always
  * with the state, or Google can pick the same street somewhere else.

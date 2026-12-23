@@ -14,7 +14,7 @@ import {
   type VisitState,
 } from './dayCards';
 import { truckPicture } from './food';
-import { directionsUrl, formatDay, formatHours, weekHours } from './format';
+import { directionsUrl, formatDay, formatHours, otherTown, weekHours } from './format';
 import TruckLinks, { hasLinks } from './TruckLinks';
 
 const PILL: Record<VisitState, string> = {
@@ -49,7 +49,14 @@ export default function TruckSheet({
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
-    return () => dialog.close();
+    // The page behind stays put while the popup scrolls
+    const root = document.documentElement;
+    const before = root.style.overflow;
+    root.style.overflow = 'hidden';
+    return () => {
+      dialog.close();
+      root.style.overflow = before;
+    };
   }, []);
 
   const { truck } = card;
@@ -95,13 +102,16 @@ export default function TruckSheet({
             <X size={18} aria-hidden="true" />
           </button>
         </div>
-        <div className="overflow-y-auto px-5 pt-4 pb-5">
-          <h2
-            id="truck-sheet-title"
-            className="font-display text-2xl leading-tight font-bold text-gray-900 dark:text-gray-100"
-          >
-            {card.name}
-          </h2>
+        <div className="overflow-y-auto overscroll-contain px-5 pt-4 pb-5">
+          <div className="flex items-start justify-between gap-3">
+            <h2
+              id="truck-sheet-title"
+              className="font-display text-2xl leading-tight font-bold text-gray-900 dark:text-gray-100"
+            >
+              {card.name}
+            </h2>
+            {truck && <TruckLinks truck={truck} show="social" />}
+          </div>
           {truck?.serves && (
             <p className="mt-1 text-[15px] text-gray-600 dark:text-gray-400">{truck.serves}</p>
           )}
@@ -134,9 +144,7 @@ export default function TruckSheet({
                   >
                     <span className="sr-only">Directions to </span>
                     {visit.place.name}
-                    {visit.place.town &&
-                      !visit.place.name.includes(visit.place.town) &&
-                      `, ${visit.place.town}`}
+                    {otherTown(visit.place) && `, ${otherTown(visit.place)}`}
                   </a>
                   {miles !== null && (
                     <span className="text-[13px] font-semibold text-gray-600 tabular-nums dark:text-gray-400">
@@ -171,8 +179,14 @@ export default function TruckSheet({
                   className="mt-0.5 shrink-0 text-[#d4623c]"
                 />
                 <span>
-                  <span className="font-semibold text-gray-900 dark:text-gray-100">Usually</span>{' '}
-                  {week.join(', ')}
+                  <span className="block font-semibold text-gray-900 dark:text-gray-100">
+                    Usual hours
+                  </span>
+                  {week.map((line) => (
+                    <span key={line} className="block">
+                      {line}
+                    </span>
+                  ))}
                 </span>
               </li>
             )}
@@ -188,7 +202,7 @@ export default function TruckSheet({
               <Navigation size={16} aria-hidden="true" />
               Directions
             </a>
-            {truck && <TruckLinks truck={truck} />}
+            {truck && <TruckLinks truck={truck} show="buttons" />}
           </div>
           {/* A truck with no links of its own still gets one, to who listed it */}
           {!(truck && hasLinks(truck)) && sources.length > 0 && (
@@ -209,7 +223,7 @@ export default function TruckSheet({
               ))}
             </p>
           )}
-          <p className="mt-5 text-[11px] text-gray-500 dark:text-gray-400">
+          <p className="mt-4 text-[11px] text-gray-500 dark:text-gray-400">
             Plans change with the weather, so check the truck&apos;s page before a long drive.
           </p>
         </div>

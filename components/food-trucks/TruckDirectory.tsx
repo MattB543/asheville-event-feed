@@ -84,7 +84,7 @@ export default function TruckDirectory({
               </span>
               {!out && (
                 <span className="-mb-1 -ml-2 flex">
-                  <TruckLinks truck={truck} iconsOnly />
+                  <TruckLinks truck={truck} show="icons" />
                 </span>
               )}
               {out && (
@@ -121,10 +121,14 @@ export default function TruckDirectory({
       {placed.length > 0 && rows(placed)}
       {unplaced.length > 0 && (
         <>
-          <h3 className="mt-8 text-lg font-semibold text-gray-900 dark:text-gray-100">
-            No stops posted right now
-          </h3>
-          <p className="text-sm text-gray-600 dark:text-gray-400">
+          {/* Alone, they need no heading of their own under the section's */}
+          {placed.length > 0 && (
+            <h3 className="mt-8 text-lg font-semibold text-gray-900 dark:text-gray-100">
+              No stops posted right now
+            </h3>
+          )}
+          <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+            {placed.length === 0 && 'No stops posted right now. '}
             Check the truck&apos;s own page to see where it&apos;ll be next.
           </p>
           {rows(unplaced)}

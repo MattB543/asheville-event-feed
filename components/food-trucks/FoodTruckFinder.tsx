@@ -177,6 +177,8 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
   // A day that has passed falls back to today
   const date = picked && picked >= today && picked <= lastDay ? picked : today;
   const isToday = date === today;
+  // The switch only shows on today, so it can't filter another day
+  const openNow = isToday && openOnly;
 
   const trucksByKey = useMemo(
     () => new Map(data.trucks.map((truck) => [truck.key, truck])),
@@ -221,9 +223,9 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
     (a.lead.miles ?? Infinity) - (b.lead.miles ?? Infinity) ||
     a.card.name.localeCompare(b.card.name, 'en');
   const live = found
-    .filter(({ lead }) => lead.state !== 'done' && (!openOnly || isServing(lead.state)))
+    .filter(({ lead }) => lead.state !== 'done' && (!openNow || isServing(lead.state)))
     .sort(byDistance);
-  const done = openOnly ? [] : found.filter(({ lead }) => lead.state === 'done').sort(byDistance);
+  const done = openNow ? [] : found.filter(({ lead }) => lead.state === 'done').sort(byDistance);
   const openCount = found.filter(({ lead }) => isServing(lead.state)).length;
   const laterCount = found.filter(
     ({ lead }) => lead.state === 'later' || lead.state === 'unknown'
@@ -473,7 +475,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
           >
             {/* Counts what's listed: with Open now off, that includes the trucks opening later */}
             {`${live.length} ${what ?? (live.length === 1 ? 'truck' : 'trucks')} `}
-            {isToday ? (openOnly ? 'open now' : 'out today') : `on ${formatDay(date)}`}
+            {isToday ? (openNow ? 'open now' : 'out today') : `on ${formatDay(date)}`}
           </h2>
         )}
         {isToday && (
@@ -490,7 +492,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
       </div>
       {live.length > 0 && (
         <p className="-mt-2 mb-3 text-sm text-gray-600 dark:text-gray-400">
-          {isToday && !openOnly && openCount < live.length && `${openCount} open now, `}
+          {isToday && !openNow && openCount < live.length && `${openCount} open now, `}
           nearest to {origin.name} first
         </p>
       )}
@@ -500,7 +502,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
       ) : (
         <EmptyDay
           message={
-            openOnly && laterCount
+            openNow
               ? `No ${what ?? 'trucks'} open right now`
               : `No ${what ?? 'trucks'} out ${isToday ? 'today' : `on ${formatDay(date)}`}`
           }
@@ -510,7 +512,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
               : 'Many trucks only post a few days ahead.'
           }
           ways={[
-            openOnly && laterCount
+            openNow && laterCount
               ? { label: `Show ${laterCount} opening later`, act: () => setOpenOnly(false) }
               : null,
             words.length || cuisine ? { label: 'Clear search', act: clearSearch } : null,

@@ -633,6 +633,7 @@ missing data. Policy, as of 2026-10-14:
 | `/api/camps/[id]/reminder`   | GET      | Registration reminder .ics (`?audience=`, public default)                  |
 | `/api/camps/[id]/view`       | POST     | Camp view beacon (popularity, 14 days)                                     |
 | `/api/camps/feedback`        | POST     | Camp feedback to Slack (stores nothing)                                    |
+| `/api/camps/dates`           | GET      | Camp sign-up dates as an iCalendar feed (`?id=` for one date)              |
 | `/api/camps/calendar`        | POST/GET | Saved-camps calendar: create/update token, `.ics` feed                     |
 | `/api/camps/export/markdown` | GET      | Every listed camp as compact Markdown for a parent's own AI (~106k tokens) |
 | `/api/camps/export/json`     | GET      | Every listed camp as minified JSON (full detail)                           |
@@ -1060,6 +1061,16 @@ hidden from All events, exports, digests and chat unless the "Summer Camp" tag i
 in Top 30, exempt from non-NC cleanup and dedup. **Run `npx tsx scripts/camps/sync-feed-events.ts
 --apply` only after this code is deployed**: older code doesn't hide camp events. The header's
 rotating tab or "More" menu (see Group Directory's header note) and the camps season banner (Jan 10 - Mar 31; held back from Nov 5 to leave December for a Christmas banner) link here.
+
+**`/camps/dates`** lists when camp registration opens, in date order (`lib/camps/dates.ts`). The dates
+parents set an alarm for are hand-kept in `data/camps/dates.json`, each read on the camp's own page
+(`url`, `read`); edit that file to fix or add one, and update it when a camp posts something new. Every
+other row comes from the directory: public 2027 dates announced to the day that the AI was sure of or
+Matt confirmed, one line per provider and day. The file wins for a provider it has an opening for;
+`unsure` rows (the YMCA's January 1 is from its 2025-26 handbook) give way to a date the refresh finds.
+A passed opening moves to "Open now"; a camp with no 2027 date is listed with last year's. `later` is
+what a row says once its day has passed and no opening is known. `/api/camps/dates` is the same list
+as a calendar to subscribe to (`?id=` for one date), and the share image draws the next five openings.
 
 ### Food trucks (`/food-trucks`)
 

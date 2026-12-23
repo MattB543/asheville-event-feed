@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { wellFormedJsonBody } from './provider-clients';
+import { describe, expect, it, vi } from 'vitest';
+import { claudeChatCompletion, wellFormedJsonBody } from './provider-clients';
 
 /** The `system` text of a request body. */
 function systemOf(body: string): string {
@@ -37,4 +37,21 @@ describe('wellFormedJsonBody', () => {
     const text = 'the escape \\ud83c is written out here';
     expect(systemOf(wellFormedJsonBody(JSON.stringify({ system: text })))).toBe(text);
   });
+});
+
+it("stops and doesn't retry once the caller's signal aborts", async () => {
+  vi.stubEnv('CLAUDE_API_KEY', 'test');
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const caller = new AbortController();
+  const fetch = vi.fn((_url: unknown, init?: RequestInit) => {
+    return new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+      caller.abort();
+    });
+  });
+  vi.stubGlobal('fetch', fetch);
+  await expect(claudeChatCompletion('', 'hi', { signal: caller.signal })).rejects.toThrow();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });

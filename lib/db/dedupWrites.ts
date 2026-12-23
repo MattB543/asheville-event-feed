@@ -99,7 +99,7 @@ export async function applyDuplicateGroup(
   });
 }
 
-/** Soft-delete duplicates the AI dedup found (it names no winner). One UPDATE, so no transaction. */
+/** Soft-delete duplicates the AI dedup found (nothing is merged into the row it keeps). One UPDATE, so no transaction. */
 export async function softDeleteDuplicates(rows: JudgedRow[], dedupedAt: Date): Promise<number> {
   return (await softDeleteUnchanged(db, rows, dedupedAt)).length;
 }

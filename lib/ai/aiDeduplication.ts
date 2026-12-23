@@ -1,7 +1,7 @@
 /**
  * AI-powered event deduplication using Claude.
  *
- * This is a final deduplication step that uses GPT to identify duplicates
+ * This is a final deduplication step that asks the model for duplicates
  * that rule-based methods might miss, such as:
  * - Events with completely different titles but same content
  * - Events where organizer/venue naming varies significantly
@@ -10,7 +10,7 @@
 
 import { claudeChatCompletion, isClaudeEnabled, parseJsonFromModel } from './provider-clients';
 import { matchesDefaultFilter } from '../config/defaultFilters';
-import { countSharedTitleWords } from '../utils/deduplication';
+import { isSeparateShowing } from '../utils/deduplication';
 import { getVenueForEvent } from '../utils/venues';
 import { getDateStringEastern } from '@/lib/utils/timezone';
 
@@ -24,6 +24,7 @@ export interface EventForAIDedup {
   organizer: string | null;
   location: string | null;
   startDate: Date;
+  timeUnknown?: boolean | null;
   price: string | null;
   source: string;
 }
@@ -32,6 +33,7 @@ export interface EventForAIDedup {
  * Result from AI duplicate detection.
  */
 export interface AIDuplicateGroup {
+  keep: string; // ID of the listing that stays
   remove: string[]; // IDs to remove
   reason: string; // AI's explanation
 }
@@ -64,7 +66,7 @@ export interface AIDeduplicationResult {
 /**
  * System prompt for the AI deduplication task.
  */
-const SYSTEM_PROMPT = `You identify duplicate event listings. Analyze events on the same day and return the numeric IDs of duplicates to REMOVE.
+const SYSTEM_PROMPT = `You identify duplicate event listings. Analyze events on the same day and return the numeric IDs of duplicates to REMOVE, with the ID of the listing to KEEP.
 
 DUPLICATES are the same real-world event listed multiple times:
 - Same event at same venue with different titles
@@ -73,6 +75,7 @@ DUPLICATES are the same real-world event listed multiple times:
 
 NOT DUPLICATES:
 - Different events at same venue (different times, 2+ hours apart)
+- Two showings of the same event: a matinee and an evening performance, an early and a late show
 - Similar events at different venues
 
 When duplicates exist, REMOVE the one with:
@@ -83,7 +86,7 @@ When duplicates exist, REMOVE the one with:
 Be conservative - only flag clear duplicates.
 
 Respond with ONLY valid JSON (no markdown):
-{"duplicates":[{"remove":[1,2],"reason":"brief reason"}]}
+{"duplicates":[{"keep":3,"remove":[1,2],"reason":"brief reason"}]}
 
 If no duplicates: {"duplicates":[]}`;
 
@@ -92,12 +95,14 @@ If no duplicates: {"duplicates":[]}`;
  * Uses a simple index instead of UUID for easier AI processing.
  */
 function formatEventForPrompt(event: EventForAIDedup, index: number): string {
-  const time = event.startDate.toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-    timeZone: 'America/New_York',
-  });
+  const time = event.timeUnknown
+    ? 'Unknown'
+    : event.startDate.toLocaleTimeString('en-US', {
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+        timeZone: 'America/New_York',
+      });
 
   // Truncate description to avoid excessive token usage
   let description = event.description || '';
@@ -167,24 +172,17 @@ function groupEventsByDate(events: EventForAIDedup[]): Map<string, EventForAIDed
  * Parsed duplicate group with numeric indices (before mapping to UUIDs).
  */
 interface ParsedDuplicateGroup {
+  keep: number;
   remove: number[];
   reason: string;
 }
 
 /**
- * Parse the AI response into duplicate groups with numeric indices.
+ * Read the AI's reply into duplicate groups with numeric indices.
  */
-function parseAIResponse(response: string): ParsedDuplicateGroup[] {
-  const parsed = parseJsonFromModel<{
-    duplicates?: Array<{ remove?: number[]; reason?: string }>;
-  }>(response);
-
-  if (!parsed) {
-    console.error('[AI Dedup] Failed to parse AI response');
-    console.error('[AI Dedup] Raw response:', response);
-    return [];
-  }
-
+function readGroups(parsed: {
+  duplicates?: Array<{ keep?: number; remove?: number[]; reason?: string }>;
+}): ParsedDuplicateGroup[] {
   if (!parsed.duplicates || !Array.isArray(parsed.duplicates)) {
     console.warn('[AI Dedup] Invalid response format: missing duplicates array');
     return [];
@@ -194,12 +192,14 @@ function parseAIResponse(response: string): ParsedDuplicateGroup[] {
   const validGroups: ParsedDuplicateGroup[] = [];
   for (const group of parsed.duplicates) {
     if (
+      typeof group.keep === 'number' &&
       Array.isArray(group.remove) &&
       group.remove.length > 0 &&
       group.remove.every((id: unknown) => typeof id === 'number') &&
       typeof group.reason === 'string'
     ) {
       validGroups.push({
+        keep: group.keep,
         remove: group.remove,
         reason: group.reason,
       });
@@ -212,114 +212,74 @@ function parseAIResponse(response: string): ParsedDuplicateGroup[] {
 }
 
 /**
- * Map numeric indices back to UUIDs and validate.
+ * Map numeric indices back to UUIDs. A group whose keeper isn't an event it was shown is dropped,
+ * and so are single unknown removals.
  */
 function mapIndicesToUUIDs(
   groups: ParsedDuplicateGroup[],
   indexToId: Map<number, string>
 ): AIDuplicateGroup[] {
-  const result: AIDuplicateGroup[] = [];
+  return groups.flatMap((group) => {
+    const keep = indexToId.get(group.keep);
+    const remove = group.remove
+      .map((index) => indexToId.get(index))
+      .filter((id): id is string => id !== undefined && id !== keep);
+    if (!keep || remove.length < group.remove.length) {
+      console.warn('[AI Dedup] Unusable IDs in group:', group);
+    }
+    return keep && remove.length > 0 ? [{ keep, remove, reason: group.reason }] : [];
+  });
+}
 
-  for (const group of groups) {
-    const mappedIds: string[] = [];
-    const invalidIndices: number[] = [];
+/**
+ * Hold the model's groups to what the rules know. Each of these keeps a duplicate rather than
+ * lose an event:
+ * - A community poster never replaces a scraped listing (its ticket URL and engagement counts
+ *   would go with it), so there the poster goes instead.
+ * - A removal at a different showtime from the keeper, or from another removal, is another show
+ *   (`isSeparateShowing`). The nearest to the keeper is judged first.
+ * - A removal at another known venue isn't a copy: the model may have named the wrong keeper.
+ * - A group whose keeper another group removes is dropped, or nothing of the event might be left.
+ */
+export function checkGroups(
+  groups: AIDuplicateGroup[],
+  dayEvents: EventForAIDedup[]
+): AIDuplicateGroup[] {
+  const eventById = new Map(dayEvents.map((event) => [event.id, event]));
+  const isPoster = (id: string) => eventById.get(id)?.source === 'POSTER';
+  const venueOf = (event: EventForAIDedup) =>
+    getVenueForEvent(event.organizer, event.location, event.title);
 
-    for (const index of group.remove) {
-      const uuid = indexToId.get(index);
-      if (uuid) {
-        mappedIds.push(uuid);
+  const checked = groups.flatMap((group) => {
+    let { keep, remove } = group;
+    const listing = remove.find((id) => !isPoster(id));
+    if (isPoster(keep) && listing) {
+      remove = [keep, ...remove.filter(isPoster)];
+      keep = listing;
+    }
+
+    const keeper = eventById.get(keep);
+    if (!keeper) return [];
+    const venue = venueOf(keeper);
+    const timeOff = (event: EventForAIDedup) =>
+      Math.abs(event.startDate.getTime() - keeper.startDate.getTime());
+    const same = [keeper];
+    for (const event of remove
+      .flatMap((id) => eventById.get(id) ?? [])
+      .sort((a, b) => timeOff(a) - timeOff(b))) {
+      const elsewhere = venue && venueOf(event) && venueOf(event) !== venue;
+      if (elsewhere || same.some((other) => isSeparateShowing(other, event))) {
+        console.log(`[AI Dedup] Not removing "${event.title}" (${event.source}): another event`);
       } else {
-        invalidIndices.push(index);
+        same.push(event);
       }
     }
-
-    if (invalidIndices.length > 0) {
-      console.warn(`[AI Dedup] Invalid indices in group: ${invalidIndices.join(', ')}`);
-    }
-
-    if (mappedIds.length > 0) {
-      result.push({
-        remove: mappedIds,
-        reason: group.reason,
-      });
-    }
-  }
-
-  return result;
-}
-
-/**
- * Would the rule-based dedup consider these two events the same listing?
- * Used to decide which posters belong to an AI-identified duplicate group -
- * the model names only the events to remove, never the one it kept.
- */
-function looksLikeSameListing(a: EventForAIDedup, b: EventForAIDedup): boolean {
-  const sharedTitleWords = countSharedTitleWords(a.title, b.title);
-  if (sharedTitleWords >= 2) return true;
-
-  // Venue alone is far too loose here: every act playing one room on one night
-  // shares a venue, so it would tie a poster to unrelated shows and block their
-  // legitimate merges. It only corroborates alongside some title overlap.
-  if (sharedTitleWords < 1) return false;
-
-  const venueA = getVenueForEvent(a.organizer, a.location, a.title);
-  const venueB = getVenueForEvent(b.organizer, b.location, b.title);
-  return Boolean(venueA) && venueA === venueB;
-}
-
-/**
- * Enforce the non-POSTER keeper invariant on the model's removal groups.
- *
- * `chooseEventToKeep` protects official listings during rule-based dedup, but
- * the AI path picks its own removals and has no such guard: it can drop a
- * venue's real listing (with its ticket URL and engagement counts) in favour of
- * a community poster. Where a group removes a non-POSTER event while keeping a
- * poster that looks like the same listing, the roles are swapped - the poster
- * is removed instead.
- *
- * Trade-off: if such a group also held a second official listing that was the
- * model's real keeper, that legitimate merge is skipped this run. Keeping a
- * duplicate is the recoverable direction; losing an official listing is not.
- */
-export function enforceNonPosterKeeper(
-  groups: AIDuplicateGroup[],
-  dayEvents: EventForAIDedup[],
-  date: string
-): AIDuplicateGroup[] {
-  const posters = dayEvents.filter((event) => event.source === 'POSTER');
-  if (posters.length === 0) return groups;
-
-  const eventById = new Map(dayEvents.map((event) => [event.id, event]));
-
-  return groups.map((group) => {
-    const removeSet = new Set(group.remove);
-    const removedEvents = group.remove
-      .map((id) => eventById.get(id))
-      .filter((event): event is EventForAIDedup => event !== undefined);
-
-    const officialRemovals = removedEvents.filter((event) => event.source !== 'POSTER');
-    if (officialRemovals.length === 0) return group;
-
-    const keptRelatedPosters = posters.filter(
-      (poster) =>
-        !removeSet.has(poster.id) &&
-        officialRemovals.some((official) => looksLikeSameListing(poster, official))
-    );
-    if (keptRelatedPosters.length === 0) return group;
-
-    const swapped = [
-      ...removedEvents.filter((event) => event.source === 'POSTER').map((event) => event.id),
-      ...keptRelatedPosters.map((poster) => poster.id),
-    ];
-
-    console.warn(
-      `[AI Dedup] ${date}: keeper invariant applied - protecting ${officialRemovals
-        .map((event) => `"${event.title}" (${event.source})`)
-        .join(', ')}; removing ${keptRelatedPosters.length} poster row(s) instead`
-    );
-
-    return { remove: swapped, reason: `${group.reason} [poster keeper swapped]` };
+    const copies = same.slice(1).map((event) => event.id);
+    return copies.length > 0 ? [{ ...group, keep, remove: copies }] : [];
   });
+
+  const removed = new Set(checked.flatMap((group) => group.remove));
+  return checked.filter((group) => !removed.has(group.keep));
 }
 
 /**
@@ -417,20 +377,17 @@ async function processDayEvents(date: string, events: EventForAIDedup[]): Promis
       return result;
     }
 
-    // Nor is a reply that isn't the JSON asked for (parseAIResponse reads that as no groups)
-    if (parseJsonFromModel(response.content, 'object') === null) {
+    // Nor is a reply that isn't the JSON asked for
+    const reply = parseJsonFromModel<Parameters<typeof readGroups>[0]>(response.content, 'object');
+    if (reply === null) {
       result.error = 'Claude reply was not valid JSON';
       console.error(`[AI Dedup] ${date}: ${result.error}`);
       return result;
     }
 
     // Parse response and map indices back to UUIDs
-    const groups = parseAIResponse(response.content);
-    const validGroups = enforceNonPosterKeeper(
-      mapIndicesToUUIDs(groups, indexToId),
-      filteredEvents,
-      date
-    );
+    const groups = readGroups(reply);
+    const validGroups = checkGroups(mapIndicesToUUIDs(groups, indexToId), filteredEvents);
 
     result.groups = validGroups;
     result.duplicatesFound = validGroups.reduce((sum, g) => sum + g.remove.length, 0);
@@ -530,6 +487,8 @@ export async function runAIDeduplication(
 
       if (verbose) {
         for (const group of dayResult.groups) {
+          const kept = events.find((e) => e.id === group.keep);
+          console.log(`  - Keep: "${kept?.title}" (${kept?.source})`);
           for (const removeId of group.remove) {
             const ev = events.find((e) => e.id === removeId);
             console.log(`  - Remove: "${ev?.title}" (${ev?.source})`);

@@ -48,6 +48,14 @@
     {
       "path": "/api/cron/camps-refresh",
       "schedule": "15 8 * * *"
+    },
+    {
+      "path": "/api/cron/food-trucks",
+      "schedule": "10 9,15,21 * * *"
+    },
+    {
+      "path": "/api/cron/food-truck-logos",
+      "schedule": "0 14 * * 1"
     }
   ]
 }

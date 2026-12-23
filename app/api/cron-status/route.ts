@@ -59,6 +59,14 @@ const JOB_METADATA: Record<CronJobName, { displayName: string; description: stri
     displayName: 'Camps Refresh',
     description: "Re-reads summer camp providers' pages and re-extracts the ones that changed.",
   },
+  'food-trucks': {
+    displayName: 'Food Trucks',
+    description: "Reads venues' and trucks' schedules for the food trucks page.",
+  },
+  'food-truck-logos': {
+    displayName: 'Food Truck Logos',
+    description: 'Finds new or changed food truck logos for the admins to approve.',
+  },
 };
 
 // Type guard to check if a string is a valid CronJobName

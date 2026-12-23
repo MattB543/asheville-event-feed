@@ -1014,3 +1014,58 @@ export const campCalendars = pgTable('camp_calendars', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   lastFetchedAt: timestamp('last_fetched_at', { withTimezone: true }), // Last calendar-app poll
 });
+
+// Dated food truck stops for /food-trucks, one row per truck, date and place as one source lists
+// it (drizzle/0032). Trucks and places are in data/food-trucks/*.json.
+export const foodTruckStops = pgTable(
+  'food_truck_stops',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    source: text('source').notNull(), // StopSource.key
+    truckKey: text('truck_key'), // Null when the name matched no truck in trucks.json
+    truckName: text('truck_name').notNull(), // As the source writes it
+    stopDate: date('stop_date', { mode: 'string' }).notNull(), // Eastern date
+    startTime: text('start_time'), // Eastern 'HH:MM'; null when the source gives no time
+    endTime: text('end_time'),
+    placeKey: text('place_key'), // Null when the place matched none in places.json
+    placeName: text('place_name').notNull(),
+    address: text('address'),
+    lat: doublePrecision('lat'),
+    lng: doublePrecision('lng'),
+    url: text('url'),
+    checkedAt: timestamp('checked_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => ({
+    foodTruckStopsDateIdx: index('food_truck_stops_date_idx').on(table.stopDate),
+    foodTruckStopsSourceDateIdx: index('food_truck_stops_source_date_idx').on(
+      table.source,
+      table.stopDate
+    ),
+  })
+);
+
+const bytea = customType<{ data: Buffer }>({
+  dataType() {
+    return 'bytea';
+  },
+});
+
+// A truck's logo, found by the weekly check (lib/food-trucks/logos.ts) and shown once an admin
+// approves it. The picture is in the row: logos are small, and a bucket would need its own cleanup.
+export const foodTruckLogos = pgTable(
+  'food_truck_logos',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    truckKey: text('truck_key').notNull(),
+    status: text('status').notNull(), // 'pending' | 'approved' | 'rejected' | 'replaced'
+    source: text('source').notNull(), // 'facebook', or the image's address on the truck's site
+    look: text('look').notNull(), // 8x8 grey fingerprint, so the check knows a picture it has seen
+    bg: text('bg').notNull(), // The colour around the logo, for the rest of its tile
+    image: bytea('image').notNull(), // 480px WebP
+    foundAt: timestamp('found_at', { withTimezone: true }).defaultNow().notNull(),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+  },
+  (table) => ({
+    foodTruckLogosTruckIdx: index('food_truck_logos_truck_idx').on(table.truckKey),
+  })
+);

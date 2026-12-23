@@ -64,6 +64,7 @@ const dedupColumns = {
   organizer: events.organizer,
   location: events.location,
   startDate: events.startDate,
+  timeUnknown: events.timeUnknown,
   price: events.price,
   description: events.description,
   createdAt: events.createdAt,

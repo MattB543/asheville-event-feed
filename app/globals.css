@@ -79,12 +79,14 @@ body {
 }
 
 /* The header's rotating tab (ROTATING in components/EventTabSwitcher.tsx): a script in the
-   root layout's <head> picks 0-2 on each page load and the versions that lost are hidden.
+   root layout's <head> picks 0-3 on each page load and the versions that lost are hidden.
    With no pick (scripts off), version 0 shows. */
 html[data-nav-pick='1'] .nav-pick-0,
 html[data-nav-pick='2'] .nav-pick-0,
+html[data-nav-pick='3'] .nav-pick-0,
 html:not([data-nav-pick='1']) .nav-pick-1,
-html:not([data-nav-pick='2']) .nav-pick-2 {
+html:not([data-nav-pick='2']) .nav-pick-2,
+html:not([data-nav-pick='3']) .nav-pick-3 {
   display: none;
 }
 

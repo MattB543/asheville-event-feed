@@ -8,6 +8,7 @@ import {
   Music,
   Tent,
   Trophy,
+  Truck,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -26,6 +27,7 @@ export type HeaderTab =
   | 'news'
   | 'playlist'
   | 'camps'
+  | 'foodTrucks'
   | 'parking';
 
 interface EventTabSwitcherProps {
@@ -52,13 +54,13 @@ function TabsWithQuery(props: EventTabSwitcherProps) {
 }
 
 /**
- * One of these three, picked at random on each page load, gets the second tab; the other
- * two sit under More. React can't make the pick: the server's HTML (often cached) is on
- * screen before any of it runs, so the tab would visibly swap. Instead all three versions
+ * One of these four, picked at random on each page load, gets the second tab; the other
+ * three sit under More. React can't make the pick: the server's HTML (often cached) is on
+ * screen before any of it runs, so the tab would visibly swap. Instead all four versions
  * of the tab and of More are in the HTML, a script in the root layout's <head> sets
- * <html data-nav-pick="0|1|2"> before first paint, and globals.css hides the `nav-pick-N`
+ * <html data-nav-pick="0|1|2|3"> before first paint, and globals.css hides the `nav-pick-N`
  * versions that lost. Client-side navigation keeps the pick; a full load rolls again.
- * Adding a fourth page means changing that script and that CSS too.
+ * Adding a fifth page means changing that script and that CSS too.
  */
 const ROTATING: {
   tab: HeaderTab;
@@ -72,6 +74,7 @@ const ROTATING: {
   { tab: 'playlist', href: '/playlist', label: 'Playlist', icon: Music },
   // "Summer camps" as a tab runs 1px off a 360px phone
   { tab: 'camps', href: '/camps', label: 'Summer camps', short: 'Camps', icon: Tent },
+  { tab: 'foodTrucks', href: '/food-trucks', label: 'Food trucks', icon: Truck },
 ];
 
 function Tabs({ activeTab, query }: EventTabSwitcherProps & { query: string }) {
@@ -102,7 +105,11 @@ function Tabs({ activeTab, query }: EventTabSwitcherProps & { query: string }) {
     // Below sm the padding is 6px and the text 13px so five tabs, "Disaster Plan" the
     // widest, fit a 360px phone without wrapping (334 of its 336px).
     // The partner banner (public/embed/banner.js) keeps its own copy of these links
-    <nav className="flex items-center sm:gap-1 whitespace-nowrap" aria-label="Event feed tabs">
+    <nav
+      // Below sm the tabs spread across the row, using whatever room the phone has
+      className="flex items-center justify-between whitespace-nowrap sm:justify-start sm:gap-1"
+      aria-label="Event feed tabs"
+    >
       <EventsMenu
         activeTab={activeTab}
         allHref={buildTabUrl('all')}
@@ -135,7 +142,7 @@ function Tabs({ activeTab, query }: EventTabSwitcherProps & { query: string }) {
       </Link>
       {/* No page of its own, so the label only opens the menu. Right-aligned: at the end of
           the row, a left-aligned menu would run off a 360px phone. One per pick, each holding
-          the two pages that pick leaves out */}
+          the three pages that pick leaves out */}
       {ROTATING.map((picked, pick) => {
         const underMore = ROTATING.filter((page) => page !== picked);
         return (

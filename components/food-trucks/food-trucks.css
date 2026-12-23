@@ -1,0 +1,250 @@
+/* The awning over the page: 28px stripes, each ending in its own scallop */
+.truck-awning {
+  --stripe: 28px;
+  --drop: 13px;
+  height: 40px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--awning-a) 0 var(--stripe),
+    var(--awning-b) var(--stripe) calc(var(--stripe) * 2)
+  );
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - var(--drop)) no-repeat,
+    radial-gradient(
+        ellipse 50% var(--drop) at 50% calc(100% - var(--drop)),
+        #000 97%,
+        transparent 100%
+      )
+      0 0 / var(--stripe) 100% repeat-x;
+  --awning-a: #d4623c;
+  --awning-b: #fdf0eb;
+}
+
+.dark .truck-awning {
+  --awning-a: #b4532f;
+  --awning-b: #e9d5c9;
+}
+
+/* Links. Named here because the page has hundreds, and the utilities spelled out on each one added
+   130 KB of HTML. */
+.truck-link {
+  color: var(--color-brand-700);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentcolor 35%, transparent);
+  text-underline-offset: 2px;
+  border-radius: 4px;
+}
+
+.truck-link:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+}
+
+.truck-link:hover {
+  text-decoration-color: currentcolor;
+}
+
+.dark .truck-link {
+  color: var(--color-brand-300);
+}
+
+/* A truck's card: its food on a tile, then what's on today */
+.truck-card {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  flex: 1;
+  overflow: hidden;
+  border: 1px solid var(--color-gray-200);
+  border-radius: 18px;
+  background: #fff;
+  cursor: pointer;
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s;
+}
+
+.truck-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px -10px rgb(60 30 10 / 0.35);
+}
+
+.dark .truck-card {
+  border-color: var(--color-gray-800);
+  background: var(--color-gray-900);
+}
+
+@media (min-width: 640px) {
+  .truck-card {
+    /* Cards are narrowest just past 640px and 1024px, where a wide tile left no room for the words */
+    grid-template-columns: clamp(7rem, 36%, 8.5rem) minmax(0, 1fr);
+    min-height: 8.5rem;
+  }
+}
+
+.truck-tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 6.5rem;
+  background-image: radial-gradient(rgb(255 255 255 / 0.35) 1.5px, transparent 1.6px);
+  background-size: 14px 14px;
+}
+
+.truck-tile img {
+  filter: drop-shadow(0 3px 2px rgb(0 0 0 / 0.15));
+  transform: rotate(-4deg);
+}
+
+/* A logo's file carries its own margin in the tile's colour */
+.truck-tile img.truck-logo {
+  filter: none;
+  transform: none;
+}
+
+.truck-card .truck-logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.truck-sticker {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  z-index: 1;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #ffd27a;
+  color: #4a2a08;
+  font-size: 11.5px;
+  font-weight: 700;
+  transform: rotate(-4deg);
+}
+
+/* Open now: a switch */
+.truck-switch {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--color-gray-300);
+  transition: background 0.15s;
+}
+
+.truck-switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+  transition: transform 0.15s;
+}
+
+.dark .truck-switch {
+  background: var(--color-gray-700);
+}
+
+.truck-toggle[aria-pressed='true'] .truck-switch {
+  background: var(--color-emerald-600);
+}
+
+.truck-toggle[aria-pressed='true'] .truck-switch::after {
+  transform: translateX(16px);
+}
+
+/* The date picker is the whole pill, invisible on top of it */
+.truck-date-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.truck-date-input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+/* Passing through: ticket stubs, notched at the tear line */
+.truck-ticket {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 5.25rem minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 7.25rem;
+  border-radius: 14px;
+  background: #ffd27a;
+  color: #3a2408;
+  cursor: pointer;
+  mask:
+    radial-gradient(circle 10px at 5.25rem 0, transparent 98%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle 10px at 5.25rem 100%, transparent 98%, #000) bottom / 100% 51% no-repeat;
+}
+
+.truck-ticket-stub {
+  display: grid;
+  place-content: center;
+  align-self: stretch;
+  border-right: 2px dashed rgb(58 36 8 / 0.35);
+  line-height: 1.05;
+  text-align: center;
+}
+
+.truck-ticket-stub small {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.truck-ticket-stub strong {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 2.3rem;
+  font-weight: 800;
+}
+
+/* A truck's popup: a sheet from the bottom on phones, a card in the middle from sm */
+.truck-sheet {
+  width: min(560px, 100%);
+  max-width: 100%;
+  max-height: min(88vh, 760px);
+  margin: auto auto 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 22px 22px 0 0;
+  background: #fff;
+  box-shadow: 0 24px 60px -20px rgb(0 0 0 / 0.5);
+}
+
+.truck-sheet::backdrop {
+  background: rgb(20 12 6 / 0.5);
+}
+
+.dark .truck-sheet {
+  background: var(--color-gray-900);
+}
+
+@media (min-width: 640px) {
+  .truck-sheet {
+    margin: auto;
+    border-radius: 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .truck-card,
+  .truck-switch,
+  .truck-switch::after {
+    transition: none;
+  }
+
+  .truck-card:hover {
+    transform: none;
+  }
+}

@@ -1,10 +1,11 @@
 import Link from 'next/link';
-import { CalendarRange, Image, Tent } from 'lucide-react';
+import { CalendarRange, Image, Tent, Truck } from 'lucide-react';
 
 const AREAS = [
   { href: '/admin/promotions', label: 'Promotions', icon: CalendarRange },
   { href: '/admin/camps', label: 'Camp review', icon: Tent },
   { href: '/admin/posters', label: 'Posters', icon: Image },
+  { href: '/admin/food-truck-logos', label: 'Truck logos', icon: Truck },
 ] as const;
 
 /** The admin pages as tabs, which are also each page's header */

@@ -89,6 +89,16 @@ test('the lists are in the HTML, for readers that run no scripts', async ({ requ
   }
 });
 
+test("Top 30's old address leads to its page, with the link's other parameters", async ({ page }) => {
+  await page.goto('/events?tab=top30&search=bluegrass');
+  await expect(page).toHaveURL(/\/events\/top30\?.*search=bluegrass/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'Top 30 events in the next 30 days'
+  );
+  await expect(eventLink(page, 'Sample Bluegrass Jam')).toBeVisible();
+  await expect(eventLink(page, 'Sample Pottery Class')).toHaveCount(0);
+});
+
 test('a filtered link never shows the unfiltered list while the app loads', async ({ page }) => {
   // Without the app's scripts, the page stays as it is before they start
   await page.route('**/_next/static/**/*.js', (route) => route.abort());

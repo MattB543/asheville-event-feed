@@ -5,10 +5,8 @@ import type { Metadata } from 'next';
 import {
   queryFilteredEvents,
   getEventMetadata,
-  queryTop30Events,
   type DbEvent,
   type EventMetadata,
-  type Top30EventsByCategory,
 } from '@/lib/db/queries/events';
 import { SITE_OPEN_GRAPH, SITE_URL } from '@/lib/seo/site';
 
@@ -33,7 +31,6 @@ export const metadata: Metadata = {
 };
 
 export const revalidate = 3600; // Fallback revalidation every hour
-const TOP30_CANDIDATE_LIMIT = 50;
 
 // Cached first page query - loads 250 events for SSR to ensure enough content
 // for users who have many events hidden/collapsed
@@ -56,16 +53,6 @@ const getCachedMetadata = unstable_cache(
   { tags: ['events'], revalidate: 3600 }
 );
 
-// Cached top 30 events query
-const getTop30Events = unstable_cache(
-  async () => {
-    console.log(`[Events] Fetching top 30 candidates (limit=${TOP30_CANDIDATE_LIMIT})...`);
-    return queryTop30Events(TOP30_CANDIDATE_LIMIT);
-  },
-  ['events-top30'],
-  { tags: ['events'], revalidate: 3600 }
-);
-
 interface EventsPageProps {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }
@@ -73,7 +60,8 @@ interface EventsPageProps {
 export default async function EventsPage({ searchParams }: EventsPageProps) {
   const params = await searchParams;
 
-  // Backwards compatibility: redirect ?tab=forYou to /events/your-list
+  // Backwards compatibility: redirect ?tab=forYou to /events/your-list (next.config.ts does
+  // ?tab=top30)
   if (params.tab === 'forYou') {
     const newParams = new URLSearchParams();
     Object.entries(params).forEach(([key, value]) => {
@@ -85,11 +73,8 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
     redirect(`/events/your-list${queryString ? `?${queryString}` : ''}`);
   }
 
-  const activeTab = params.tab === 'top30' ? 'top30' : 'all';
-
   let initialEvents: DbEvent[] = [];
   let initialTotalCount = 0;
-  let top30Events: Top30EventsByCategory = { overall: [], weird: [], social: [] };
   let metadata: EventMetadata = {
     availableTags: [],
     availableLocations: [],
@@ -97,24 +82,16 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
   };
 
   try {
-    // Fetch first page, metadata, and top 30 in parallel
-    const [firstPageResult, metadataResult, top30Result] = await Promise.all([
+    // Fetch first page and metadata in parallel
+    const [firstPageResult, metadataResult] = await Promise.all([
       getFirstPageEvents(),
       getCachedMetadata(),
-      activeTab === 'top30'
-        ? getTop30Events()
-        : Promise.resolve({ overall: [], weird: [], social: [] }),
     ]);
     initialEvents = firstPageResult.events;
     initialTotalCount = firstPageResult.totalCount;
     metadata = metadataResult;
-    top30Events = top30Result;
     console.log(
-      `[Events] SSR loaded ${initialEvents.length} events (of ${initialTotalCount} total)${
-        activeTab === 'top30'
-          ? `, top30: ${top30Events.overall.length} overall, ${top30Events.weird.length} weird, ${top30Events.social.length} social`
-          : ''
-      }`
+      `[Events] SSR loaded ${initialEvents.length} events (of ${initialTotalCount} total)`
     );
   } catch (error) {
     console.error('[Events] Failed to fetch events:', error);
@@ -123,11 +100,11 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
 
   return (
     <EventPageLayout
-      activeTab={activeTab}
+      activeTab="all"
       initialEvents={initialEvents}
       initialTotalCount={initialTotalCount}
       metadata={metadata}
-      top30Events={top30Events}
+      top30Events={{ overall: [], weird: [], social: [] }}
     />
   );
 }

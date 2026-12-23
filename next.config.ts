@@ -21,6 +21,17 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  async redirects() {
+    return [
+      {
+        // Top 30's address before it had its own page. The other parameters come along
+        source: '/events',
+        has: [{ type: 'query', key: 'tab', value: 'top30' }],
+        destination: '/events/top30',
+        permanent: true,
+      },
+    ];
+  },
   skipTrailingSlashRedirect: true,
   images: {
     // The 4h default re-transformed popular images every 4h on each crawler pass (88% of

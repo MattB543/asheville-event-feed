@@ -13,8 +13,8 @@ interface FirstEvent {
   location?: string | null;
   organizer?: string | null;
   aiSummary?: string | null;
-  /** The feed shows this one as a single line on wide screens */
-  compact?: boolean;
+  description?: string | null;
+  score?: number | null;
 }
 
 // On the list, not on each of its 30 rows, to keep the page small
@@ -31,11 +31,14 @@ const LIST = 'divide-y divide-gray-300 dark:divide-gray-600 text-gray-600 dark:t
 export default function FirstEvents({
   events,
   ranked,
+  isCompact,
   filtered,
 }: {
   events: FirstEvent[];
   /** Top 30: numbered, in the order given. Otherwise by day. */
   ranked: boolean;
+  /** Whether the feed shows an event as a single line on wide screens */
+  isCompact: (event: FirstEvent) => boolean;
   /** Whether this visitor has filters. Only the browser knows. */
   filtered: boolean;
 }) {
@@ -63,7 +66,7 @@ export default function FirstEvents({
             <Placeholder className="mb-4 h-24 max-[380px]:h-29 sm:h-10" />
             <ul className={`${CARD_BOX} ${LIST}`}>
               {events.map((event, i) => (
-                <Row key={event.id} event={event} rank={i + 1} />
+                <Row key={event.id} event={event} rank={i + 1} compact={isCompact(event)} />
               ))}
             </ul>
           </>
@@ -83,7 +86,7 @@ export default function FirstEvents({
                   </h2>
                   <ul className={`${CARD_BOX_UNDER_HEADING} ${LIST}`}>
                     {dayEvents.map((event) => (
-                      <Row key={event.id} event={event} />
+                      <Row key={event.id} event={event} compact={isCompact(event)} />
                     ))}
                   </ul>
                 </div>
@@ -105,9 +108,9 @@ function Placeholder({ className }: { className: string }) {
   );
 }
 
-function Row({ event, rank }: { event: FirstEvent; rank?: number }) {
-  const { compact } = event;
+function Row({ event, rank, compact }: { event: FirstEvent; rank?: number; compact: boolean }) {
   const startDate = new Date(event.startDate);
+  const { text, more } = cardText(event);
   const details = [
     formatDateEastern(startDate, { weekday: 'short', month: 'short', day: 'numeric' }),
     !event.timeUnknown && formatDateEastern(startDate, { hour: 'numeric', minute: '2-digit' }),
@@ -145,18 +148,35 @@ function Row({ event, rank }: { event: FirstEvent; rank?: number }) {
           {details.filter(Boolean).join(' · ')}
         </p>
       </div>
-      {event.aiSummary && (
+      {(event.aiSummary || !compact) && (
         <p
-          className={`mt-2 sm:mt-0 text-sm leading-relaxed line-clamp-2 ${
+          data-more={more}
+          className={`mt-2 sm:mt-0 text-sm leading-relaxed ${
+            event.aiSummary ? 'line-clamp-2' : 'max-sm:hidden'
+          } ${
             compact
               ? 'sm:hidden'
               : // Below it, the card's row of buttons
                 'sm:line-clamp-none sm:pb-[54px] sm:col-span-2 xl:col-span-1 xl:pb-[46px]'
           }`}
         >
-          {cleanAshevilleFromSummary(cleanMarkdown(event.aiSummary))}
+          {text}
         </p>
       )}
     </li>
   );
+}
+
+/**
+ * The card's text, and the link it ends with on wide screens (globals.css keeps room for that).
+ * Without a summary the card shows the description, on wide screens only.
+ */
+function cardText({ aiSummary, description }: FirstEvent): { text: string; more?: string } {
+  if (aiSummary) {
+    return { text: cleanAshevilleFromSummary(cleanMarkdown(aiSummary)), more: 'View original' };
+  }
+  const text = cleanMarkdown(description) || 'No description available.';
+  return text.length > 295
+    ? { text: `${text.slice(0, 295).trimEnd()}...`, more: 'View more' }
+    : { text };
 }

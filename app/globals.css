@@ -99,6 +99,18 @@ html:not([data-nav-pick='3']) .nav-pick-3 {
 [data-feed-filtered] .feed-skeleton {
   display: block;
 }
+/* Room for the link that ends a card's text, which can take a line of its own */
+@media (min-width: 40rem) {
+  .first-events [data-more]::after {
+    content: attr(data-more);
+    display: inline-block;
+    visibility: hidden;
+    margin-left: 0.25rem;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 500;
+  }
+}
 
 /* Display font for headlines */
 .font-display {

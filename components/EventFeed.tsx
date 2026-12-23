@@ -1771,14 +1771,12 @@ export default function EventFeed({
     const ranked = activeTab === 'top30';
     const firstEvents = ranked
       ? mergeTop30CategoryEvents(initialTop30Events?.overall ?? [])
-      : (initialEvents ?? [])
-          .map((event) => ({ ...event, tier: getEventScoreTier(event.score) }))
-          .filter(({ tier }) => tier !== 'hidden')
-          .map(({ tier, ...event }) => ({ ...event, compact: tier === 'quality' }));
+      : (initialEvents ?? []).filter((event) => getEventScoreTier(event.score) !== 'hidden');
     return (
       <FirstEvents
         events={firstEvents.slice(0, 30)}
         ranked={ranked}
+        isCompact={({ score }) => !ranked && getEventScoreTier(score) === 'quality'}
         filtered={hasUrlFilters || hasLocalStorageFilters || top30Category !== 'overall'}
       />
     );

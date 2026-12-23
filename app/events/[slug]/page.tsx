@@ -134,7 +134,9 @@ export default async function EventPage({ params }: PageProps) {
         }),
   ]);
   const discoverPicks =
-    pageState === 'upcoming' ? [] : pickDiscoverEvents({ eventId: event.id, similar, top30 });
+    pageState === 'upcoming'
+      ? []
+      : pickDiscoverEvents({ eventId: event.id, similar, top30, viewed: event });
 
   // JSON-LD structured data for SEO (null for deduped/dead rows)
   const jsonLd = buildEventJsonLd(event, eventUrl, SITE_URL);

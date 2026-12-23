@@ -93,6 +93,38 @@ describe('pickDiscoverEvents', () => {
     expect(picks[0].id).toBe(soonest.id);
   });
 
+  it('puts the next date of the same event first, over a more similar different one', () => {
+    const viewed = {
+      title: 'Trivia  Night',
+      startDate: new Date('2026-12-15T23:00:00Z'),
+      location: 'EULOGY, 10 Buxton Ave, Asheville, NC',
+      organizer: null,
+    };
+    const other = event('Music Trivia', '2026-12-22T23:00:00Z', { similarity: 0.99 });
+    const later = event('trivia night', '2027-01-05T23:00:00Z', { similarity: 0.97 });
+    const soonest = event('Trivia Night ', '2026-12-29T23:00:00Z', { similarity: 0.9 });
+    const elsewhere = event('Trivia Night', '2026-12-23T23:00:00Z', {
+      location: 'The Odd, 1045 Haywood Rd, Asheville, NC',
+      similarity: 0.95,
+    });
+    const pick = (similar: ReturnType<typeof event>[], startDate = viewed.startDate) =>
+      pickDiscoverEvents({
+        eventId: 'viewed',
+        similar,
+        top30: [],
+        now: NOW,
+        viewed: { ...viewed, startDate },
+      })[0];
+
+    expect(pick([other, elsewhere, later, soonest])).toMatchObject({
+      id: soonest.id,
+      reason: 'Next one',
+    });
+    expect(pick([other, elsewhere])).toMatchObject({ id: other.id, reason: 'Most like this one' });
+    // A listing that went away before its date: an earlier one isn't its next
+    expect(pick([soonest], new Date('2027-01-20T23:00:00Z')).reason).toBe('Most like this one');
+  });
+
   it('fills up from the Top 30, keeping its ranks and repeating nothing', () => {
     const shared = event('Lindy Focus', '2026-12-26T22:00:00Z', { score: 20 });
     const picks = run(

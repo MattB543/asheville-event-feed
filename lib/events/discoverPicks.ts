@@ -42,6 +42,13 @@ const SOON_MS = 30 * 24 * 60 * 60 * 1000;
 
 const titleKey = (title: string) => title.toLowerCase().replace(/\s+/g, ' ').trim();
 
+/** The same for every date of one event: its title and venue, whatever their case and spacing */
+export const sameEventKey = (event: {
+  title: string;
+  location?: string | null;
+  organizer?: string | null;
+}) => `${titleKey(event.title)}|${titleKey(venueLine(event))}`;
+
 function toPick(
   reason: string,
   event: Pick<Top30Candidate, 'id' | 'title' | 'location' | 'organizer' | 'imageUrl'>,
@@ -86,6 +93,7 @@ export function pickDiscoverEvents({
   similar,
   top30,
   now = new Date(),
+  viewed,
 }: {
   eventId: string;
   /** Upcoming events only */
@@ -93,17 +101,31 @@ export function pickDiscoverEvents({
   /** In rank order */
   top30: Top30Candidate[];
   now?: Date;
+  /** The event the visitor came for: its own next date, if it has one, takes the first place */
+  viewed?: Pick<Top30Candidate, 'title' | 'location' | 'organizer' | 'startDate'>;
 }): DiscoverPick[] {
   const picks: DiscoverPick[] = [];
   const candidates = soonestPerSeries(
     similar.filter((event) => event.id !== eventId && isListed(event))
   );
 
-  const closest = candidates[0];
-  if (closest) picks.push(toPick('Most like this one', closest, new Date(closest.startDate)));
+  const next =
+    viewed &&
+    candidates
+      .filter(
+        (event) =>
+          sameEventKey(event) === sameEventKey(viewed) &&
+          new Date(event.startDate) > new Date(viewed.startDate)
+      )
+      .sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
+  const closest = next ?? candidates[0];
+  if (closest) {
+    const reason = next ? 'Next one' : 'Most like this one';
+    picks.push(toPick(reason, closest, new Date(closest.startDate)));
+  }
 
   const better = candidates
-    .slice(1, SIMILAR_TITLES)
+    .slice(0, SIMILAR_TITLES)
     .filter(
       (event) =>
         titleKey(event.title) !== titleKey(closest.title) &&

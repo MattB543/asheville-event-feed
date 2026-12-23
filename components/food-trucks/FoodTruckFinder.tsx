@@ -47,7 +47,7 @@ const AWAY_MS = 30 * 60 * 1000;
 /** A visitor this far from Asheville isn't here, so the list sorts from downtown */
 const LOCAL_MILES = 60;
 
-/** Where the list can sort from when the browser can't say where the visitor is */
+/** Where the list can sort from besides the visitor's own location */
 const PLACES: { name: string; point: Point }[] = [
   { name: 'Downtown Asheville', point: [35.5951, -82.5515] },
   { name: 'West Asheville', point: [35.5785, -82.5932] },
@@ -106,24 +106,30 @@ function useFreshStops(today: string, loadedOn: string) {
   }, [router]);
 }
 
-/** Sorts from the visitor's own location once the browser gives it, from downtown until then */
+/** Where the list sorts from: downtown, until the visitor picks a place or asks for their own */
 function useOrigin() {
   const [origin, setOrigin] = useState<Origin>(DOWNTOWN);
-  const [denied, setDenied] = useState(false);
+  /** Why the visitor's own location wasn't used */
+  const [problem, setProblem] = useState<string | null>(null);
+  const pick = (next: Origin) => {
+    setOrigin(next);
+    setProblem(null);
+  };
+  const unshared = () => setProblem("Your browser didn't share your location");
   const locate = () => {
-    navigator.geolocation?.getCurrentPosition(
+    if (!navigator.geolocation) return unshared();
+    navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         const point: Point = [coords.latitude, coords.longitude];
-        if (milesBetween(point, DOWNTOWN.point) > LOCAL_MILES) return;
-        setOrigin({ name: 'you', point, mine: true });
-        setDenied(false);
+        if (milesBetween(point, DOWNTOWN.point) <= LOCAL_MILES) {
+          pick({ name: 'you', point, mine: true });
+        } else setProblem(`You're more than ${LOCAL_MILES} miles from Asheville`);
       },
-      () => setDenied(true),
+      unshared,
       { timeout: 10_000, maximumAge: 10 * 60 * 1000 }
     );
   };
-  useEffect(locate, []);
-  return { origin, setOrigin, locate, denied };
+  return { origin, pick, locate, problem };
 }
 
 interface FoodTruckFinderProps {
@@ -137,7 +143,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
   const searchParams = useSearchParams();
   const today = now.date;
   useFreshStops(today, initialNow.date);
-  const { origin, setOrigin, locate, denied } = useOrigin();
+  const { origin, pick: pickOrigin, locate, problem } = useOrigin();
 
   // Read from the URL once; after that the URL follows
   const [picked, setPicked] = useState(() => searchParams.get('day'));
@@ -318,17 +324,20 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
             onChange={(event) => {
               const { value } = event.target;
               if (value === 'locate') locate();
-              else if (value !== 'me') setOrigin({ ...PLACES[Number(value)], mine: false });
+              else if (value !== 'me') pickOrigin({ ...PLACES[Number(value)], mine: false });
             }}
             className={`h-12 w-full cursor-pointer appearance-none rounded-xl border-2 border-gray-200 bg-white pl-10 pr-10 text-[15px] font-medium dark:border-gray-800 dark:bg-gray-900 ${FOCUS_RING}`}
           >
-            {origin.mine && <option value="me">Near you</option>}
+            {origin.mine ? (
+              <option value="me">Near you</option>
+            ) : (
+              <option value="locate">Use my location</option>
+            )}
             {PLACES.map((place, index) => (
               <option key={place.name} value={index}>
                 Near {place.name}
               </option>
             ))}
-            {!origin.mine && <option value="locate">Use my location</option>}
           </select>
           <ChevronDown
             size={16}
@@ -337,9 +346,9 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
           />
         </label>
       </div>
-      {denied && !origin.mine && (
-        <p className="mt-1.5 text-xs text-gray-600 dark:text-gray-400">
-          Your browser didn&apos;t share your location, so the list starts from {origin.name}.
+      {problem && (
+        <p role="status" className="mt-1.5 text-xs text-gray-600 dark:text-gray-400">
+          {problem}, so the list starts from {origin.name}.
         </p>
       )}
 

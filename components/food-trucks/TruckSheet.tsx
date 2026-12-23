@@ -7,8 +7,7 @@ import type { TruckLogo } from '@/lib/food-trucks/types';
 import {
   closesIn,
   formatMiles,
-  visitMiles,
-  visitStatus,
+  rankVisits,
   type DayCard,
   type Point,
   type VisitState,
@@ -27,7 +26,7 @@ const PILL: Record<VisitState, string> = {
 export const pillClass = (state: VisitState) =>
   `inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${PILL[state]}`;
 
-/** A truck's popup: where it is that day, nearest first, with its hours and links */
+/** A truck's popup: where it is that day, with its hours and links */
 export default function TruckSheet({
   card,
   logos,
@@ -62,13 +61,8 @@ export default function TruckSheet({
   const { truck } = card;
   const picture = truckPicture(truck, card.category, logos);
   const week = truck?.usualSpot ? weekHours(currentHours(truck.usualSpot, date)) : [];
-  const visits = card.visits
-    .map((visit) => ({
-      visit,
-      miles: visitMiles(visit, origin),
-      ...visitStatus(visit, now, holiday),
-    }))
-    .sort((a, b) => (a.miles ?? Infinity) - (b.miles ?? Infinity));
+  // In the card's order, so Directions goes where the card says the truck is
+  const visits = rankVisits(card, origin, now, holiday);
   const rare = card.visits.some((visit) => visit.rare) ? truck?.rare : null;
   const sources = [
     ...new Map(card.visits.flatMap((v) => v.sources).map((s) => [s.name, s])).values(),

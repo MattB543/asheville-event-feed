@@ -134,18 +134,17 @@ export const visitMiles = ({ place }: Visit, from: Point) =>
 export const formatMiles = (miles: number) =>
   miles < 10 ? `${miles.toFixed(1)} mi` : `${Math.round(miles)} mi`;
 
-/** The visit a card leads with: the nearest one that isn't over, else the nearest */
-export function leadVisit(card: DayCard, from: Point, now: EasternNow, holiday: boolean) {
-  const ranked = card.visits
+/** A card's visits, the most useful first: serving now, still to come, over; each nearest first */
+export function rankVisits(card: DayCard, from: Point, now: EasternNow, holiday: boolean) {
+  const rank = (state: VisitState) => (isServing(state) ? 0 : state === 'done' ? 2 : 1);
+  return card.visits
     .map((visit) => ({
       visit,
       miles: visitMiles(visit, from),
       ...visitStatus(visit, now, holiday),
     }))
-    .sort(
-      (a, b) =>
-        Number(a.state === 'done') - Number(b.state === 'done') ||
-        (a.miles ?? Infinity) - (b.miles ?? Infinity)
-    );
-  return ranked[0];
+    .sort((a, b) => rank(a.state) - rank(b.state) || (a.miles ?? Infinity) - (b.miles ?? Infinity));
 }
+
+/** The visit a card leads with */
+export const leadVisit = (...args: Parameters<typeof rankVisits>) => rankVisits(...args)[0];

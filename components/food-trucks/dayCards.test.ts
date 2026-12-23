@@ -84,7 +84,7 @@ describe('dayCards', () => {
     ).toBe('Near');
   });
 
-  it('leads with a farther place still serving over a nearer one that is done', () => {
+  it('leads with a farther place still to come over a nearer one that is done', () => {
     const [card] = cardsOn([
       stop('Far', 35.9, '17:00'),
       { ...stop('Near', 35.61), end: '13:00', start: '11:00' },
@@ -92,6 +92,14 @@ describe('dayCards', () => {
     expect(leadVisit(card, [35.6, -82.55], at('2026-12-18', '14:00'), false).visit.place.name).toBe(
       'Far'
     );
+  });
+
+  it('leads with a farther place serving now over a nearer one that opens later', () => {
+    const [card] = cardsOn([stop('Far', 35.9, '11:00'), stop('Near', 35.61, '17:00')]);
+    const lead = (time: string) => leadVisit(card, [35.6, -82.55], at('2026-12-18', time), false);
+    expect(lead('14:00')).toMatchObject({ visit: { place: { name: 'Far' } }, state: 'open' });
+    // Both open: the nearer
+    expect(lead('18:00').visit.place.name).toBe('Near');
   });
 });
 

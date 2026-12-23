@@ -7,8 +7,9 @@
  *
  * The site caches what it reads, so a run shows up there within the hour.
  */
-import { env } from '../../lib/config/env';
 import { closeDb } from '../../lib/db';
+import { readArgs } from './args';
+import { checkDatabase } from './database';
 import { FOOD_TRUCK_PLACES, FOOD_TRUCKS } from '../../lib/food-trucks/directory';
 import {
   dbStopStore,
@@ -17,11 +18,6 @@ import {
   type StopStore,
 } from '../../lib/food-trucks/refresh';
 import { sourcesToRead } from '../../lib/food-trucks/sources';
-
-const args = process.argv.slice(2);
-const dryRun = args.includes('--dry-run');
-const onlyAt = args.indexOf('--only');
-const only = onlyAt >= 0 ? (args[onlyAt + 1] ?? '').split(',').filter(Boolean) : null;
 
 function printStops(source: string, rows: StopRow[]) {
   console.log(`\n${source}: ${rows.length} stops`);
@@ -41,27 +37,14 @@ const dryRunStore: StopStore = {
 };
 
 async function main() {
-  const known = ['--dry-run', '--only', '--live'];
-  const unknownArg = args.find(
-    (arg, i) => !known.includes(arg) && !(onlyAt >= 0 && i === onlyAt + 1)
-  );
-  if (unknownArg) throw new Error(`Unknown argument: ${unknownArg}`);
-
   const all = sourcesToRead();
-  const missing = only?.filter((key) => !all.some((source) => source.key === key)) ?? [];
-  if (only && (only.length === 0 || missing.length > 0)) {
-    const keys = all.map((source) => source.key).join(', ');
-    throw new Error(`No such source: ${missing.join(', ') || '(none given)'}. Sources: ${keys}`);
-  }
+  const { dryRun, live, only } = readArgs(
+    process.argv.slice(2),
+    all.map((source) => source.key)
+  );
   const sources = only ? all.filter((source) => only.includes(source.key)) : all;
 
-  if (!dryRun) {
-    const host = new URL(env.DATABASE_URL).hostname;
-    console.log(`Writing to the database at ${host}`);
-    if (!['localhost', '127.0.0.1', '[::1]'].includes(host) && !args.includes('--live')) {
-      throw new Error(`${host} is not a local database. Add --live to write to it.`);
-    }
-  }
+  if (!dryRun) checkDatabase(live);
 
   const result = await refreshFoodTrucks({
     sources,

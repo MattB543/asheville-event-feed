@@ -607,6 +607,25 @@ Sign-ins expire after 6 months. Run \`npm run playlist:login\` as the playlist's
   );
 }
 
+/** Trucks whose logo is new or changed, waiting for an admin's look */
+export async function sendFoodTruckLogosNotification(trucks: { name: string }[]): Promise<boolean> {
+  if (!isSlackEnabled()) return false;
+  const names = trucks.map((truck) => truck.name).join(', ');
+  const count = `${trucks.length} food truck logo${trucks.length === 1 ? '' : 's'}`;
+  return postToSlack(
+    [
+      {
+        type: 'section',
+        text: {
+          type: 'mrkdwn',
+          text: `:truck: *${count} waiting for a look*\n${names}\n<${SITE_URL}/admin/food-truck-logos|Approve or reject them>`,
+        },
+      },
+    ],
+    'food truck logos notification'
+  );
+}
+
 /** A public signature on the /plan letter is waiting for the admin's review */
 export async function sendLetterSignatureNotification(signature: {
   name: string;

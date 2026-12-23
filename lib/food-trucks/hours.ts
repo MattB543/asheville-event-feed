@@ -36,6 +36,12 @@ export function weekdayOf(date: string): number {
   return new Date(`${date}T00:00:00Z`).getUTCDay();
 }
 
+/** Whether it is a day that exists: "2026-02-30" isn't. */
+export function isRealDate(date: string): boolean {
+  const time = /^\d{4}-\d{2}-\d{2}$/.test(date) ? Date.parse(date) : NaN;
+  return !Number.isNaN(time) && new Date(time).toISOString().startsWith(date);
+}
+
 /** The periods that begin on `date`, earliest first. Empty when it's closed or publishes no hours. */
 export function hoursOn(hours: OpenHours[], date: string): OpenHours[] {
   const day = weekdayOf(date);
@@ -68,13 +74,25 @@ export function reopensOn(spot: UsualSpot, today: string): string | null {
   return after.find((date) => spotHoursOn(spot, date).length > 0) ?? after[0];
 }
 
-/** Days when posted weekly hours often don't hold */
-export function isHoliday(date: string): boolean {
-  if (['12-24', '12-25', '12-31', '01-01', '07-04'].includes(date.slice(5))) return true;
+const HOLIDAYS: Record<string, string> = {
+  '12-24': 'Christmas Eve',
+  '12-25': 'Christmas',
+  '12-31': "New Year's Eve",
+  '01-01': "New Year's Day",
+  '07-04': 'July 4th',
+};
+
+/** The holiday on `date`, when posted weekly hours often don't hold */
+export function holidayName(date: string): string | null {
   // Thanksgiving: November's fourth Thursday
   const day = Number(date.slice(8));
-  return date.slice(5, 7) === '11' && weekdayOf(date) === 4 && day > 21 && day <= 28;
+  if (date.slice(5, 7) === '11' && weekdayOf(date) === 4 && day > 21 && day <= 28) {
+    return 'Thanksgiving';
+  }
+  return HOLIDAYS[date.slice(5)] ?? null;
 }
+
+export const isHoliday = (date: string): boolean => holidayName(date) !== null;
 
 /** Is a period that begins on `date` running at `now`? */
 function isRunning(date: string, open: string, close: string, now: EasternNow): boolean {

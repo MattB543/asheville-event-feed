@@ -1043,3 +1043,29 @@ export const foodTruckStops = pgTable(
     ),
   })
 );
+
+const bytea = customType<{ data: Buffer }>({
+  dataType() {
+    return 'bytea';
+  },
+});
+
+// A truck's logo, found by the weekly check (lib/food-trucks/logos.ts) and shown once an admin
+// approves it. The picture is in the row: logos are small, and a bucket would need its own cleanup.
+export const foodTruckLogos = pgTable(
+  'food_truck_logos',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    truckKey: text('truck_key').notNull(),
+    status: text('status').notNull(), // 'pending' | 'approved' | 'rejected' | 'replaced'
+    source: text('source').notNull(), // 'facebook', or the image's address on the truck's site
+    look: text('look').notNull(), // 8x8 grey fingerprint, so the check knows a picture it has seen
+    bg: text('bg').notNull(), // The colour around the logo, for the rest of its tile
+    image: bytea('image').notNull(), // 480px WebP
+    foundAt: timestamp('found_at', { withTimezone: true }).defaultNow().notNull(),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+  },
+  (table) => ({
+    foodTruckLogosTruckIdx: index('food_truck_logos_truck_idx').on(table.truckKey),
+  })
+);

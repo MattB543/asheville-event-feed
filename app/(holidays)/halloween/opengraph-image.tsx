@@ -1,4 +1,5 @@
 import { ImageResponse } from 'next/og';
+import { fraunces } from '@/lib/og/fraunces';
 import { getTodayStringEastern } from '@/lib/utils/timezone';
 
 export const alt = 'Halloween in Asheville: the strangest, spookiest things to do';
@@ -11,23 +12,6 @@ const BAT =
   'M23 9c-2-4-6-6-10-6 2 2 2 5 0 7-3-2-8-2-13 1 4 0 7 3 8 7 3-3 8-4 12-2l3 4 3-4c4-2 9-1 12 2 1-4 4-7 8-7-5-3-10-3-13-1-2-2-2-5 0-7-4 0-8 2-10 6z';
 const DRIPS =
   'M0 0H1200V6C1188 6 1186 18 1180 18 1174 18 1172 6 1060 6 1030 6 1028 30 1020 30 1012 30 1010 7 900 7 870 7 868 16 864 16 860 16 858 6 740 6 710 6 708 38 700 38 692 38 690 7 560 7 530 7 528 14 524 14 520 14 518 6 400 6 370 6 368 26 362 26 356 26 354 7 230 7 200 7 198 34 190 34 182 34 180 7 70 7 50 7 48 16 44 16 40 16 38 6 0 6Z';
-
-async function fraunces(): Promise<ArrayBuffer | null> {
-  try {
-    // Google serves a TTF (which the image renderer can read) to a plain request
-    const css = await (
-      await fetch('https://fonts.googleapis.com/css2?family=Fraunces:wght@900', {
-        signal: AbortSignal.timeout(5000),
-      })
-    ).text();
-    const url = css.match(/url\((https:[^)]+\.ttf)\)/)?.[1];
-    if (!url) return null;
-    return await (await fetch(url, { signal: AbortSignal.timeout(5000) })).arrayBuffer();
-  } catch (error) {
-    console.error('[Halloween] Share image font failed, using the default:', error);
-    return null;
-  }
-}
 
 export default async function Image() {
   const today = getTodayStringEastern();

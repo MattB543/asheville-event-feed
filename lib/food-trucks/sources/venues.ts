@@ -14,7 +14,8 @@
 import type { RawStop, StopSource } from '../types';
 import { elfsight, googleCalendar, tribe, type Reader } from './calendarFeeds';
 import { fetchText } from './fetch';
-import { cleanTruckName, isRealDate } from './parse';
+import { isRealDate } from '../hours';
+import { cleanTruckName } from './parse';
 import {
   findTurguaPosts,
   readBurningBlush,

@@ -368,6 +368,14 @@ the live database 2026-12-21). `source` is a key from
 `lib/food-trucks/sources/`; a good read of a source replaces its own rows from today on, so past rows
 stay. The trucks and places themselves are committed JSON, not tables. See "Food trucks".
 
+### `food_truck_logos` Table
+
+One row per picture the weekly logo check found for a truck (migration
+`drizzle/0033_food_truck_logos.sql`): `status` is `pending` | `approved` | `rejected` | `replaced`
+(an approved one a newer approval took over), `look` an 8x8 fingerprint so the check never offers
+a picture it has seen, and `image` the 480px WebP itself, served at
+`/food-trucks/logos/<id>.webp` while pending or approved. See "Food trucks".
+
 ### Row Level Security (RLS)
 
 RLS is enabled on all tables. Supabase's "RLS auto-enable trigger" is active, so new tables will have RLS enabled automatically. All database writes from the app go through server-side Drizzle ORM using `DATABASE_URL` (the `postgres` role), which bypasses RLS. RLS policies only govern access via Supabase's PostgREST API (the `anon` and `authenticated` roles exposed by the client-side anon key).
@@ -406,6 +414,7 @@ RLS is enabled on all tables. Supabase's "RLS auto-enable trigger" is active, so
 | `camp_views`          | —                    | —                                                 |
 | `camp_calendars`      | —                    | —                                                 |
 | `food_truck_stops`    | —                    | —                                                 |
+| `food_truck_logos`    | —                    | —                                                 |
 
 "Own" means the policy restricts access to rows where `user_id = auth.uid()` (or `profile_id` belongs to the user for `matching_answers`).
 
@@ -450,21 +459,22 @@ The burst tests never showed that, only unanswered queries.
 
 ### Cron Jobs (require `Authorization: Bearer {CRON_SECRET}`)
 
-| Route                     | Schedule                | Purpose                                                                              |
-| ------------------------- | ----------------------- | ------------------------------------------------------------------------------------ |
-| `/api/cron/scrape`        | Every 6h at :00         | Scrape all sources, upsert to DB, rule-based dedup                                   |
-| `/api/cron/verify`        | Every 3h at :05         | Verify events missing data via Jina + AI (30/run)                                    |
-| `/api/cron/ai`            | Every 3h at :20         | AI tagging, summaries, embeddings, image generation                                  |
-| `/api/cron/cleanup`       | 8x daily                | Dead URLs (soft-delete), non-NC, cancelled, duplicates                               |
-| `/api/cron/dedup`         | Daily 4 AM ET           | AI semantic dedup of Top Events (score ≥15) over next 30 days                        |
-| `/api/cron/email-digest`  | Daily 7 AM ET           | Send daily/weekly email digests to subscribers                                       |
-| `/api/cron/top30-weekly`  | Fri 11 AM ET            | Weekly Top 30 email                                                                  |
-| `/api/cron/top30-rank`    | Daily 08:45 UTC         | Rank the Meet people and Asheville weird lists head to head (AI)                     |
-| `/api/cron/playlist`      | Sun 7 AM ET             | Rebuild the weekly Spotify playlist (`?dryRun=1` to preview)                         |
-| `/api/cron/news-scrape`   | Every 3h at :40         | Local news: fetch sources + full text into `news_articles`                           |
-| `/api/cron/news-ai`       | Every 3h at :55         | Local news: enrich, cluster into stories, Top + daily summary                        |
-| `/api/cron/camps-refresh` | Daily 08:15 UTC         | Camps: re-read due providers, re-extract changed ones, import, sync camp feed events |
-| `/api/cron/food-trucks`   | 09:10, 15:10, 21:10 UTC | Food trucks: re-read every calendar into `food_truck_stops`                          |
+| Route                        | Schedule                | Purpose                                                                              |
+| ---------------------------- | ----------------------- | ------------------------------------------------------------------------------------ |
+| `/api/cron/scrape`           | Every 6h at :00         | Scrape all sources, upsert to DB, rule-based dedup                                   |
+| `/api/cron/verify`           | Every 3h at :05         | Verify events missing data via Jina + AI (30/run)                                    |
+| `/api/cron/ai`               | Every 3h at :20         | AI tagging, summaries, embeddings, image generation                                  |
+| `/api/cron/cleanup`          | 8x daily                | Dead URLs (soft-delete), non-NC, cancelled, duplicates                               |
+| `/api/cron/dedup`            | Daily 4 AM ET           | AI semantic dedup of Top Events (score ≥15) over next 30 days                        |
+| `/api/cron/email-digest`     | Daily 7 AM ET           | Send daily/weekly email digests to subscribers                                       |
+| `/api/cron/top30-weekly`     | Fri 11 AM ET            | Weekly Top 30 email                                                                  |
+| `/api/cron/top30-rank`       | Daily 08:45 UTC         | Rank the Meet people and Asheville weird lists head to head (AI)                     |
+| `/api/cron/playlist`         | Sun 7 AM ET             | Rebuild the weekly Spotify playlist (`?dryRun=1` to preview)                         |
+| `/api/cron/news-scrape`      | Every 3h at :40         | Local news: fetch sources + full text into `news_articles`                           |
+| `/api/cron/news-ai`          | Every 3h at :55         | Local news: enrich, cluster into stories, Top + daily summary                        |
+| `/api/cron/camps-refresh`    | Daily 08:15 UTC         | Camps: re-read due providers, re-extract changed ones, import, sync camp feed events |
+| `/api/cron/food-trucks`      | 09:10, 15:10, 21:10 UTC | Food trucks: re-read every calendar into `food_truck_stops`                          |
+| `/api/cron/food-truck-logos` | Mon 14:00 UTC           | Food trucks: add new or changed truck logos for the admins to approve                |
 
 Every cron run (prod and local) is recorded in the `cron_job_runs` table (`job_name`, `status`, `duration_ms`, `result` stats). This is the only durable record — Vercel keeps runtime logs for only a day on this plan (Pro; an hour on Hobby), so console output is useless for after-the-fact auditing.
 
@@ -662,16 +672,17 @@ day of its first showing that passes the date filter, not its first start date.
 
 ### Admin APIs (require an admin)
 
-| Route                        | Method | Purpose                                                  |
-| ---------------------------- | ------ | -------------------------------------------------------- |
-| `/api/admin/event/score`     | POST   | Set/clear event score overrides                          |
-| `/api/admin/curator/verify`  | POST   | Verify a curator profile                                 |
-| `/api/posters/[id]/moderate` | POST   | Approve or deny a poster upload                          |
-| `/api/admin/plan-signatures` | POST   | Approve/reject a public `/plan` signature                |
-| `/api/admin/camps`           | POST   | Confirm (at a card hash; 409 if changed), hide, fix, pin |
-| `/api/admin/events`          | POST   | Edit, hide/show, poster or undo edits on one event       |
-| `/api/admin/season-picks`    | POST   | Hand edits to a holiday page                             |
-| `/api/admin/seasons`         | POST   | A season's dates and banner, or reset to the defaults    |
+| Route                         | Method | Purpose                                                  |
+| ----------------------------- | ------ | -------------------------------------------------------- |
+| `/api/admin/event/score`      | POST   | Set/clear event score overrides                          |
+| `/api/admin/curator/verify`   | POST   | Verify a curator profile                                 |
+| `/api/posters/[id]/moderate`  | POST   | Approve or deny a poster upload                          |
+| `/api/admin/plan-signatures`  | POST   | Approve/reject a public `/plan` signature                |
+| `/api/admin/camps`            | POST   | Confirm (at a card hash; 409 if changed), hide, fix, pin |
+| `/api/admin/events`           | POST   | Edit, hide/show, poster or undo edits on one event       |
+| `/api/admin/season-picks`     | POST   | Hand edits to a holiday page                             |
+| `/api/admin/seasons`          | POST   | A season's dates and banner, or reset to the defaults    |
+| `/api/admin/food-truck-logos` | POST   | Approve or reject a food truck logo                      |
 
 There is one admin level: everyone listed in `SUPER_ADMIN` (comma-separated user
 IDs; `isAdmin` in `lib/utils/admin.ts`) gets every admin tool.
@@ -1067,13 +1078,29 @@ links here (a rotating tab, see Group Directory's header note).
 - **Private bookings must never show.** Trucks' calendars mix them in with public stops, so
   `publicPlace` / `isPublicStop` in `parse.ts` keep only known places and names that read as public.
   A public place it drops needs an entry in `places.json`.
-- **"Not here every week"** is the board at the top, Matt's call (2026-12-20): lead with trucks that
-  come seldom, not the regulars. It shows trucks with a `rare` phrase in `trucks.json` that have a stop
-  within 15 miles of Pack Square, and drops one with more than 3 such days in the next 30
-  (`components/food-trucks/rare.ts`). The phrases were set by hand from visits since late September
-  (regulars had about 9 or more days, these 7 or fewer), most counts being minimums. Trucks parked at a
-  usual spot come last. The day buttons count them too, except on holidays; "roaming" is the trucks
-  with a stop that day.
+- **The day's list** is one card per truck, nearest first. It sorts from downtown until the visitor
+  picks a place or taps "Use my location"; the page never asks for their location by itself (Matt,
+  2026-12-22). On a holiday (`isHoliday`) only posted stops count: trucks we know just the usual
+  hours of are listed separately under the count ("Holiday: check first"), and those hours are never
+  given as a truck's next day out. A search also finds trucks by the stops they have on other days,
+  and one that matches only by a place keeps just the stops there.
+  Every truck opens a popup, with nothing posted too.
+- **"Passing through"** lists the trucks that come seldom, below the day's list. They led the page
+  until 2026-12-22, when Matt was fine with leaving them lower. It shows trucks with a `rare` phrase
+  in `trucks.json` that have a stop within 15 miles of Pack Square, and drops one with more than 3
+  such days in the next 30 (`components/food-trucks/rare.ts`). The phrases were set by hand from visits
+  since late September (regulars had about 9 or more days, these 7 or fewer), most counts being
+  minimums.
+- **Logos**: each Monday `/api/cron/food-truck-logos` looks at every truck's Facebook picture, else its
+  Instagram one, else its website's share image or logo, and adds any it hasn't seen for that truck
+  (approved or rejected) to `food_truck_logos` as waiting, the first run included. It names them in
+  Slack. Admins approve or reject them at `/admin/food-truck-logos`, which shows a truck's current
+  logo beside the new one; a truck shows its approved logo and otherwise a picture of its food. Some
+  finds are wrong (3 of 79 on 2026-12-22), so look at each. `npm run food-trucks:logos` runs the same
+  check: `-- --dry-run` prints what it finds and uses no database, `--only <key,...>` takes just those
+  trucks, and a database that isn't local needs `--live`. A run that can't read any picture, or
+  can't add any it found, fails. The Instagram pictures count against the same hourly limit as the
+  schedules below, so don't run it by hand in the hour before the food trucks cron.
 - **Small text under a truck stays on one line** (Matt, 2026-12-21): `rare`, `note` and `serves` have
   length limits, checked in `lib/food-trucks/directory.test.ts`.
 - **Not read**: Highland Brewing answers 403 and fails every run, so its stops come only from trucks that

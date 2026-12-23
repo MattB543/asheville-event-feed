@@ -27,7 +27,7 @@ const TODAY = '2026-12-20';
 const now = (time: string) => ({ date: TODAY, time });
 const tampa = truck('tampa', 'Usually in Dillsboro');
 const rare = (stops: TruckStop[], trucks = [tampa]) =>
-  rareTrucks({ trucks, stops, updatedAt: null }, TODAY);
+  rareTrucks({ trucks, stops, updatedAt: null, logos: {} }, TODAY);
 
 describe('rareTrucks', () => {
   it('keeps only marked trucks, with their stops within 15 miles', () => {
@@ -74,10 +74,9 @@ describe('nextVisits', () => {
     nextVisits(trucks, rare(stops, trucks), now(time)).map((visit) => [
       visit.truck.key,
       visit.stop.date,
-      visit.also,
     ]);
 
-  it("gives each truck's next stop, soonest first, and the day it's back", () => {
+  it("gives each truck's next stop, soonest first", () => {
     const stops = [
       stop('tampa', '2026-12-20'),
       stop('other', '2026-12-26'),
@@ -85,13 +84,13 @@ describe('nextVisits', () => {
       stop('tampa', '2026-12-27', ASHEVILLE, '17:00', '20:00'),
     ];
     expect(visits(stops, '14:00')).toEqual([
-      ['tampa', '2026-12-20', '2026-12-27'],
-      ['other', '2026-12-26', null],
+      ['tampa', '2026-12-20'],
+      ['other', '2026-12-26'],
     ]);
     // Today's is over
     expect(visits(stops, '15:00')).toEqual([
-      ['other', '2026-12-26', null],
-      ['tampa', '2026-12-27', null],
+      ['other', '2026-12-26'],
+      ['tampa', '2026-12-27'],
     ]);
   });
 });

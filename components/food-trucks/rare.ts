@@ -10,6 +10,10 @@ function inAsheville({ lat, lng }: TruckStop['place']): boolean {
   return Math.hypot((lat - 35.5951) * 69, (lng + 82.5515) * 56.2) <= 15;
 }
 
+/** The rare label's tooltip: the truck's own reason, then what rare means here */
+export const rareTip = (truck: FoodTruck | null) =>
+  `${truck?.rare ? `${truck.rare}. ` : ''}In the Asheville area 3 days or fewer in the next month.`;
+
 /** What counts as rare: marked so in the directory, and in the area on 3 of the next 30 days at most */
 export function rareTrucks({ trucks, stops }: FoodTrucksData, today: string): RareTrucks {
   const rare: RareTrucks = new Map();
@@ -30,19 +34,16 @@ export const isRareVisit = (rare: RareTrucks, stop: TruckStop) =>
 export interface RareVisit {
   truck: FoodTruck;
   stop: TruckStop;
-  /** The next day it's back after that */
-  also: string | null;
 }
 
 /** Each rare truck's next visit, soonest first */
 export function nextVisits(trucks: FoodTruck[], rare: RareTrucks, now: EasternNow): RareVisit[] {
   return trucks
     .flatMap((truck) => {
-      const [stop, ...rest] = (rare.get(truck.key) ?? []).filter(
+      const stop = (rare.get(truck.key) ?? []).find(
         (visit) => isStopOpenNow(visit, now) || (visit.date >= now.date && !isOver(visit, now))
       );
-      const also = rest.find((visit) => visit.date > stop.date)?.date ?? null;
-      return stop ? [{ truck, stop, also }] : [];
+      return stop ? [{ truck, stop }] : [];
     })
     .sort(
       (a, b) =>

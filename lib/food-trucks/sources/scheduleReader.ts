@@ -5,16 +5,9 @@
 
 import { claudeChatCompletion, parseJsonFromModel } from '@/lib/ai/provider-clients';
 import { FOOD_TRUCK_PLACES } from '../directory';
-import { weekdayOf } from '../hours';
+import { isRealDate, weekdayOf } from '../hours';
 import { normalizeName, placeMatcher } from '../match';
-import {
-  clockTime,
-  isPublicPlace,
-  isPublicStop,
-  isRealDate,
-  weekdayNumber,
-  type ReadRange,
-} from './parse';
+import { clockTime, isPublicPlace, isPublicStop, weekdayNumber, type ReadRange } from './parse';
 import type { TruckStop } from './truckFeeds';
 
 export interface ScheduleContent {

@@ -534,6 +534,14 @@ const SYSTEM_SCOPE =
  */
 const PUBLIC_AUDIENCES = new Set<Audience>(['public', 'lottery']);
 
+/** Whose opening it is when the directory's card leads with one that isn't public. */
+const OPENS_FOR: Partial<Record<Audience, string>> = {
+  member: 'members',
+  returning: 'returning campers',
+  resident: 'residents',
+  early_bird: 'early birds',
+};
+
 const SOON_DAYS = 14;
 const MAX_DETAILS = 3;
 
@@ -548,10 +556,10 @@ const MAX_DETAILS = 3;
  * nothing said since, is history ("Registration opened Jan 10").
  *
  * `earliestOpening` (the directory's cards, Matt's call): the opening that leads is the earliest
- * still ahead for anyone, members, returning campers and 'other' families (staff, scholarship ...)
- * included, named without its audience ("Registration opens Jan 5, 2027" for a returning-camper
- * date); the sort and the "opens within 14 days" filter go by it too. The camp page keeps the
- * public one and lists each audience's in its own words.
+ * still ahead for the public, members, returning campers, residents or early birds, and says whose
+ * it is ("Opens Jan 5, 2027 for returning campers"); the sort and the "opens within 14
+ * days" filter go by it too. The camp page leads with the public one. Neither leads with a date for
+ * 'other' families (scholarships, staff ...).
  */
 export function registrationLine(
   card: CampListCard,
@@ -559,12 +567,11 @@ export function registrationLine(
   now: Date,
   { earliestOpening = false }: { earliestOpening?: boolean } = {}
 ): RegistrationLine {
-  // A date for 'other' families (scholarships, staff ...) needs the camp's wording, which the
-  // directory's cards don't carry: the camp page lists it. Only the earliest opening counts it.
-  const season = card.registration
-    .filter((milestone) => milestone.year === TARGET_SEASON)
+  // A date for 'other' families (scholarships, staff ...) isn't registration for the camp: the
+  // camp page lists it, in the camp's words.
+  const current = card.registration
+    .filter((milestone) => milestone.year === TARGET_SEASON && milestone.audience !== 'other')
     .sort(byMilestoneDate);
-  const current = season.filter((milestone) => milestone.audience !== 'other');
   const past = (milestone: CampListMilestone) => now >= upcomingUntil(milestone);
   const isPublic = (milestone: CampListMilestone) => PUBLIC_AUDIENCES.has(milestone.audience);
   const isEnd = (milestone: CampListMilestone) =>
@@ -577,11 +584,9 @@ export function registrationLine(
   const lastOpened = publicDates
     .filter((milestone) => milestone.kind === 'opens' && past(milestone))
     .at(-1);
-  const nextOpen = (
-    earliestOpening
-      ? season.filter((milestone) => milestone.certainty === 'announced')
-      : publicDates
-  ).find((milestone) => milestone.kind === 'opens' && !past(milestone));
+  const nextOpen = (earliestOpening ? announced : publicDates).find(
+    (milestone) => milestone.kind === 'opens' && !past(milestone)
+  );
   const nextEnd = publicDates.find((milestone) => isEnd(milestone) && !past(milestone));
   // Where the public dates passed so far leave registration, in order: an opening opens it, a close
   // closes it, and a deadline closes it only when no later end is ahead (an early-bird deadline
@@ -706,13 +711,14 @@ export function registrationLine(
       (Date.parse(`${nextOpen.date}T00:00:00Z`) -
         Date.parse(`${getDateStringEastern(now)}T00:00:00Z`)) /
       86400000;
-    // A members' or returning campers' date named as plain registration (lottery keeps its name)
-    const lead: CampListMilestone = isPublic(nextOpen)
-      ? nextOpen
-      : { ...nextOpen, audience: 'public' };
+    // The date first: the card cuts this line short on a phone
+    const who = OPENS_FOR[nextOpen.audience];
+    const lead = who
+      ? { ...say(nextOpen), text: `Opens ${milestoneWhen(nextOpen)} for ${who}` }
+      : say(nextOpen);
     return {
       tone: 'upcoming',
-      ...headline(say(lead)),
+      ...headline(lead),
       details: details([nextOpen]),
       sortDate: nextOpen.date,
       status: days <= SOON_DAYS ? 'soon' : 'later',

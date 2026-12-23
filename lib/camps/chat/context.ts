@@ -207,7 +207,7 @@ export function directoryContext(query: string): DirectoryContext {
         );
       } else if (registration === 'soon') {
         notes.push(
-          "The registration filter goes by the earliest opening for anyone, which may be members' or returning campers' date."
+          "The registration filter goes by the earliest opening, which may be members' or returning campers' date."
         );
       }
     } else notes.push('Ignored an unrecognized registration filter in the directory link.');

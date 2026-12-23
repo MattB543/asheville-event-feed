@@ -1699,7 +1699,7 @@ function directoryTests() {
     }),
     NOW
   );
-  assert.equal(celo.registration.text, 'Registration opens Jan 5, 2027');
+  assert.equal(celo.registration.text, 'Opens Jan 5, 2027 for returning campers');
   assert.deepEqual(
     celo.reminders.map((date) => [date.audience, date.label]),
     [
@@ -1727,6 +1727,8 @@ function directoryTests() {
     scholarship.reminders.map((date) => date.label),
     ['Scholarship applications open (Jan 3)', 'Public registration opens Jan 15']
   );
+  // ... but never leads the card, or counts as an opening
+  assert.equal(scholarship.registration.text, 'Registration opens Jan 15, 2027');
 }
 
 // ---------------------------------------------------------------------------

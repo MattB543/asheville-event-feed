@@ -105,7 +105,11 @@ function Tabs({ activeTab, query }: EventTabSwitcherProps & { query: string }) {
     // Below sm the padding is 6px and the text 13px so five tabs, "Disaster Plan" the
     // widest, fit a 360px phone without wrapping (334 of its 336px).
     // The partner banner (public/embed/banner.js) keeps its own copy of these links
-    <nav className="flex items-center sm:gap-1 whitespace-nowrap" aria-label="Event feed tabs">
+    <nav
+      // Below sm the tabs spread across the row, using whatever room the phone has
+      className="flex items-center justify-between whitespace-nowrap sm:justify-start sm:gap-1"
+      aria-label="Event feed tabs"
+    >
       <EventsMenu
         activeTab={activeTab}
         allHref={buildTabUrl('all')}

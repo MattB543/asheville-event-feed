@@ -5,6 +5,7 @@ import {
   CalendarDays,
   Heart,
   LifeBuoy,
+  Mail,
   Music,
   Tent,
   Trophy,
@@ -17,6 +18,7 @@ import { useSearchParams } from 'next/navigation';
 import IntentLink from '@/components/IntentLink';
 import HeaderMenu, { type HeaderMenuItem } from '@/components/HeaderMenu';
 import { useSeasonalMenuItem } from '@/components/seasonal/SeasonalLinks';
+import { useEmailOffer } from '@/components/emails/EmailOffer';
 
 export type HeaderTab =
   | 'all'
@@ -207,7 +209,11 @@ function EventsMenu({
     { href: '/groups', label: 'Groups', icon: Users, active: activeTab === 'groups' },
   ];
   const seasonal = useSeasonalMenuItem();
+  const offer = useEmailOffer();
   if (seasonal) items.push({ ...seasonal, active: false });
+  if (offer.alerts) {
+    items.push({ href: '/emails', label: 'Email alerts', icon: Mail, active: false });
+  }
 
   return (
     <HeaderMenu

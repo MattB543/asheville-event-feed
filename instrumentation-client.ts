@@ -1,17 +1,5 @@
-import posthog from 'posthog-js';
+import { startAnalytics } from '@/lib/posthog/browser';
 
-// Local setups have no key; skip analytics rather than log an error on every page
-if (process.env.NEXT_PUBLIC_POSTHOG_KEY) {
-  posthog.init(process.env.NEXT_PUBLIC_POSTHOG_KEY, {
-    api_host: '/avl-data',
-    ui_host: 'https://us.posthog.com',
-    person_profiles: 'identified_only',
-    // Clicks between our own pages too; `true` counts only full page loads. Opening an event's
-    // preview changes the address, so it counts as a view of that event.
-    capture_pageview: 'history_change',
-    capture_pageleave: true,
-    // Uncaught browser errors and unhandled promise rejections, for PostHog
-    // error tracking. Set here so it doesn't depend on the project's toggle.
-    capture_exceptions: true,
-  });
-}
+// The links in our emails carry a private token, and PostHog records page addresses. That page
+// starts it itself once the token is out of the address (components/emails/ManageEmails.tsx).
+if (!(window.location.pathname === '/emails/manage' && window.location.search)) startAnalytics();

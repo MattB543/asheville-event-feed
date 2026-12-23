@@ -1162,26 +1162,31 @@ email, which still go to accounts.
 - **Off until set up**: `emailOffer()` in `lib/config/env.ts`. The root layout reads it once and hands it to
   the client, so pages pick a change up on the next deploy.
 - **Confirming**: nothing is sent for an alert until the owner of the address taps the link. **No GET ever
-  confirms, stops or deletes anything**: mail scanners open links. The page POSTs when it loads. The browser that
-  confirmed remembers the address and token, so its later alerts go on at once.
+  confirms, stops or deletes anything**: mail scanners open links. The page POSTs when it loads. The link
+  carries the time its email was written (`confirm=<ms>`) and turns on only what was asked for by then, so
+  nobody can slip an alert in behind it. The browser that confirmed remembers the address and token, so its later
+  alerts go on at once; signing out forgets them.
 - **Privacy**: an address never goes in a URL, a log, an error or PostHog, and the sign-up answer is the same
   whether or not the address is known. The token is in the emailed link, so PostHog doesn't start on
-  `/emails/manage` until the page has taken it out of the address bar (`lib/posthog/browser.ts`). Database
+  `/emails/manage` until the page has taken it out of the address bar (`instrumentation-client.ts`), and the
+  header's links there drop the query. Database
   errors go through `withoutQueryValues` before they are logged.
 - **What counts as new** (`lib/emails/match.ts`): listed since the alert was made, not sent for it before, and
   not another date of a series already listed (same title and same organizer or venue, starting within 180
   days of each other). Never "created since the last run":
   tags are written hours after an event is saved. Matching uses the feed's own client-side filter code
-  and the default spam filter.
+  and the default spam filter, once per distinct set of filters, and leaves out events that run daily, as the feed does.
 - **Never twice** (`lib/emails/send.ts`): a person's day and the events are written in one transaction before the
   email is sent. A run that dies in between costs that person one email. Everything for one person is
-  one message, and an event is shown in it once (the Top 30 list aside).
+  one message, and an event is shown in it once (the Top 30 list aside). People go in a new order each day.
+  A run stops when Postmark refuses or doesn't answer five in a row, and is recorded as failed then or when
+  most emails failed.
 - **The Thursday email** (`picks.ts`, `thursday.ts`): Thursday 5 PM to Sunday, drawn in turn from the three Top 30
   lists. Only events with a real description, a start time and a place. Events and titles used before are
   left out; fewer than three picks means no Thursday email. Admins drop picks at `/admin/emails` (stored in
   `season_picks` under `thursday-<date>`).
 - **Local and tests**: with `EMAIL_OUTBOX_DIR` set (ignored on Vercel) `sendOnStream` writes each email to a JSON
-  file and calls nothing. `npm run test:browser` uses it, with made-up Postmark values.
+  file and calls nothing. With `TEST_DATABASE_URL` set it is always on, whatever `.env` says.
 
 ### Local News (`/news`)
 

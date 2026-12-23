@@ -39,9 +39,10 @@ export default function EmailSignup({
   const [website, setWebsite] = useState('');
   const id = useId();
 
-  useEffect(() => setRemembered(readIdentity()?.email ?? ''), []);
-  // The address they last confirmed here, or their account's, until they type another
-  const email = typed ?? (remembered || user?.email || '');
+  // Read again when they sign in or out: signing out forgets it
+  useEffect(() => setRemembered(readIdentity()?.email ?? ''), [user]);
+  // Their account's address, or the one last confirmed here, until they type another
+  const email = typed ?? (user?.email || remembered);
 
   const alerts = requests.map((request) => {
     const label = describeRequest(request);

@@ -45,6 +45,10 @@ const join = (
   }: { email?: string; ip?: string; token?: string } = {}
 ) => signUp({ email, requests, place: 'feed', ip, token }, send);
 
+const confirm = (token: string, until = new Date()) => confirmAlerts(token, until, lift);
+/** The time in the link of the latest confirmation email. */
+const linkTime = () => new Date(Number(/&confirm=(\d+)/.exec(send.mock.lastCall![1].textBody)![1]));
+
 async function person(email = 'pat@example.com') {
   const [row] = await db.select().from(emailSubscribers).where(eq(emailSubscribers.email, email));
   return row;
@@ -97,18 +101,63 @@ describe('signing up', () => {
     const [to, email] = send.mock.calls[0];
     expect(to).toBe('pat@example.com');
     expect(email.textBody).toContain('- Trivia');
-    expect(email.textBody).toContain(`/emails/manage?t=${token}&confirm=1`);
+    expect(email.textBody).toContain(`/emails/manage?t=${token}&confirm=${linkTime().getTime()}`);
     expect(`${email.htmlBody}${email.textBody}`).not.toContain('pat@example.com');
 
-    await confirmAlerts(token, lift);
+    await confirm(token);
     expect((await person()).status).toBe('confirmed');
     expect(await alerts()).toEqual(['*Anything at The Grey Eagle', '*Trivia']);
     expect(lift).not.toHaveBeenCalled();
   });
 
+  it('turns on only what the email with that link listed', async () => {
+    await join([TRIVIA, EAGLE]);
+    const first = linkTime();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    // Someone else types the address in: one more alert, and another frequency for one of them
+    await join([word('jazz'), { ...TRIVIA, frequency: 'daily' }], { ip: '10.0.0.2' });
+    const second = linkTime();
+    const { token } = await person();
+
+    await confirm(token, first);
+    expect(await alerts()).toEqual([
+      '*Anything at The Grey Eagle',
+      'Events matching “jazz”',
+      'Trivia',
+    ]);
+    await confirm(token, second);
+    expect((await alerts()).every((label) => label.startsWith('*'))).toBe(true);
+  });
+
+  it('treats the same alert asked for twice at once as one, known address or not', async () => {
+    expect(await join([TRIVIA, TRIVIA])).toBe('check-email');
+    await confirm((await person()).token);
+    expect(await join([TRIVIA, TRIVIA])).toBe('check-email');
+    expect(await alerts()).toEqual(['*Trivia']);
+  });
+
+  it('confirms nothing by itself when the address is deleted while its browser adds one', async () => {
+    await join([TRIVIA]);
+    const { token } = await person();
+    await confirm(token);
+    let joining: ReturnType<typeof join> | undefined;
+    await db.transaction(async (tx) => {
+      await tx.delete(emailSubscribers).where(eq(emailSubscribers.token, token));
+      // It still finds the person, then waits here for the deletion
+      joining = join([EAGLE], { token });
+      await vi.waitFor(async () => {
+        const waiting = await tx.execute(sql`SELECT 1 FROM pg_locks WHERE NOT granted`);
+        expect(waiting).toHaveLength(1);
+      }, 5000);
+    });
+    expect(await joining).toBe('check-email');
+    expect((await person()).status).toBe('pending');
+    expect(await alerts()).toEqual(['Anything at The Grey Eagle']);
+  });
+
   it('answers the same for an address that is already signed up, and changes nothing on it', async () => {
     await join([TRIVIA]);
-    await confirmAlerts((await person()).token, lift);
+    await confirm((await person()).token);
     // Someone else types the same address in, asking for another alert and a different frequency
     expect(await join([{ ...TRIVIA, frequency: 'daily' }, word('jazz')], { ip: '10.0.0.2' })).toBe(
       'check-email'
@@ -121,10 +170,10 @@ describe('signing up', () => {
 
   it('says so in the email when they already get it', async () => {
     await join([TRIVIA]);
-    await confirmAlerts((await person()).token, lift);
+    await confirm((await person()).token);
     expect(await join([TRIVIA])).toBe('check-email');
     expect(send.mock.calls[1][1].subject).toBe('You’re already signed up');
-    expect(send.mock.calls[1][1].htmlBody).not.toContain('confirm=1');
+    expect(send.mock.calls[1][1].htmlBody).not.toContain('confirm=');
   });
 
   it('adds at once from the browser that confirmed the address, and only that one', async () => {
@@ -132,7 +181,7 @@ describe('signing up', () => {
     const { token } = await person();
     // The token alone does nothing before it's confirmed
     expect(await join([word('jazz')], { token })).toBe('check-email');
-    await confirmAlerts(token, lift);
+    await confirm(token);
     expect(await join([EAGLE, { ...TRIVIA, frequency: 'daily' }], { token })).toBe('added');
     expect(await alerts()).toEqual([
       '*Anything at The Grey Eagle',
@@ -190,7 +239,7 @@ describe('limits', () => {
   it('keeps twenty alerts per address, newest first among the unconfirmed', async () => {
     await join(Array.from({ length: 18 }, (_, i) => word(`first ${i}`)));
     const { token } = await person();
-    await confirmAlerts(token, lift);
+    await confirm(token);
     // A stranger can't push out what the owner turned on
     await join([word('second a'), word('second b')], { ip: '10.0.3.1' });
     await join([word('third')], { ip: '10.0.3.2' });
@@ -199,7 +248,7 @@ describe('limits', () => {
     expect(labels.filter((label) => label.startsWith('*'))).toHaveLength(18);
     expect(labels).toContain('Events matching “third”');
 
-    await confirmAlerts(token, lift);
+    await confirm(token);
     expect(await join([word('one more')], { token })).toBe('full');
     expect(await alerts()).toHaveLength(20);
   });
@@ -209,7 +258,7 @@ describe('managing', () => {
   const start = async (...requests: AlertRequest[]) => {
     await join(requests);
     const { token } = await person();
-    await confirmAlerts(token, lift);
+    await confirm(token);
     return token;
   };
 
@@ -244,7 +293,7 @@ describe('managing', () => {
     await join([EAGLE]); // Asked for, not confirmed
     await stopAll(token);
     expect((await person()).status).toBe('unsubscribed');
-    await confirmAlerts(token, lift);
+    await confirm(token);
     expect((await person()).status).toBe('unsubscribed');
     expect(await alerts()).toEqual(['*Trivia']);
   });
@@ -266,7 +315,7 @@ describe('managing', () => {
     await stopAll(token);
     expect(await join([EAGLE])).toBe('check-email');
     expect((await person()).status).toBe('unsubscribed');
-    await confirmAlerts(token, lift);
+    await confirm(token);
     expect(await alerts()).toEqual(['*Anything at The Grey Eagle']);
     expect(lift).toHaveBeenCalledOnce();
   });
@@ -275,8 +324,8 @@ describe('managing', () => {
     const token = await start(TRIVIA);
     await stopAll(token);
     await join([TRIVIA]);
-    expect(send.mock.calls[1][1].htmlBody).toContain('confirm=1');
-    await confirmAlerts(token, lift);
+    expect(send.mock.calls[1][1].htmlBody).toContain('confirm=');
+    await confirm(token);
     expect((await person()).status).toBe('confirmed');
     expect(await alerts()).toEqual(['*Trivia']);
   });

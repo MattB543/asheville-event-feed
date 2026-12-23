@@ -138,12 +138,14 @@ ${rows}
 /** Sent when an address is signed up. Until its link is tapped, nothing else is. */
 export function confirmationEmail(options: {
   token: string;
+  /** When this was asked for. The link turns on nothing newer */
+  at: Date;
   /** What the link turns on. Empty when everything asked for is on already */
   waiting: string[];
   /** They have as many alerts as we allow, so what they just asked for wasn't added */
   full: boolean;
 }): Email {
-  const { token, waiting, full } = options;
+  const { token, at, waiting, full } = options;
   const url = manageUrl(token);
   const fullNote = full
     ? 'You already have 20 alerts, the most one address can have, so not everything you just asked for was added. Remove one to make room.'
@@ -163,7 +165,7 @@ export function confirmationEmail(options: {
     };
   }
 
-  const confirmUrl = `${url}&confirm=1`;
+  const confirmUrl = `${url}&confirm=${at.getTime()}`;
   const ignore =
     'Didn’t ask for this? Ignore it. Nothing else will be sent unless you tap the link.';
   return {
@@ -204,7 +206,11 @@ function subjectFor({ thursday, sections, top30 }: EmailContents): string {
   return `This week’s Top ${top30.length} in Asheville`;
 }
 
-const shorten = (text: string) => (text.length > 60 ? `${text.slice(0, 59).trimEnd()}…` : text);
+/** Text from a listing made fit for a subject: one line, not too long. */
+function shorten(text: string): string {
+  const line = text.replace(/[\s\p{Cc}]+/gu, ' ').trim();
+  return line.length > 60 ? `${line.slice(0, 59).trimEnd()}…` : line;
+}
 
 /** Everything one person gets that day, in one message. */
 export function digestEmail(contents: EmailContents, token: string): Email {

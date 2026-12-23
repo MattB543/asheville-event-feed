@@ -28,7 +28,10 @@ export default async function ManageEmailsPage() {
             Unsubscribe button.
           </p>
         </noscript>
-        <ManageEmails canAdd={emailOffer().alerts} />
+        {/* Keeps the address and what they asked for out of what PostHog records */}
+        <div className="ph-no-capture">
+          <ManageEmails canAdd={emailOffer().alerts} />
+        </div>
       </div>
       <footer className="bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800 mt-8 py-8 text-center text-sm text-gray-500 dark:text-gray-400">
         <FooterCredit />

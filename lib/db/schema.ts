@@ -1140,5 +1140,7 @@ export const emailAlertEvents = pgTable(
   },
   (table) => ({
     pk: primaryKey({ name: 'email_alert_events_pk', columns: [table.alertId, table.eventId] }),
+    // Deleting an event looks up its rows here
+    eventIdx: index('email_alert_events_event_id_idx').on(table.eventId),
   })
 );

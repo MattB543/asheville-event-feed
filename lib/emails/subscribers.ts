@@ -16,6 +16,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  lte,
   sql,
 } from 'drizzle-orm';
 import { emailOffer, env } from '@/lib/config/env';
@@ -69,6 +70,9 @@ function hashIp(ip: string): string {
  */
 export type SignupResult = 'check-email' | 'added' | 'full' | 'too-many' | 'not-sent';
 
+type Wanted = Pick<AlertRequest, 'kind' | 'filters'>;
+const isSame = (a: Wanted, b: Wanted) => a.kind === b.kind && isEqual(a.filters, b.filters);
+
 export async function signUp(
   input: {
     email: string;
@@ -81,13 +85,13 @@ export async function signUp(
   send: SendConfirmation = sendConfirmation
 ): Promise<SignupResult> {
   const ipHash = hashIp(input.ip);
+  const requests = input.requests.filter(
+    (request, i, all) => all.findIndex((other) => isSame(other, request)) === i
+  );
 
   const saved = await db.transaction(async (tx) => {
     // One sign-up at a time per connection, so a burst can't slip past the count
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${ipHash}, 0))`);
-    // Read once the wait is over, so no two sign-ups counted below share a time
-    const now = new Date();
-    const today = getDateStringEastern(now);
     const [known] = input.token
       ? await tx
           .select({ id: emailSubscribers.id })
@@ -108,7 +112,7 @@ export async function signUp(
         .where(
           and(
             eq(emailAlerts.ipHash, ipHash),
-            gt(emailAlerts.createdAt, new Date(now.getTime() - 60 * 60 * 1000))
+            gt(emailAlerts.createdAt, new Date(Date.now() - 60 * 60 * 1000))
           )
         );
       if (recent.signups >= MAX_SIGNUPS_AN_HOUR) return 'too-many' as const;
@@ -120,7 +124,6 @@ export async function signUp(
         email: input.email,
         token: randomBytes(32).toString('base64url'),
         signedUpOn: input.place,
-        createdAt: now,
       })
       // Changes nothing, but returns the row that is there and locks it until we're done
       .onConflictDoUpdate({
@@ -128,6 +131,11 @@ export async function signUp(
         set: { email: sql`excluded.email` },
       })
       .returning();
+    // Read with the row locked, so everything the email below lists was asked for by then
+    const now = new Date();
+    const today = getDateStringEastern(now);
+    // Not when the address was deleted or stopped since the look-up above
+    const isOwner = known?.id === person.id && person.status === 'confirmed';
 
     // Someone else may have typed this address in, so what its owner has turned on stays as it is
     // and only takes up room; alerts nobody confirmed give way to newer ones. While the person is
@@ -141,12 +149,10 @@ export async function signUp(
         : [];
     const room = Math.max(0, MAX_ALERTS - on.length);
     const wanted: AlertRequest[] = [];
-    for (const request of input.requests) {
-      const same = on.find(
-        (alert) => alert.kind === request.kind && isEqual(alert.filters, request.filters)
-      );
+    for (const request of requests) {
+      const same = on.find((alert) => isSame(alert as Wanted, request));
       if (!same) wanted.push(request);
-      else if (known && same.frequency !== request.frequency) {
+      else if (isOwner && same.frequency !== request.frequency) {
         await tx
           .update(emailAlerts)
           .set({ frequency: request.frequency })
@@ -166,7 +172,7 @@ export async function signUp(
             frequency: request.frequency,
             ipHash,
             createdAt: now,
-            confirmedAt: known ? now : null,
+            confirmedAt: isOwner ? now : null,
           }))
         )
         // Asked for before and never confirmed, or stopped since: ask again
@@ -197,7 +203,7 @@ export async function signUp(
     }
 
     const full = added.length < wanted.length;
-    if (known) return full ? ('full' as const) : ('added' as const);
+    if (isOwner) return full ? ('full' as const) : ('added' as const);
 
     const sentToday = person.confirmSentOn === today ? person.confirmSends : 0;
     if (sentToday >= MAX_CONFIRMATIONS_A_DAY) return 'check-email' as const;
@@ -205,7 +211,7 @@ export async function signUp(
       .update(emailSubscribers)
       .set({ confirmSentOn: today, confirmSends: sentToday + 1 })
       .where(eq(emailSubscribers.id, person.id));
-    return { token: person.token, waiting: waiting.map((alert) => alert.label), full };
+    return { token: person.token, at: now, waiting: waiting.map((alert) => alert.label), full };
   });
 
   if (typeof saved === 'string') return saved;
@@ -224,6 +230,7 @@ export interface ManageView {
     label: string;
     frequency: AlertFrequency;
     waiting: boolean; // Not confirmed yet
+    askedAt: number;
   }[];
 }
 
@@ -247,15 +254,21 @@ export async function loadManageView(token: string): Promise<ManageView | null> 
       label: alert.label,
       frequency: alert.frequency as AlertFrequency,
       waiting: alert.confirmedAt === null,
+      askedAt: alert.createdAt.getTime(),
     })),
   };
 }
 
 /**
- * Turn on everything this address was signed up for and hasn't confirmed. Does nothing when there
- * is nothing waiting, so an old confirmation link can't restart emails someone stopped.
+ * Turn on what was asked for up to `until`: when the confirmation email was written, so its link
+ * never turns on something it didn't list. Does nothing when none of that is waiting, so an old
+ * link can't restart emails someone stopped.
  */
-export async function confirmAlerts(token: string, lift = liftSuppression): Promise<void> {
+export async function confirmAlerts(
+  token: string,
+  until: Date,
+  lift = liftSuppression
+): Promise<void> {
   const restarted = await db.transaction(async (tx) => {
     const [person] = await tx
       .select()
@@ -264,10 +277,8 @@ export async function confirmAlerts(token: string, lift = liftSuppression): Prom
       .for('update');
     if (!person) return null;
     const mine = eq(emailAlerts.subscriberId, person.id);
-    const [waiting] = await tx
-      .select({ alerts: count() })
-      .from(emailAlerts)
-      .where(and(mine, isNull(emailAlerts.confirmedAt)));
+    const listed = and(mine, isNull(emailAlerts.confirmedAt), lte(emailAlerts.createdAt, until));
+    const [waiting] = await tx.select({ alerts: count() }).from(emailAlerts).where(listed);
     if (waiting.alerts === 0) return null;
 
     // Their emails had stopped, so only what they have just asked for comes back
@@ -276,10 +287,7 @@ export async function confirmAlerts(token: string, lift = liftSuppression): Prom
       await tx.delete(emailAlerts).where(and(mine, isNotNull(emailAlerts.confirmedAt)));
     }
     const now = new Date();
-    await tx
-      .update(emailAlerts)
-      .set({ confirmedAt: now })
-      .where(and(mine, isNull(emailAlerts.confirmedAt)));
+    await tx.update(emailAlerts).set({ confirmedAt: now }).where(listed);
     await tx
       .update(emailSubscribers)
       .set({ status: 'confirmed', confirmedAt: person.confirmedAt ?? now, unsubscribedAt: null })
@@ -307,7 +315,7 @@ export async function resumeAlerts(token: string, lift = liftSuppression): Promi
     await tx
       .update(emailAlerts)
       .set({ createdAt: new Date() })
-      .where(eq(emailAlerts.subscriberId, person.id));
+      .where(and(eq(emailAlerts.subscriberId, person.id), isNotNull(emailAlerts.confirmedAt)));
     return person.email;
   });
   await liftFor(restarted, lift);

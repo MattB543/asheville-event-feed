@@ -35,7 +35,7 @@ export function nextIssueDate(now = new Date()): string {
   const today = getDateStringEastern(now);
   const weekday = new Date(`${today}T12:00:00Z`).getUTCDay();
   const ahead = (4 - weekday + 7) % 7;
-  const sentToday = ahead === 0 && now.toISOString().slice(11, 16) >= '11:30';
+  const sentToday = ahead === 0 && now >= new Date(`${today}T11:30:00Z`);
   return addDaysToDateString(today, sentToday ? 7 : ahead);
 }
 

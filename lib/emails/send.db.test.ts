@@ -173,6 +173,44 @@ describe('the daily run', () => {
     expect(await run(WEDNESDAY)).toMatchObject({ sent: 0, nothingNew: 1 });
   });
 
+  it('leaves out what runs every day, as the feed does', async () => {
+    await subscribe('pat@example.com', [TRIVIA]);
+    await list('Quiz Museum', { recurringType: 'daily' });
+    expect(await run(WEDNESDAY)).toMatchObject({ sent: 0, nothingNew: 1 });
+  });
+
+  it('keeps a title with line breaks on one subject line', async () => {
+    await subscribe('pat@example.com', [TRIVIA]);
+    await list('Quiz\r\nBcc: x\u0007  Night');
+    await run(WEDNESDAY);
+    expect(last().subject).toBe('New: Quiz Bcc: x Night');
+  });
+
+  it('writes down more events than one statement can hold', async () => {
+    const tags = Array.from({ length: 8 }, (_, i) => `Tag ${i}`);
+    await subscribe(
+      'pat@example.com',
+      tags.map((tag) => ({ filters: { tagsInclude: [tag] }, label: tag }))
+    );
+    const { id, ...sample } = await list('Quiz One', { tags });
+    await db.delete(events).where(eq(events.id, id));
+    for (let i = 0; i < 6; i++) {
+      await db.insert(events).values(
+        Array.from({ length: 500 }, (_, j) => {
+          const n = i * 500 + j;
+          return {
+            ...sample,
+            title: `Quiz ${n}`,
+            sourceId: `n${n}`,
+            url: `https://example.com/n${n}`,
+          };
+        })
+      );
+    }
+    expect(await run(WEDNESDAY)).toMatchObject({ sent: 1 });
+    expect(await db.$count(emailAlertEvents)).toBe(24_000);
+  });
+
   it('sends weekly alerts on Thursday, together with the daily ones', async () => {
     await subscribe('pat@example.com', [
       { ...TRIVIA, frequency: 'weekly' },
@@ -289,11 +327,48 @@ describe('never twice', () => {
     expect(await run(WEDNESDAY)).toMatchObject({
       refused: 5,
       leftOver: 7,
-      problem: 'Postmark refused 5 emails in a row',
+      problem: 'Postmark failed 5 times in a row',
     });
     expect(await db.select().from(emailAlertEvents)).toHaveLength(0);
     post.mockResolvedValue('sent');
     expect(await run(WEDNESDAY)).toMatchObject({ due: 12, sent: 12 });
+  });
+
+  it('leaves a later day’s claim alone when a refusal comes in late', async () => {
+    const person = await subscribe('pat@example.com', [TRIVIA]);
+    await list('Quiz One');
+    const later = addDaysToDateString(issue, 3);
+    post.mockImplementationOnce(async () => {
+      await db
+        .update(emailSubscribers)
+        .set({ lastSentOn: later })
+        .where(eq(emailSubscribers.id, person.id));
+      return 'refused';
+    });
+    expect(await run(WEDNESDAY)).toMatchObject({ refused: 1 });
+    expect((await db.select().from(emailSubscribers))[0].lastSentOn).toBe(later);
+  });
+
+  it('is a failed run when most of it didn’t go out', async () => {
+    for (let i = 0; i < 3; i++) await subscribe(`person${i}@example.com`, [TRIVIA]);
+    await list('Quiz One');
+    // Only the claim writes this column
+    await db.execute(sql`ALTER TABLE email_alert_events RENAME COLUMN sent_at TO sent_gone`);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(await run(WEDNESDAY)).toMatchObject({
+        failed: 3,
+        skipped: 0,
+        problem: '3 of 3 emails failed',
+      });
+    } finally {
+      logged.mockRestore();
+      await db.execute(sql`ALTER TABLE email_alert_events RENAME COLUMN sent_gone TO sent_at`);
+    }
+    post.mockResolvedValueOnce('unknown').mockResolvedValue('sent');
+    const next = await run(WEDNESDAY);
+    expect(next).toMatchObject({ sent: 2, unknown: 1 });
+    expect(next.problem).toBeUndefined();
   });
 
   it('marks an address Postmark gave up on and doesn’t try it again', async () => {
@@ -306,32 +381,38 @@ describe('never twice', () => {
     expect((await db.select().from(emailSubscribers))[0].status).toBe('bounced');
   });
 
-  it('respects someone who stops, or removes an alert, while it is running', async () => {
-    for (let i = 0; i < 5; i++) await subscribe(`person${i}@example.com`, [TRIVIA]);
-    // The first five go first: these two had one before
-    const stops = await subscribe('stops@example.com', [TRIVIA]);
-    const removes = await subscribe('removes@example.com', [TRIVIA]);
-    await db
-      .update(emailSubscribers)
-      .set({ lastSentOn: '2026-01-01' })
-      .where(sql`${emailSubscribers.email} IN ('stops@example.com', 'removes@example.com')`);
+  it('respects someone who stops, or removes or changes an alert, while it is running', async () => {
+    const people: Awaited<ReturnType<typeof subscribe>>[] = [];
+    for (let i = 0; i < 8; i++) people.push(await subscribe(`person${i}@example.com`, [TRIVIA]));
     await list('Quiz One');
+    // The order is new each day; whoever isn't in the first five has a change of mind meanwhile
+    const inOrder = await db
+      .select({ id: emailSubscribers.id })
+      .from(emailSubscribers)
+      .orderBy(sql`md5(${emailSubscribers.id}::text || ${addDaysToDateString(issue, -1)}::text)`);
+    const [stops, removes, changes] = inOrder
+      .slice(5)
+      .map(({ id }) => people.find((person) => person.id === id)!);
+    const byPerson = (id: string) => eq(emailAlerts.subscriberId, id);
     post.mockImplementation(async (to) => {
       outbox.push({ to, subject: '', html: '', text: '', token: '' });
       await db
         .update(emailSubscribers)
         .set({ status: 'unsubscribed' })
         .where(eq(emailSubscribers.id, stops.id));
-      await db.delete(emailAlerts).where(eq(emailAlerts.subscriberId, removes.id));
+      await db.delete(emailAlerts).where(byPerson(removes.id));
+      await db.update(emailAlerts).set({ frequency: 'weekly' }).where(byPerson(changes.id));
       return 'sent';
     });
-    expect(await run(WEDNESDAY)).toMatchObject({ due: 7, sent: 5, skipped: 2 });
-    expect(outbox.map(({ to }) => to)).not.toContain('stops@example.com');
+    expect(await run(WEDNESDAY)).toMatchObject({ due: 8, sent: 5, skipped: 3 });
+    const sentTo = outbox.map(({ to }) => to);
+    for (const person of [stops, removes, changes]) expect(sentTo).not.toContain(person.email);
+    // Their day isn't used up either
     const [after] = await db
       .select()
       .from(emailSubscribers)
-      .where(eq(emailSubscribers.id, removes.id));
-    expect(after.lastSentOn).toBe('2026-01-01');
+      .where(eq(emailSubscribers.id, changes.id));
+    expect(after.lastSentOn).toBeNull();
   });
 });
 

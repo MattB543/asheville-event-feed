@@ -10,7 +10,8 @@ import { readIdentity, saveIdentity } from './emailIdentity';
 import FrequencySelect from './FrequencySelect';
 
 type Action =
-  | { action: 'view' | 'confirm' | 'stop' | 'resume' | 'delete' }
+  | { action: 'view' | 'stop' | 'resume' | 'delete' }
+  | { action: 'confirm'; until: number }
   | { action: 'remove'; alertId: string }
   | { action: 'frequency'; alertId: string; frequency: AlertFrequency };
 
@@ -39,7 +40,8 @@ export default function ManageEmails({ canAdd }: { canAdd: boolean }) {
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(false);
 
-  const run = useCallback(async (change: Action): Promise<boolean> => {
+  /** What they get after the change; undefined when it didn't go through. */
+  const run = useCallback(async (change: Action): Promise<ManageView | null | undefined> => {
     setBusy(true);
     setError('');
     try {
@@ -49,16 +51,16 @@ export default function ManageEmails({ canAdd }: { canAdd: boolean }) {
         body: JSON.stringify({ token: token.current, ...change }),
       });
       const body = (await response.json()) as { view?: ManageView | null };
-      if (!response.ok || body.view === undefined) return false;
+      if (!response.ok || body.view === undefined) return undefined;
       setView(body.view);
       if (body.view?.status === 'confirmed' && token.current) {
         saveIdentity({ email: body.view.email, token: token.current });
       }
       if (!body.view) saveIdentity(null);
       setState(change.action === 'delete' ? 'deleted' : body.view ? 'ready' : 'no-link');
-      return true;
+      return body.view;
     } catch {
-      return false;
+      return undefined;
     } finally {
       setBusy(false);
     }
@@ -67,8 +69,10 @@ export default function ManageEmails({ canAdd }: { canAdd: boolean }) {
   const open = useCallback(async () => {
     setState('loading');
     const { action } = opened.current;
-    if (!(await run(opened.current))) setState('failed');
-    else if (action === 'confirm') setNote(STARTED);
+    const now = await run(opened.current);
+    if (now === undefined) setState('failed');
+    // An old link may have had nothing left to turn on
+    else if (action === 'confirm' && now?.status === 'confirmed') setNote(STARTED);
     else if (action === 'stop') setNote(STOPPED);
   }, [run]);
 
@@ -76,9 +80,12 @@ export default function ManageEmails({ canAdd }: { canAdd: boolean }) {
     // Once: the token is gone from the address after this
     if (token.current) return;
     const params = new URLSearchParams(window.location.search);
-    token.current = params.get('t') ?? readIdentity()?.token ?? null;
-    if (params.has('confirm')) opened.current = { action: 'confirm' };
-    else if (params.has('stop')) opened.current = { action: 'stop' };
+    const linked = params.get('t');
+    token.current = linked ?? readIdentity()?.token ?? null;
+    // Only a whole link from one of their emails acts by itself, never a remembered address
+    if (linked && params.has('confirm')) {
+      opened.current = { action: 'confirm', until: Number(params.get('confirm')) };
+    } else if (linked && params.has('stop')) opened.current = { action: 'stop' };
     if (window.location.search) window.history.replaceState(null, '', window.location.pathname);
     startAnalytics();
     if (token.current) void open();
@@ -87,7 +94,7 @@ export default function ManageEmails({ canAdd }: { canAdd: boolean }) {
 
   const change = async (next: Action, done: string) => {
     setNote('');
-    if (await run(next)) setNote(done);
+    if ((await run(next)) !== undefined) setNote(done);
     else setError('That didn’t go through. Please try again.');
   };
 
@@ -153,8 +160,7 @@ export default function ManageEmails({ canAdd }: { canAdd: boolean }) {
   return (
     <div className="space-y-6">
       <p className={muted}>
-        {/* ph-no-capture keeps the address out of what PostHog records */}
-        For <span className="ph-no-capture font-medium break-all">{view.email}</span>
+        For <span className="font-medium break-all">{view.email}</span>
       </p>
 
       <div role="status" className="empty:hidden">
@@ -183,7 +189,12 @@ export default function ManageEmails({ canAdd }: { canAdd: boolean }) {
           <button
             type="button"
             disabled={busy}
-            onClick={() => void change({ action: 'confirm' }, STARTED)}
+            onClick={() =>
+              void change(
+                { action: 'confirm', until: Math.max(...waiting.map((alert) => alert.askedAt)) },
+                STARTED
+              )
+            }
             className={`mt-4 ${primary}`}
           >
             Start these emails

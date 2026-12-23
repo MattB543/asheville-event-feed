@@ -26,6 +26,7 @@ const signUp = (body: object = {}) =>
 const subscriber = async () => (await db.select().from(emailSubscribers))[0];
 const act = (token: string, action: string, more: object = {}) =>
   manage.POST(post('manage', { token, action, ...more }));
+const confirm = (token: string) => act(token, 'confirm', { until: Date.now() });
 
 beforeEach(async () => {
   process.env.POSTMARK_API_KEY = 'test-key';
@@ -39,7 +40,7 @@ beforeEach(async () => {
 describe('POST /api/emails/signup', () => {
   it('gives a new address and a known one the same answer', async () => {
     const first = await signUp();
-    await act((await subscriber()).token, 'confirm');
+    await confirm((await subscriber()).token);
     const again = await signUp();
     const answers = await Promise.all([first.json(), again.json()]);
     expect([first.status, again.status]).toEqual([200, 200]);
@@ -85,7 +86,7 @@ describe('POST /api/emails/manage', () => {
       ((await response.json()) as { view: { status: string; alerts: { id: string }[] } }).view;
 
     expect((await view(await act(token, 'view'))).status).toBe('pending');
-    const confirmed = await view(await act(token, 'confirm'));
+    const confirmed = await view(await confirm(token));
     expect(confirmed).toMatchObject({
       email: 'pat@example.com',
       status: 'confirmed',
@@ -107,6 +108,7 @@ describe('POST /api/emails/manage', () => {
     const { token } = await subscriber();
     expect((await act('short', 'view')).status).toBe(400);
     expect((await act(token, 'explode')).status).toBe(400);
+    expect((await act(token, 'confirm')).status).toBe(400);
     expect((await act(token, 'remove', { alertId: 'x' })).status).toBe(400);
     expect((await act(token, 'frequency', { alertId: crypto.randomUUID() })).status).toBe(400);
   });
@@ -118,7 +120,7 @@ describe('/api/emails/unsubscribe', () => {
   it('stops everything on the mail app’s own POST, with no cookie or page', async () => {
     await signUp();
     const { token } = await subscriber();
-    await act(token, 'confirm');
+    await confirm(token);
     const response = await unsubscribe.POST(
       new NextRequest(url(token), {
         method: 'POST',
@@ -133,7 +135,7 @@ describe('/api/emails/unsubscribe', () => {
   it('changes nothing on a GET, and neither does any other route here', async () => {
     await signUp();
     const { token } = await subscriber();
-    await act(token, 'confirm');
+    await confirm(token);
     const response = unsubscribe.GET(new NextRequest(url(token)));
     expect(response.headers.get('location')).toBe(`https://www.avlgo.com/emails/manage?t=${token}`);
     expect((await subscriber()).status).toBe('confirmed');

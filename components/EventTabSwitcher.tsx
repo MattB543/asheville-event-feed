@@ -14,7 +14,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import IntentLink from '@/components/IntentLink';
 import HeaderMenu, { type HeaderMenuItem } from '@/components/HeaderMenu';
 import { useSeasonalMenuItem } from '@/components/seasonal/SeasonalLinks';
@@ -52,7 +52,9 @@ export default function EventTabSwitcher(props: EventTabSwitcherProps) {
 
 function TabsWithQuery(props: EventTabSwitcherProps) {
   const searchParams = useSearchParams();
-  return <Tabs {...props} query={searchParams.toString()} />;
+  // The query on /emails/manage is someone's private link, which no other page should get
+  const isPrivate = usePathname().startsWith('/emails/manage');
+  return <Tabs {...props} query={isPrivate ? '' : searchParams.toString()} />;
 }
 
 /**

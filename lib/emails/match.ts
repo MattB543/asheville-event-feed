@@ -49,9 +49,11 @@ export function matchesAlert(
 ): boolean {
   if (filters.venue && !isAtVenue(event, filters.venue)) return false;
   if (filters.organizer && !isFromOrganizer(event, filters.organizer)) return false;
-  const day = getDateStringEastern(event.startDate);
-  if (filters.dateStart && day < filters.dateStart) return false;
-  if (filters.dateEnd && day > filters.dateEnd) return false;
+  if (filters.dateStart || filters.dateEnd) {
+    const day = getDateStringEastern(event.startDate);
+    if (filters.dateStart && day < filters.dateStart) return false;
+    if (filters.dateEnd && day > filters.dateEnd) return false;
+  }
 
   // The rest is the feed's own filtering
   const feed: EventMatchFilters = {
@@ -70,6 +72,21 @@ export function matchesAlert(
     blockedKeywords: [],
   };
   return matchesEventFilters(event, [event], feed, bounds);
+}
+
+/** The events that pass an alert's filters, worked out once for everyone with the same ones. */
+export function eventMatcher(
+  events: AlertEvent[],
+  bounds: DateFilterBounds
+): (filters: AlertFilters) => AlertEvent[] {
+  const known = new Map<string, AlertEvent[]>();
+  return (filters) => {
+    const key = JSON.stringify(filters);
+    const matching =
+      known.get(key) ?? events.filter((event) => matchesAlert(event, filters, bounds));
+    known.set(key, matching);
+    return matching;
+  };
 }
 
 /** Titles written alike. A title with no plain letters (all emoji) is compared as it is. */
@@ -100,32 +117,32 @@ export function isSameSeries(a: ListedEvent, b: ListedEvent): boolean {
 }
 
 /**
- * The events to send for one alert, best first: they match, we first listed them after the alert
- * was made, and neither they nor another date of the same series was listed before that or sent
- * already. Asking "listed since the alert was made and not sent yet", not "listed since the last
- * run", is what lets a tag the AI adds hours later still count.
+ * The events to send for one alert, best first, from the ones that match it (in date order): we
+ * first listed them after the alert was made, and neither they nor another date of the same series
+ * was listed before that or sent already. Asking "listed since the alert was made and not sent yet",
+ * not "listed since the last run", is what lets a tag the AI adds hours later still count.
  */
 export function newEventsForAlert(
-  alert: { filters: AlertFilters; createdAt: Date },
+  alert: { createdAt: Date },
   sent: ReadonlySet<string>,
-  events: AlertEvent[],
-  listedByTitle: Map<string, ListedEvent[]>,
-  bounds: DateFilterBounds
+  matching: AlertEvent[],
+  listedByTitle: Map<string, ListedEvent[]>
 ): NewEvent[] {
   const isOld = (event: ListedEvent) =>
     !event.createdAt || event.createdAt <= alert.createdAt || sent.has(event.id);
 
-  const groups: NewEvent[] = [];
-  const byDate = [...events].sort((a, b) => a.startDate.getTime() - b.startDate.getTime());
-  for (const event of byDate) {
-    if (isOld(event) || !matchesAlert(event, alert.filters, bounds)) continue;
-    const others = listedByTitle.get(titleKey(event.title)) ?? [];
+  const groups = new Map<string, NewEvent[]>(); // By title
+  for (const event of matching) {
+    if (isOld(event)) continue;
+    const key = titleKey(event.title);
+    const others = listedByTitle.get(key) ?? [];
     if (others.some((other) => other.id !== event.id && isOld(other) && isSameSeries(other, event)))
       continue;
-    const group = groups.find((candidate) => isSameSeries(candidate.event, event));
+    const sameTitle = groups.get(key) ?? [];
+    const group = sameTitle.find((candidate) => isSameSeries(candidate.event, event));
     if (group) group.otherDates.push(event);
-    else groups.push({ event, otherDates: [] });
+    else groups.set(key, [...sameTitle, { event, otherDates: [] }]);
   }
   // Sorting is stable, so events with the same score stay in date order
-  return groups.sort((a, b) => (b.event.score ?? -1) - (a.event.score ?? -1));
+  return [...groups.values()].flat().sort((a, b) => (b.event.score ?? -1) - (a.event.score ?? -1));
 }

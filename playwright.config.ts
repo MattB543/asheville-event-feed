@@ -5,9 +5,6 @@ const PORT = 3100;
 const TEST_DATABASE_URL =
   process.env.TEST_DATABASE_URL ?? 'postgresql://localhost:5432/avlgo_browser_test';
 
-// Where the app puts the emails it would send, for the tests to read
-export const EMAIL_OUTBOX_DIR = '.next/cache/test-emails';
-
 export default defineConfig({
   testDir: 'test/browser',
   use: {
@@ -26,7 +23,6 @@ export default defineConfig({
     reuseExistingServer: false,
     env: {
       TEST_DATABASE_URL,
-      EMAIL_OUTBOX_DIR,
       POSTMARK_API_KEY: 'browser-tests',
       POSTMARK_FROM_EMAIL: 'hello@example.com',
       POSTMARK_BROADCAST_STREAM: 'browser-tests',

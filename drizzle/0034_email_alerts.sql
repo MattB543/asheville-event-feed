@@ -49,6 +49,9 @@ CREATE TABLE IF NOT EXISTS "email_alert_events" (
 	CONSTRAINT "email_alert_events_pk" PRIMARY KEY("alert_id","event_id")
 );
 --> statement-breakpoint
+-- Deleting an event looks up its rows here
+CREATE INDEX IF NOT EXISTS "email_alert_events_event_id_idx" ON "email_alert_events" ("event_id");
+--> statement-breakpoint
 
 -- Read and written only through Drizzle's postgres role, which bypasses RLS. No policies: the
 -- addresses are never readable through Supabase's public API.

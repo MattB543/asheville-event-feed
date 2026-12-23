@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { EMAIL_OUTBOX_DIR } from '../../playwright.config';
+import { TEST_OUTBOX_DIR } from '../database';
 
 interface SentEmail {
   to: string;
@@ -15,9 +15,9 @@ interface SentEmail {
 async function emailTo(address: string): Promise<SentEmail> {
   let found: SentEmail | undefined;
   await expect(() => {
-    found = readdirSync(EMAIL_OUTBOX_DIR)
+    found = readdirSync(TEST_OUTBOX_DIR)
       .sort()
-      .map((file) => readFileSync(path.join(EMAIL_OUTBOX_DIR, file), 'utf8'))
+      .map((file) => readFileSync(path.join(TEST_OUTBOX_DIR, file), 'utf8'))
       .map((text) => JSON.parse(text) as SentEmail)
       .filter((email) => email.to === address)
       .pop();
@@ -26,8 +26,9 @@ async function emailTo(address: string): Promise<SentEmail> {
   return found!;
 }
 
-const link = (email: SentEmail, action: 'confirm' | 'stop') =>
-  new RegExp(`http\\S+&${action}=1`).exec(email.textBody)![0];
+const confirmLink = (email: SentEmail) => /http\S+&confirm=\d+/.exec(email.textBody)![0];
+/** As it is at the foot of every alert email. */
+const stopLink = (email: SentEmail) => confirmLink(email).replace(/confirm=\d+/, 'stop=1');
 
 /** Type the address into the open sign-up box, then tap the link in the email. */
 async function signUp(page: Page, address: string): Promise<SentEmail> {
@@ -35,7 +36,7 @@ async function signUp(page: Page, address: string): Promise<SentEmail> {
   await page.getByRole('button', { name: 'Email me', exact: true }).click();
   await expect(page.getByText('Check your email')).toBeVisible();
   const email = await emailTo(address);
-  await page.goto(link(email, 'confirm'));
+  await page.goto(confirmLink(email));
   await expect(page.getByText('You’re all set')).toBeVisible();
   // The private token doesn't stay in the address bar
   await expect(page).toHaveURL(/\/emails\/manage$/);
@@ -60,11 +61,18 @@ test('a filtered feed becomes an alert, which can be changed, stopped and delete
   await expect(page.getByLabel('How often: Live Music, free')).toHaveValue('daily');
 
   // Fetching the links, as a mail scanner does, changes nothing
-  await request.get(link(email, 'confirm').replace('confirm', 'stop'));
+  const html = await (await request.get(stopLink(email))).text();
   await page.reload();
   await expect(page.getByLabel('How often: Live Music, free')).toBeVisible();
+  // Nor do the links on the page pass the private token on
+  const token = new URL(stopLink(email)).searchParams.get('t')!;
+  expect(html).toContain('href="/events');
+  expect(html).not.toMatch(new RegExp(`href="[^"]*${token}`));
+  // Without the token a link does nothing, though this browser remembers the address
+  await page.goto('/emails/manage?stop=1');
+  await expect(page.getByLabel('How often: Live Music, free')).toBeVisible();
 
-  await page.goto(link(email, 'confirm').replace('confirm', 'stop'));
+  await page.goto(stopLink(email));
   await expect(page.getByText('You’re unsubscribed.')).toBeVisible();
   await page.getByRole('button', { name: 'Turn them back on' }).click();
   await expect(page.getByText('Your emails are back on.')).toBeVisible();
@@ -83,8 +91,9 @@ test('an event page offers its venue, and a second alert needs no second email',
   await page.getByRole('button', { name: /^Email me when Pack Square Park adds/ }).click();
   await signUp(page, 'event@example.com');
 
-  await page.goto('/events?search=pottery');
+  await page.goto('/events?search=pottery&dateFilter=today');
   await page.getByRole('button', { name: 'Email me new events like these' }).click();
+  await expect(page.getByText('Covers any date, not just today.')).toBeVisible();
   await expect(page.getByLabel('Your email address')).toHaveValue('event@example.com');
   await page.getByRole('button', { name: 'Email me', exact: true }).click();
   await expect(page.getByText('Done, that’s on')).toBeVisible();

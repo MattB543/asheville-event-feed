@@ -81,7 +81,8 @@ export default function EmailPicker({ venues }: { venues: string[] }) {
   }, [thursday, top30, tags, words, places]);
 
   return (
-    <div className="space-y-4">
+    // ph-no-capture: what someone picks or types here stays out of what PostHog records
+    <div className="ph-no-capture space-y-4">
       {offer.thursday && (
         <Choice checked={thursday} onChange={setThursday} title="The Thursday email">
           Five things worth knowing about this weekend.

@@ -1,10 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { computeDateFilterBounds } from '@/lib/utils/dateFilters';
 import type { AlertFilters } from './filters';
-import { indexByTitle, matchesAlert, newEventsForAlert, type AlertEvent } from './match';
+import {
+  eventMatcher,
+  indexByTitle,
+  matchesAlert,
+  newEventsForAlert,
+  type AlertEvent,
+} from './match';
 import { followFilters } from './place';
 
+// The feed's day filter leaves out days gone by, so "today" stays before the events below
+vi.setSystemTime(new Date('2027-01-05T15:00:00Z'));
 const bounds = computeDateFilterBounds();
+vi.useRealTimers();
 const DAY = 24 * 60 * 60 * 1000;
 const SIGNED_UP = new Date('2027-01-04T15:00:00Z');
 const BEFORE = new Date(SIGNED_UP.getTime() - DAY);
@@ -94,11 +103,10 @@ describe('newEventsForAlert', () => {
     }: { sent?: string[]; listed?: AlertEvent[]; filters?: AlertFilters } = {}
   ) =>
     newEventsForAlert(
-      { filters, createdAt: SIGNED_UP },
+      { createdAt: SIGNED_UP },
       new Set(sent),
-      events,
-      indexByTitle(listed),
-      bounds
+      eventMatcher(events, bounds)(filters),
+      indexByTitle(listed)
     );
 
   it('sends what was listed after the alert was made, once', () => {
@@ -143,7 +151,7 @@ describe('newEventsForAlert', () => {
     const dates = [0, 7, 14].map((days) =>
       event({ startDate: new Date(Date.parse('2027-01-15T00:00:00Z') + days * DAY) })
     );
-    const [only, ...rest] = run([...dates].reverse());
+    const [only, ...rest] = run(dates);
     expect(rest).toEqual([]);
     expect(only.event.id).toBe(dates[0].id);
     expect(only.otherDates.map((other) => other.id)).toEqual([dates[1].id, dates[2].id]);

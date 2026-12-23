@@ -4,7 +4,7 @@
  */
 import { rmSync } from 'node:fs';
 import { sql } from 'drizzle-orm';
-import { assertTestDatabase, TEST_DATABASE_URL } from '../database';
+import { assertTestDatabase, TEST_DATABASE_URL, TEST_OUTBOX_DIR } from '../database';
 import setup from '../dbGlobalSetup';
 import { db, closeDb } from '../../lib/db';
 import { events, groups } from '../../lib/db/schema';
@@ -96,9 +96,7 @@ async function prepare() {
 
   // The last run's cached feed would outlive the reseed (its ids no longer exist)
   rmSync('.next/cache/fetch-cache', { recursive: true, force: true });
-  if (process.env.EMAIL_OUTBOX_DIR) {
-    rmSync(process.env.EMAIL_OUTBOX_DIR, { recursive: true, force: true });
-  }
+  rmSync(TEST_OUTBOX_DIR, { recursive: true, force: true });
   await setup();
   await db.execute(sql`TRUNCATE events, groups, email_subscribers CASCADE`);
   await db.insert(events).values(

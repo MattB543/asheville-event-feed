@@ -101,13 +101,16 @@ Where the code differs from the plan above, and why.
 
 - **Each alert is confirmed, not just the address.** Otherwise anyone could add alerts to a confirmed
   stranger's address. The browser that confirmed remembers it, so its owner's next alert goes on at once;
-  from anywhere else a new alert waits for a tap in a new email.
+  from anywhere else a new alert waits for a tap in a new email. A link turns on only what its own email
+  listed. Signing out makes the browser forget.
 - **Unsubscribing keeps the alerts**, switched off, so "Turn them back on" works. "Delete my address"
   removes everything. Signing up again after stopping starts with only what was just asked for.
 - **No title key column.** Whether an event is another date of a known series is worked out by comparing it
   with events of the same title starting within 180 days of it, hidden and removed copies included.
 - **Matching runs in memory** over one read of the upcoming events, using the feed's client-side filter code,
-  rather than one `queryFilteredEvents` per alert. The default spam filter applies.
+  rather than one `queryFilteredEvents` per alert. The default spam filter applies, and events that run daily are left out.
+- **"Today", "tomorrow" and "this weekend" aren't kept**, since they're over by the time there is something new. The
+  box says so: "Covers any date, not just today."
 - **The Top 30 is part of the Thursday message**, as a short ranked list, not the Friday email. One message
   per person per day was the stronger rule. The Friday email still goes to accounts, unchanged.
 - **The frequency choice reads "When something new is added"**; the longer wording was cut off in a phone's
@@ -125,6 +128,7 @@ Known limits:
 - Sources that reuse a URL for a new event (Mountain Xpress, shared AVL Today links) update the old row, so the
   new event isn't seen as new.
 - A mail scanner that runs a page's JavaScript could confirm for someone. Fetching the link can't.
+- A visitor's own blocked hosts and keywords don't apply: they live on their device.
 - The feed's URL has no zip filter, so "And 14 more" under an alert with a zip opens a wider list.
 
 ## Postmark

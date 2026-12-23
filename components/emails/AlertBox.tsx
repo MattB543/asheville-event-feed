@@ -10,6 +10,7 @@ import {
   type SignupPlace,
 } from '@/lib/emails/filters';
 import { followFilters } from '@/lib/emails/place';
+import type { DateFilterType } from '@/lib/types/filters';
 import type { EventMatchFilters } from '@/lib/utils/eventFilterMatch';
 import { useEmailOffer } from './EmailOffer';
 import EmailSignup from './EmailSignup';
@@ -19,11 +20,14 @@ function AlertBox({
   title,
   filters,
   place,
+  note,
   className = '',
 }: {
   title: string;
   filters: AlertFilters;
   place: SignupPlace;
+  /** Where the alert differs from what's on screen */
+  note?: string;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -62,12 +66,20 @@ function AlertBox({
           <X aria-hidden="true" className="h-4 w-4" />
         </button>
       </div>
+      {note && <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">{note}</p>}
       <EmailSignup requests={requests} place={place} autoFocus />
     </section>
   );
 }
 
-/** On the feed while a search or filter is on: exactly what's on screen, saved as an alert. */
+/** The feed's dates an alert can't keep: by the time there is something new, they're over. */
+const DATE_NOTES: Partial<Record<DateFilterType, string>> = {
+  today: 'Covers any date, not just today.',
+  tomorrow: 'Covers any date, not just tomorrow.',
+  weekend: 'Covers every weekend, not just this one.',
+};
+
+/** On the feed while a search or filter is on: what's on screen, saved as an alert. */
 export function FeedAlertBox({ filters }: { filters: EventMatchFilters }) {
   const offer = useEmailOffer();
   const alert = useMemo(() => filtersFromFeed(filters), [filters]);
@@ -77,6 +89,7 @@ export function FeedAlertBox({ filters }: { filters: EventMatchFilters }) {
       title="Email me new events like these"
       filters={alert}
       place="feed"
+      note={DATE_NOTES[filters.dateFilter]}
       className="mx-3 mb-4 max-w-xl sm:mx-0"
     />
   );

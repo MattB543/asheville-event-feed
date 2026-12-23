@@ -38,6 +38,8 @@ describe('issue dates', () => {
   it('is today until today’s has gone out', () => {
     expect(nextIssueDate(new Date('2027-01-07T11:00:00Z'))).toBe('2027-01-07');
     expect(nextIssueDate(new Date('2027-01-07T11:30:00Z'))).toBe('2027-01-14');
+    // Thursday evening in Asheville, already Friday in UTC
+    expect(nextIssueDate(new Date('2027-01-08T01:00:00Z'))).toBe('2027-01-14');
     expect(nextIssueDate(new Date('2027-01-08T15:00:00Z'))).toBe('2027-01-14');
     expect(nextIssueDate(new Date('2027-01-06T15:00:00Z'))).toBe('2027-01-07');
   });

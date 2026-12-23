@@ -7,6 +7,7 @@ import {
   isHoliday,
   isOpenNow,
   isOverdue,
+  isRealDate,
   isStopOpenNow,
   spotHoursOn,
   weekdayOf,
@@ -37,6 +38,13 @@ describe('dates', () => {
     expect(addDays('2027-03-01', -1)).toBe('2027-02-28');
     expect(weekdayOf('2026-12-18')).toBe(5);
     expect(weekdayOf('2026-12-20')).toBe(0);
+  });
+
+  it('knows a real date from one typed into the address bar', () => {
+    expect(isRealDate('2026-12-24')).toBe(true);
+    for (const date of ['2026-02-30', '2026-13-01', '2026-12-3', '2026-12-24x', 'tomorrow', '']) {
+      expect(isRealDate(date)).toBe(false);
+    }
   });
 });
 

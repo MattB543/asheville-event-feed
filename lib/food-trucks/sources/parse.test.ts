@@ -4,7 +4,6 @@ import {
   cleanTruckName,
   easternTimes,
   isPublicStop,
-  isRealDate,
   nearestDate,
   publicPlace,
   splitNameAndAddress,
@@ -22,9 +21,6 @@ describe('dates', () => {
     expect(nearestDate(12, 26, '2026-12-20', 'SAT.')).toBe('2026-12-26');
     expect(nearestDate(12, 26, '2026-12-20', 'Friday')).toBeNull();
     expect(nearestDate(2, 30, '2026-12-20')).toBeNull();
-    expect(isRealDate('2026-02-30')).toBe(false);
-    expect(isRealDate('2026-13-01')).toBe(false);
-    expect(isRealDate('2026-12-24')).toBe(true);
   });
 });
 

@@ -3,7 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { CalendarDays, ChevronDown, MapPin, Search, X } from 'lucide-react';
-import { addDays, easternNow, holidayName, type EasternNow } from '@/lib/food-trucks/hours';
+import {
+  addDays,
+  easternNow,
+  holidayName,
+  isRealDate,
+  type EasternNow,
+} from '@/lib/food-trucks/hours';
 import Tooltip from '@/components/ui/Tooltip';
 import {
   TRUCK_CATEGORIES,
@@ -173,9 +179,13 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
     () => Array.from({ length: STRIP_DAYS }, (_, index) => addDays(today, index)),
     [today]
   );
-  const lastDay = data.stops.reduce((last, stop) => (stop.date > last ? stop.date : last), today);
-  // A day that has passed falls back to today
-  const date = picked && picked >= today && picked <= lastDay ? picked : today;
+  const lastDay = data.stops.reduce(
+    (last, stop) => (stop.date > last ? stop.date : last),
+    strip[strip.length - 1]
+  );
+  // It can come from the address bar, so it may not be a date. One that has passed is today.
+  const date =
+    picked && isRealDate(picked) && picked >= today && picked <= lastDay ? picked : today;
   const isToday = date === today;
   // The switch only shows on today, so it can't filter another day
   const openNow = isToday && openOnly;

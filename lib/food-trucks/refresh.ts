@@ -2,9 +2,9 @@ import { and, count, eq, gte, max, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { foodTruckStops } from '@/lib/db/schema';
 import { getDateStringEastern } from '@/lib/utils/timezone';
-import { addDays } from './hours';
+import { addDays, isRealDate } from './hours';
 import { normalizeName, placeMatcher, truckMatcher } from './match';
-import { clockTime, isRealDate } from './sources/parse';
+import { clockTime } from './sources/parse';
 import type { FoodTruck, Place, RawStop, StopSource } from './types';
 
 /**

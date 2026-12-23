@@ -2,7 +2,7 @@
 
 import { decodeHtmlEntities } from '@/lib/utils/parsers';
 import { FOOD_TRUCK_PLACES } from '../directory';
-import { easternNow, weekdayOf } from '../hours';
+import { easternNow, isRealDate, weekdayOf } from '../hours';
 import { placeMatcher } from '../match';
 import type { StopSource } from '../types';
 
@@ -36,12 +36,6 @@ export function weekdayNumber(name: string): number {
 /** 1 to 12 from "December", "Dec" or "Dec."; 0 when it isn't a month. */
 export function monthNumber(name: string): number {
   return MONTHS.indexOf(name.slice(0, 3).toLowerCase()) + 1;
-}
-
-/** Whether it is a day that exists: "2026-02-30" isn't. */
-export function isRealDate(date: string): boolean {
-  const time = /^\d{4}-\d{2}-\d{2}$/.test(date) ? Date.parse(date) : NaN;
-  return !Number.isNaN(time) && new Date(time).toISOString().startsWith(date);
 }
 
 /** `YYYY-MM-DD`, or null for a day that doesn't exist (Feb 30). */

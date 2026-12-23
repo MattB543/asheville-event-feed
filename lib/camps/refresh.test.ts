@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { nearlySameName, type CampCard, type Milestone } from './contract';
 import type { BundleLogEntry, SourceBundle } from './extract';
 import {
+  extractionOutage,
   inBoth,
   keepUnreadDates,
   lineChange,
@@ -13,6 +14,30 @@ import { pageId, readBaseline } from './sourceLines';
 
 const CAMP = 'https://a.org/camp';
 const REG = 'https://reg.example/x';
+
+describe('extractionOutage', () => {
+  const failed = (n: number, reason = 'Claude API failed: 401') =>
+    Array.from({ length: n }, () => ({ outcome: 'failed' as const, reason, pages: 3 }));
+  const unchanged = { outcome: 'unchanged' as const, reason: null, pages: 3 };
+  const reExtracted = { outcome: 're-extracted' as const, reason: 'pages changed', pages: 3 };
+  const catalog = { outcome: 're-extracted' as const, reason: 'catalog read', pages: 0 };
+
+  it('sees a night the model answered nobody, whatever else went well', () => {
+    const night = [...failed(10, 'no pages'), ...failed(86), unchanged, catalog];
+    expect(extractionOutage(night)).toEqual({ failed: 96, reason: 'Claude API failed: 401' });
+  });
+
+  it('sees a key rejected halfway through the night', () => {
+    const night = [...failed(15, 'no pages'), ...failed(40), reExtracted, unchanged];
+    expect(extractionOutage(night)).toEqual({ failed: 40, reason: 'Claude API failed: 401' });
+  });
+
+  it("isn't a few refusals, or just the usual unreadable sites", () => {
+    expect(extractionOutage([...failed(4), ...failed(40, 'no pages'), reExtracted])).toBeNull();
+    expect(extractionOutage([...failed(15, 'no pages'), unchanged])).toBeNull();
+    expect(extractionOutage([])).toBeNull();
+  });
+});
 
 /** A bundle from its log and, per page URL, the hashes of the lines read there. */
 function bundle(log: BundleLogEntry[], lines: Record<string, string[]> = {}): SourceBundle {
@@ -247,12 +272,21 @@ describe('watchedUrls', () => {
 describe('keepUnreadDates', () => {
   const milestone = (audience: string, kind: string, url: string, date: string) =>
     ({ audience, kind, url, date }) as unknown as Milestone;
-  const card = (registration: Milestone[]) => ({ registration }) as unknown as CampCard;
+  const card = (registration: Milestone[], start: string | null = null) =>
+    ({ registration, season: { year: 2027, start }, sessions: [] }) as unknown as CampCard;
 
   it('keeps a date whose page went unread when the new card has none of its kind', () => {
     const old = card([milestone('public', 'opens', REG, '2027-01-15')]);
     const kept = keepUnreadDates(old, card([]), new Set([REG]));
     expect(kept.registration).toHaveLength(1);
+  });
+  it('drops one that opens after camp starts, now that the start is known', () => {
+    const wrongYear = {
+      ...milestone('public', 'opens', REG, '2027-08-17'),
+      year: 2027,
+    };
+    const kept = keepUnreadDates(card([wrongYear]), card([], '2027-06-06'), new Set([REG]));
+    expect(kept.registration).toEqual([]);
   });
 
   it('lets the new card win when it has that date, or when the page was read', () => {

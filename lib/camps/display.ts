@@ -480,6 +480,18 @@ export function byMilestoneDate(a: CampListMilestone, b: CampListMilestone): num
  * said it's still open) is matched by "Open or opened": the card itself says which. 'later' (opens
  * in more than 14 days) has no filter of its own.
  */
+/**
+ * What the camp says about 2027's places. A card still on 2026 describes 2026's, which says nothing
+ * about 2027, unless it says 2027 is open: "Now enrolling for summer 2027" often comes before the
+ * new dates do. Only open: "All camps are full, but check back for Summer 2027 dates" is 2026's.
+ */
+export function currentAvailability(card: Pick<CampListCard, 'season' | 'availability'>) {
+  const { season, availability } = card;
+  const openEarly =
+    availability?.status === 'available' && availability.text.includes(String(TARGET_SEASON));
+  return season.year === TARGET_SEASON || openEarly ? availability : null;
+}
+
 export type RegistrationStatus = 'open' | 'opened' | 'soon' | 'later' | 'not_announced' | 'full';
 
 export const REGISTRATION_FILTERS: Array<{ value: RegistrationStatus; label: string }> = [
@@ -598,8 +610,7 @@ export function registrationLine(
     else if (closedBy || milestone.kind === 'closes' || !nextEnd) closedBy = milestone;
   }
 
-  // A card still on 2026 describes 2026's availability, which says nothing about 2027.
-  const availability = card.season.year === TARGET_SEASON ? card.availability : null;
+  const availability = currentAvailability(card);
   const campWide = availability && coversCamp(availability.scope) ? availability : null;
   // Availability for part of the camp ("Session One", "New campers")
   const partial = availability && !campWide ? availability : null;
@@ -928,7 +939,10 @@ function cardReminders(card: CampListCard, now: Date): ReminderDate[] {
   const first = card.registration
     .filter(
       (milestone) =>
-        milestone.kind === 'opens' && isRemindable(milestone) && now < upcomingUntil(milestone)
+        milestone.kind === 'opens' &&
+        milestone.audience !== 'other' &&
+        isRemindable(milestone) &&
+        now < upcomingUntil(milestone)
     )
     .sort(byMilestoneDate)[0];
   return reminderDates(

@@ -52,7 +52,7 @@ const CAMP_CACHE_OPTIONS = { tags: [CAMPS_TAG], revalidate: 3600 };
  * the wrapper's source text plus these parts, so entries written by the old code would keep being
  * served until they expire (Vercel's data cache survives deploys).
  */
-const CAMP_CACHE_SHAPE = 'v8';
+const CAMP_CACHE_SHAPE = 'v9';
 
 /** Popularity window: views in the last 14 Eastern days, today included. */
 const VIEW_WINDOW_DAYS = 14;
@@ -245,7 +245,7 @@ export interface CampListCard {
   sessions: CampListSession[];
   registration: CampListMilestone[];
   last_year_registration_opened: { date: string; time: string | null } | null;
-  availability: { status: AvailabilityStatus; scope: string | null } | null;
+  availability: { status: AvailabilityStatus; scope: string | null; text: string } | null;
   financial_aid: { value: SupportValue } | null;
   special_needs: { value: SupportValue } | null;
   lunch: { value: SupportValue } | null;
@@ -320,6 +320,7 @@ export function toListCard(card: CampCard): CampListCard {
     availability: card.availability && {
       status: card.availability.status,
       scope: card.availability.scope,
+      text: card.availability.text,
     },
     financial_aid: support(card.financial_aid),
     special_needs: support(card.special_needs),

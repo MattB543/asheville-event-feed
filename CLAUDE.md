@@ -352,7 +352,7 @@ applied by hand; plan and decisions in `docs/camps/04-v2-plan.md`, build log in 
 change). `camps` is one card per program: `card` is the `CampCard` the model extracted
 (`lib/camps/contract.ts`), `override` holds Matt's fixes (top-level card keys that replace the
 extracted ones), and the effective card is `{...card, ...override}`. Nothing checks the AI's facts
-in code: the model rates `confidence` per card and per registration date, and anything short of `high`
+in code, except that a registration opening after camp starts is dropped (a date read into the wrong year): the model rates `confidence` per card and per registration date, and anything short of `high`
 goes to Matt's queue at `/admin/camps`. `reviewed_hash` is `cardHash` of the card he confirmed
 (description, confidence, notes and sources excluded: the AI rewords descriptions on most
 re-extractions), so only a change of facts puts a camp back in the queue.
@@ -759,8 +759,8 @@ calls Azure any more.
   call the client themselves because they use tools.
 - **Thinking can't be turned off** on Sonnet 5.5, and `temperature` isn't
   accepted. `effort` is the only control: the helper's default is `low`
-  (tagging, scoring, news, playlist, the chats, camps extraction); verify, AI
-  dedup, `tag-holiday` and the camps extraction's second question use `medium`; the Top 30 ranking uses `high`. At
+  (tagging, scoring, news, playlist, the chats); verify, AI dedup, `tag-holiday`
+  and the camps extraction use `medium`; the Top 30 ranking uses `high`. At
   `low` and `medium` the model usually skips thinking on these prompts.
   Thinking counts toward `max_tokens`, so the caps are generous.
 - **JSON**: Claude has no JSON mode. `jsonMode` adds an instruction, callers
@@ -792,7 +792,7 @@ calls Azure any more.
   per million output. Measured 2026-12-13: tagging about $0.002 an event and
   scoring about $0.005, a news article about $0.005, a verify about $0.006, a
   Top 30 run (both lists) about $0.10, the daily AI dedup run about $0.25, a
-  camps extraction about $0.07 a provider.
+  camps extraction about $0.07 a provider at `low` (it is `medium` since 2026-12-23, about half as much again).
 
 Gemini handles poster vision (`gemini-3.7-flash`, `GEMINI_VISION_MODEL`),
 embeddings, and the matching résumé parser (`gemini-2.5-flash`, the only
@@ -1035,7 +1035,7 @@ A directory of kids' summer camps within the D3 radius, for summer 2027 (plan:
 `docs/camps/01-context-and-plan.md`, as changed by `04-v2-plan.md`). Pipeline: discovery
 (`scripts/camps/discover.ts` → `data/camps/providers.json`) → extraction (`scripts/camps/extract.ts`:
 the model + web search over our own fetched page text, one card per program, rows inside; Parks & Rec from
-its WebTrac catalog) → import → pages. Since 2026-12-13 the model is Claude with its own web search and web fetch tools (`lib/camps/responses.ts`; it was Azure's `gpt-6.1-sol`, "Sol" in the code's comments and the docs). The extraction schema has 49 nullable fields and Claude's structured outputs allow 16, so the schema goes in the prompt and the reply is checked against it in code (`conformToSchema`, which all 742 stored extractions pass unchanged); a reply that doesn't fit is a failed attempt and is asked for again, and so is one written while Claude's web search or fetch was down or throttled with nothing coming back (`incomplete:web_tools`). The limits of 15 searches and 10 page reads cover a whole attempt, continuations after `pause_turn` included. The prompt and schema are unchanged, so no stored extraction is redone because of the move. The refresh (`lib/camps/refresh.ts`) re-reads due providers
+its WebTrac catalog) → import → pages. Since 2026-12-13 the model is Claude with its own web search and web fetch tools (`lib/camps/responses.ts`; it was Azure's `gpt-6.1-sol`, "Sol" in the code's comments and the docs). The extraction schema has 49 nullable fields and Claude's structured outputs allow 16, so the schema goes in the prompt and the reply is checked against it in code (`conformToSchema`, which all 742 stored extractions pass unchanged); a reply that doesn't fit is a failed attempt and is asked for again, and so is one written while Claude's web search or fetch was down or throttled with nothing coming back (`incomplete:web_tools`). The limits of 15 searches and 10 page reads cover a whole attempt, continuations after `pause_turn` included. The prompt and schema didn't change with the move. They did on 2026-12-23 (what counts as open now, whose date is the public opening, when a program may be `excluded`), so each provider is re-extracted once, at its next check. The effort went to `medium` that day: in side-by-side runs on nine providers (made before the `excluded` rule) `low` lost 16 of 57 live camps to 10 at `medium`, and missed registration dates `medium` read. The refresh (`lib/camps/refresh.ts`) re-reads due providers
 and re-extracts only when their pages or the prompt changed. **Only the nightly local task
 re-extracts** (Matt, 2026-11-19: updates stay on his PC; it has the browser). The
 daily Vercel `camps-refresh` cron is kept from extracting: it reads and compares, marks unchanged providers
@@ -1046,7 +1046,7 @@ in a row; each run's outcome quotes the new lines. Before that it hashed whole p
 five "changes" were noise (login tokens in URLs, captchas, today's date). A provider's check fails
 only when none of its own pages can be read; any other unreadable link is skipped (one calendar or
 share link used to freeze the whole provider), a site with a broken certificate is read over plain
-http, and `npm run cron:health` lists providers unreadable for 14+ days. Providers whose live camps
+http, and `npm run cron:health` lists providers unreadable for 14+ days, and flags a last local run the model was out for, even partway (`extractionOutage`: for two weeks in December 2026 a rejected key failed every changed provider, and every run ended as a success). Providers whose live camps
 are all more than 10 minutes past the drive limit aren't refreshed. The refresh also watches each
 card's registration link (up to 6 per provider, beyond the pages its registration dates cite), where an opening date appears first. Lines that differ between two back-to-back reads (a rotating list) are remembered as unstable and never counted as a change. `/camps` filters client-side on rows (kid ages/grades, week,
 drive, price, town, hours, registration, support), keeps filters in the URL, and shows an AI notice;

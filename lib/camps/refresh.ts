@@ -30,7 +30,7 @@
  * this is the second look).
  *
  * Asking again. When a new extraction has no card for one of the provider's live programs, the model
- * is asked once more about those by name (askAboutMissing), with ASK_AGAIN_TIMEOUT_MS of its own and
+ * is asked once more about those by name (askAboutMissing), with EXTRACT_TIMEOUT_MS of its own and
  * only while the run has that long left. A program the second reply neither has nor excludes stays
  * listed, however often that happens, and is asked about again whenever the pages change; the
  * outcome names it (`unexplained`).
@@ -74,6 +74,7 @@ import {
   askAboutMissing,
   buildSourceBundle,
   extractProvider,
+  opensAfterStart,
   withoutCard,
   type SavedExtraction,
   type SourceBundle,
@@ -93,11 +94,10 @@ const OPENING_WINDOW_DAYS = 3;
 const CONCURRENCY = 6;
 // Up to 9 crawled pages plus the cards' registration pages, each with its own timeouts and retries
 const READ_TIMEOUT_MS = 150_000;
-// Sol with web search took up to 183s on one attempt (bulk extraction, 2026-10-29)
-const EXTRACT_TIMEOUT_MS = 300_000;
-// The second look at missing programs took up to 259s (30 programs at medium effort, 2026-12-21)
-// Under createResponse's own 6 minutes an attempt, or that would cut it off and start another
-const ASK_AGAIN_TIMEOUT_MS = 350_000;
+// One extraction, and the second question about missing programs, which took up to 259s (30
+// programs, 2026-12-21). Under createResponse's own 6 minutes an attempt, or that would cut it off
+// and start another
+const EXTRACT_TIMEOUT_MS = 350_000;
 // Past endBy, the import's time to place new sites; callers keep ~2 min after endBy in all
 const PLACE_AFTER_END_MS = 60_000;
 // Reading the WebTrac catalog took ~4.5 min (pilot)
@@ -513,7 +513,8 @@ export function watchedUrls(cards: Iterable<CampCard>, day: string): string[] {
  * A registration date whose page couldn't be read this time stays on the card when the new
  * extraction has no date of that kind for that audience: the model never saw the page, so its
  * silence isn't the camp withdrawing the date. Audience "other" is several groups, each with its
- * own page, so there only a date from the same page replaces it.
+ * own page, so there only a date from the same page replaces it. One that opens after camp starts was
+ * read into the wrong year (checkExtraction), so it goes.
  */
 export function keepUnreadDates(
   old: CampCard | undefined,
@@ -523,6 +524,7 @@ export function keepUnreadDates(
   const kept = (old?.registration ?? []).filter(
     (milestone) =>
       unread.has(milestone.url) &&
+      !opensAfterStart(milestone, card) &&
       !card.registration.some(
         (other) =>
           other.audience === milestone.audience &&
@@ -718,12 +720,12 @@ async function checkProvider(
     const missing = withoutCard(live, run.extraction);
     // The pages are read once more after this, for the baseline
     const askedAgain =
-      missing.length > 0 && Date.now() + ASK_AGAIN_TIMEOUT_MS + READ_TIMEOUT_MS <= options.endBy;
+      missing.length > 0 && Date.now() + EXTRACT_TIMEOUT_MS + READ_TIMEOUT_MS <= options.endBy;
     if (askedAgain)
       // A time limit of its own: running out of it must not lose the first reply
       run = await askAboutMissing(run, missing, provider, today, {
         ...request,
-        signal: AbortSignal.timeout(ASK_AGAIN_TIMEOUT_MS),
+        signal: AbortSignal.timeout(EXTRACT_TIMEOUT_MS),
       });
     const { dropped = [] } = run;
     const unexplained = withoutCard(live, run.extraction).filter((name) => !dropped.includes(name));
@@ -870,6 +872,39 @@ async function readWebTrac(
   } finally {
     stopTimer();
   }
+}
+
+/** This many failed checks in one run aren't just sites that can't be read (about 15 a night). */
+const OUTAGE_MIN_FAILED = 30;
+/** Nor are this many refused by the model's API, after its own retries, a passing hiccup. */
+const OUTAGE_MIN_REFUSED = 10;
+const REFUSED = /Claude API failed|CLAUDE_API_KEY/;
+
+/**
+ * Whether a run that may re-extract mostly failed to, or stopped being able to: a rejected key or an
+ * outage, which the run itself ends as a success (as it did every night from December 5 to 18,
+ * 2026). Either the model's API refused many providers, or many failed for whatever reason and
+ * nobody was re-extracted; the city's catalog, read without the model and without pages, doesn't
+ * count as a re-extraction. Returns the failures and the most common reason, or null.
+ */
+export function extractionOutage(
+  outcomes: Array<Pick<RefreshOutcome, 'outcome' | 'reason' | 'pages'>>
+): { failed: number; reason: string } | null {
+  const all = outcomes.filter((o) => o.outcome === 'failed');
+  const refused = all.filter((o) => REFUSED.test(o.reason ?? ''));
+  const none = !outcomes.some((o) => o.outcome === 're-extracted' && o.pages > 0);
+  const failed =
+    none && all.length >= OUTAGE_MIN_FAILED
+      ? all
+      : refused.length >= OUTAGE_MIN_REFUSED
+        ? refused
+        : null;
+  if (!failed) return null;
+  const reasons = new Map<string, number>();
+  for (const { reason } of failed)
+    reasons.set(reason ?? 'unknown', (reasons.get(reason ?? 'unknown') ?? 0) + 1);
+  const [[reason]] = [...reasons].sort((a, b) => b[1] - a[1]);
+  return { failed: failed.length, reason };
 }
 
 export async function refreshCamps(options: RefreshOptions): Promise<RefreshResult> {

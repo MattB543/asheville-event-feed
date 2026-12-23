@@ -3,7 +3,8 @@
  * returns one card per program, with sites, weeks, age bands and price tiers as rows inside it.
  *
  * Nothing re-checks Sol's facts. It rates its own confidence per card and per registration date;
- * the light format check below only lowers a card's confidence, never drops data.
+ * the light format check below lowers a card's confidence, and drops only a registration that opens
+ * after camp starts.
  */
 
 import { createHash } from 'node:crypto';
@@ -11,6 +12,7 @@ import {
   nearlySameName,
   slugPart,
   type CampCard,
+  type Milestone,
   type Provider,
   type ProviderExtraction,
 } from './contract';
@@ -305,6 +307,7 @@ WHAT COUNTS AS A CAMP. Include finite, supervised youth programs in summer: day 
 - conferences and conventions (4-H Congress, a youth conference);
 - fairs, festivals and seasonal attractions;
 - job or employment programs, adult-only or family-only retreats, and programs outside the summer (spring break, winter break, teacher workdays).
+Exclude a program only when the pages show it is one of these. A program that fits but whose dates, price or sign-up you can't find or confirm is still a card, with those fields null.
 
 WHERE. AVLGO lists camps that meet within about 75 minutes' drive of Asheville, NC. An organization elsewhere with the same or a similar name (in another state, or in central or eastern NC) is not this provider: exclude its programs with that reason. A program held at several places keeps only the sites within that drive; leave out sites and rows plainly farther away (Charlotte, Knoxville, Atlanta, the coast), and when none is left, exclude the program with that reason. When unsure about a drive, keep the site: our own drive-time check decides.
 
@@ -320,11 +323,11 @@ YEARS. AVLGO wants summer 2027. Use 2027 facts wherever the provider has posted 
 
 SEASON. "season.year" is the summer the card's dates describe; "start" and "end" span its rows. "season.status" says whether this program's 2027 information is out: "posted" (2027 dates are on the official pages), "coming_soon" (the provider says 2027 information is coming; put its words in "season.text", e.g. "2027 dates will be posted in January"), "not_posted" (nothing about 2027 yet).
 
-REGISTRATION. Only when the provider's own website, its registration platform, or (for a church's Vacation Bible School only) the church's own Facebook or Instagram states the date; an official page you saw only through search results counts. Never from a third-party listing, and never inferred from last year, a recurring pattern or a copyright year. Separate audiences: public, member, returning families, lottery, residents, early bird. Give "time" only when the page states a time. Use precision "month" when only a month is stated (date = the 1st of that month). certainty is "expected" for a date the provider hasn't committed to ("registration expected mid-December", "tentatively January 10"), otherwise "announced". A loose time is never a day: "by Thanksgiving", "mid-December" or "early spring" is precision "month" and certainty "expected". A date for paying a deposit or a balance, or for turning in a form, is not a registration date: leave it out. "text" is the sentence as the page states it and "url" the page. Use audience "other" only for a group the list doesn't name (staff families, church members, scholarship applicants), and then its "text" must say who the date is for. A milestone's "year" is the summer (2027) while its "date" is the calendar date, which may fall in 2026. The 2026 season's opening (e.g. "registration opened January 12, 2026") goes in last_year_registration_opened, not in "registration".
+REGISTRATION. Only when the provider's own website, its registration platform, or (for a church's Vacation Bible School only) the church's own Facebook or Instagram states the date; an official page you saw only through search results counts. Never from a third-party listing, and never inferred from last year, a recurring pattern or a copyright year. Separate audiences: public, member, returning families, lottery, residents, early bird. Give "time" only when the page states a time. Use precision "month" when only a month is stated (date = the 1st of that month). certainty is "expected" for a date the provider hasn't committed to ("registration expected mid-December", "tentatively January 10"), otherwise "announced". A loose time is never a day: "by Thanksgiving", "mid-December" or "early spring" is precision "month" and certainty "expected". A date for paying a deposit or a balance, or for turning in a form, is not a registration date: leave it out, like one for staff or counselor job applications. "public" is only the date anyone can sign up for the program's own sessions. A date for something narrower (single days, aftercare or another add-on, scholarship applications) is audience "other". Registration opens before its summer: "2027 registration opens August 17" is August 2026. "text" is the sentence as the page states it and "url" the page. Use audience "other" only for those and for a group the list doesn't name (staff families, church members), and then its "text" must say who or what the date is for. A milestone's "year" is the summer (2027) while its "date" is the calendar date, which may fall in 2026. The 2026 season's opening (e.g. "registration opened January 12, 2026") goes in last_year_registration_opened, not in "registration".
 
 TIMES. Every time is Eastern. A time stated in another zone ("11:59pm CST", "noon Central") is converted to Eastern, and the date moves with it when that crosses midnight (11:59 p.m. Central on March 1 is 00:59 Eastern on March 2); say so in review_notes. A time before 05:00 is almost always a misreading: leave "time" null unless the page plainly states that time.
 
-AVAILABILITY. Only as the official site or registration platform states it now: available, mixed (some sessions full), waitlist, full, closed. Null when not stated. A row's "status" only when the page gives that row's own status.
+AVAILABILITY. Only as the official site or registration platform states it now: available, mixed (some sessions full), waitlist, full, closed. A page that says summer 2027 registration or enrollment is open now ("Registration is OPEN!", "Now enrolling for summer 2027") states "available" for every program it covers, with that sentence as the text; a "Register" button by itself, or an opening date, doesn't. Null when not stated. A row's "status" only when the page gives that row's own status.
 
 UNKNOWN IS UNKNOWN. Do not guess, and don't fill a fact from another program or another year. Financial aid, special-needs support, lunch, transportation and extended care stay null unless a page addresses them; when one does, "value" is yes, case_by_case or no and "text" is the camp's own wording. Give ages and grades exactly as stated (both when both are stated); never convert grades to ages.
 
@@ -426,7 +429,7 @@ export async function extractProvider(
       instructions: extractionInstructions(today),
       input,
       webSearch: true,
-      effort: options.missing ? 'medium' : 'low',
+      effort: 'medium',
       jsonSchema: { name: 'camp_extraction', schema: EXTRACTION_SCHEMA },
       maxOutputTokens: 50000,
       signal: options.signal,
@@ -559,7 +562,9 @@ export function combineRuns(
 
 // ---------------------------------------------------------------------------
 // Format check: a malformed date or time, a range upside down, an age outside 2-19 or a row at a
-// site the card doesn't list. Nothing is dropped; the card goes to review with a note.
+// site the card doesn't list. The card goes to review with a note. Only one thing is dropped: a
+// registration that opens after camp starts, which is a date read into the wrong year ("2027
+// registration opens August 17" is August 2026, before it).
 // ---------------------------------------------------------------------------
 
 const MAX_LISTED_PROBLEMS = 5;
@@ -570,15 +575,28 @@ export function checkExtraction(extraction: ProviderExtraction): ProviderExtract
 
 function checkCard(card: CampCard): CampCard {
   const problems = cardProblems(card);
+  const late = card.registration.filter((milestone) => opensAfterStart(milestone, card));
+  for (const { audience, date } of late)
+    problems.push(`${audience} opening ${date} is after camp starts, so it's left out`);
   if (problems.length === 0) return card;
   const listed = problems.slice(0, MAX_LISTED_PROBLEMS).join('; ');
   const more = problems.length - MAX_LISTED_PROBLEMS;
   const note = `Format check: ${listed}${more > 0 ? ` (and ${more} more)` : ''}.`;
   return {
     ...card,
+    registration: card.registration.filter((milestone) => !late.includes(milestone)),
     confidence: card.confidence === 'high' ? 'medium' : card.confidence,
     review_notes: card.review_notes ? `${card.review_notes} ${note}` : note,
   };
+}
+
+/** Opens after the first day of the camp it's for; false when that day isn't known. */
+export function opensAfterStart(milestone: Milestone, card: CampCard): boolean {
+  if (milestone.kind !== 'opens' || !isCalendarDate(milestone.date)) return false;
+  return [card.season, ...card.sessions].some(
+    ({ year, start }) =>
+      year === milestone.year && start !== null && isCalendarDate(start) && milestone.date > start
+  );
 }
 
 function cardProblems(card: CampCard): string[] {

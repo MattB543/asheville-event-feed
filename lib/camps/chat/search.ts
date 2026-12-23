@@ -25,6 +25,7 @@ import {
   CATEGORY_LABELS,
   TARGET_SEASON,
   TYPE_LABELS,
+  currentAvailability,
   formatPrice,
   formatPriceTier,
   inTargetSeason,
@@ -641,6 +642,8 @@ function selectOpenings(
 ): PublicMilestone[] {
   return card.registration.filter((milestone) => {
     if (milestone.year !== TARGET_SEASON || milestone.kind !== 'opens') return false;
+    // For scholarships, aftercare, staff families: not the camp's registration (registrationLine)
+    if (milestone.audience === 'other') return false;
     if (
       window.audience === 'public' &&
       milestone.audience !== 'public' &&
@@ -1291,7 +1294,7 @@ function campCaveats(judged: Judged, prep: Prepared, publicLine: RegistrationLin
     }
   }
   const availability = card.availability;
-  if (availability && card.season.year < TARGET_SEASON) {
+  if (availability && !currentAvailability(card)) {
     caveats.push(`Availability info is from ${card.season.year}`);
   } else if (availability?.scope && !/^(?:all|every)\b/i.test(availability.scope)) {
     caveats.push(

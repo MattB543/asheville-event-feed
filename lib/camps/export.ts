@@ -28,6 +28,7 @@ import {
   milestoneWhen,
   providerLabel,
   upcomingUntil,
+  currentAvailability,
 } from './display';
 import { PUBLIC_API_CORS_HEADERS } from '@/lib/api/publicEventsContract';
 import { SITE_URL } from '@/lib/seo/site';
@@ -508,8 +509,7 @@ function campSection(camp: CampListing, now: Date): CampSection {
       `last year opened ${formatDate(lastYear.date, true)}${lastYear.time ? ` ${formatTime(lastYear.time)}` : ''}`,
   ].filter(Boolean);
 
-  // Last summer's availability says nothing about this one
-  const availability = season.year === TARGET_SEASON ? card.availability : null;
+  const availability = currentAvailability(card);
   const scope = availability && clean(availability.scope);
   const support = supportText(card);
 
@@ -529,7 +529,7 @@ function campSection(camp: CampListing, now: Date): CampSection {
     availability &&
       `Availability: ${AVAILABILITY_LABELS[availability.status] ?? availability.status}${
         scope ? ` (${scope})` : ''
-      }`,
+      }${season.year === TARGET_SEASON ? '' : ` for ${TARGET_SEASON}`}`,
     support && `Support: ${support}`,
   ].filter((fact): fact is string => !!fact);
 
@@ -648,7 +648,7 @@ export const CAMP_EXPORT_FIELDS = {
   lastYearOpened:
     'When registration opened for the previous summer; text: the camp’s wording; source: the page that says it.',
   availability:
-    "For season.summer. status: available | mixed (some sessions full) | waitlist | full | closed; scope: what it covers; text: the camp's wording.",
+    "For season.summer, unless its text names another. status: available | mixed (some sessions full) | waitlist | full | closed; scope: what it covers; text: the camp's wording.",
   support:
     "financialAid, specialNeeds, lunch, transportation: value yes | case_by_case | no, with the camp's wording.",
   links: "url: the camp's page on AVL GO. website and registrationUrl: the camp's own pages.",

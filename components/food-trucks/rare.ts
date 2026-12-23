@@ -34,19 +34,16 @@ export const isRareVisit = (rare: RareTrucks, stop: TruckStop) =>
 export interface RareVisit {
   truck: FoodTruck;
   stop: TruckStop;
-  /** The next day it's back after that */
-  also: string | null;
 }
 
 /** Each rare truck's next visit, soonest first */
 export function nextVisits(trucks: FoodTruck[], rare: RareTrucks, now: EasternNow): RareVisit[] {
   return trucks
     .flatMap((truck) => {
-      const [stop, ...rest] = (rare.get(truck.key) ?? []).filter(
+      const stop = (rare.get(truck.key) ?? []).find(
         (visit) => isStopOpenNow(visit, now) || (visit.date >= now.date && !isOver(visit, now))
       );
-      const also = rest.find((visit) => visit.date > stop.date)?.date ?? null;
-      return stop ? [{ truck, stop, also }] : [];
+      return stop ? [{ truck, stop }] : [];
     })
     .sort(
       (a, b) =>

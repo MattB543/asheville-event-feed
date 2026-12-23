@@ -21,6 +21,7 @@ const PILL: Record<VisitState, string> = {
   closing: 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-300',
   later: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
   unknown: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
+  unconfirmed: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
   done: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
 };
 export const pillClass = (state: VisitState) =>
@@ -156,7 +157,7 @@ export default function TruckSheet({
                       <span className="text-gray-600 dark:text-gray-400"> at its usual spot</span>
                     )}
                   </span>
-                  {visit.date === now.date && (
+                  {(visit.date === now.date || state === 'unconfirmed') && (
                     <span className={pillClass(state)}>
                       {/* The hours are beside it, so say how long is left */}
                       {state === 'open' && minutesLeft ? closesIn(minutesLeft) : label}

@@ -33,7 +33,8 @@ export interface DayCard {
   visits: Visit[];
 }
 
-export type VisitState = 'open' | 'closing' | 'later' | 'unknown' | 'done';
+/** 'unconfirmed': usual hours on a holiday, when nobody has said the truck will be there */
+export type VisitState = 'open' | 'closing' | 'later' | 'unknown' | 'unconfirmed' | 'done';
 
 /** A truck's card. A second truck of the same business ("Master BBQ (RAD Brewing)") shares it. */
 export const cardName = (name: string) => name.replace(/\s*\([^)]*\)$/, '');
@@ -92,7 +93,7 @@ export function visitStatus(
 ): { state: VisitState; label: string; minutesLeft?: number } {
   const hours = formatHours(visit.start, visit.end);
   // A usual spot's posted hours often don't hold on a holiday
-  if (holiday && !visit.isStop) return { state: 'unknown', label: 'Holiday: check first' };
+  if (holiday && !visit.isStop) return { state: 'unconfirmed', label: 'Holiday: check first' };
   if (visit.date > now.date) return { state: 'later', label: hours ?? 'Time not listed' };
   if (isStopOpenNow(visit, now)) {
     // Past midnight the end is tomorrow's clock
@@ -134,16 +135,24 @@ export const visitMiles = ({ place }: Visit, from: Point) =>
 export const formatMiles = (miles: number) =>
   miles < 10 ? `${miles.toFixed(1)} mi` : `${Math.round(miles)} mi`;
 
+const RANK: Record<VisitState, number> = {
+  open: 0,
+  closing: 0,
+  later: 1,
+  unknown: 1,
+  unconfirmed: 2,
+  done: 3,
+};
+
 /** A card's visits, the most useful first: serving now, still to come, over; each nearest first */
 export function rankVisits(card: DayCard, from: Point, now: EasternNow, holiday: boolean) {
-  const rank = (state: VisitState) => (isServing(state) ? 0 : state === 'done' ? 2 : 1);
   return card.visits
     .map((visit) => ({
       visit,
       miles: visitMiles(visit, from),
       ...visitStatus(visit, now, holiday),
     }))
-    .sort((a, b) => rank(a.state) - rank(b.state) || (a.miles ?? Infinity) - (b.miles ?? Infinity));
+    .sort((a, b) => RANK[a.state] - RANK[b.state] || (a.miles ?? Infinity) - (b.miles ?? Infinity));
 }
 
 /** The visit a card leads with */

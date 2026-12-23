@@ -233,8 +233,12 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
     (a.lead.miles ?? Infinity) - (b.lead.miles ?? Infinity) ||
     a.card.name.localeCompare(b.card.name, 'en');
   const live = found
-    .filter(({ lead }) => lead.state !== 'done' && (!openNow || isServing(lead.state)))
+    .filter(({ lead: { state } }) =>
+      openNow ? isServing(state) : state !== 'done' && state !== 'unconfirmed'
+    )
     .sort(byDistance);
+  // On a holiday, trucks we know only the usual hours of. Listed on their own, and not counted.
+  const unconfirmed = found.filter(({ lead }) => lead.state === 'unconfirmed').sort(byDistance);
   const done = openNow ? [] : found.filter(({ lead }) => lead.state === 'done').sort(byDistance);
   const openCount = found.filter(({ lead }) => isServing(lead.state)).length;
   const laterCount = found.filter(
@@ -268,7 +272,8 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
       for (const card of dayCards(dayPlan, trucksByKey, rare)) {
         if (out.has(card.key)) continue;
         const lead = leadVisit(card, origin.point, now, dayPlan.holiday);
-        if (lead.state !== 'done') out.set(card.key, { date: day, place: lead.visit.place.name });
+        if (lead.state !== 'done' && lead.state !== 'unconfirmed')
+          out.set(card.key, { date: day, place: lead.visit.place.name });
       }
     }
     return out;
@@ -514,16 +519,23 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
           message={
             openNow
               ? `No ${what ?? 'trucks'} open right now`
-              : `No ${what ?? 'trucks'} out ${isToday ? 'today' : `on ${formatDay(date)}`}`
+              : unconfirmed.length > 0
+                ? `No ${what ?? 'trucks'} posted for ${isToday ? 'today' : formatDay(date)}`
+                : `No ${what ?? 'trucks'} out ${isToday ? 'today' : `on ${formatDay(date)}`}`
           }
           hint={
             words.length > 0 && elsewhere.length === 0
               ? 'None of the trucks we follow match that. Try a food, like tacos or pizza.'
-              : 'Many trucks only post a few days ahead.'
+              : unconfirmed.length > 0 && !openNow
+                ? `The ones below usually come out on ${dayParts(date).weekday}s, but check first.`
+                : 'Many trucks only post a few days ahead.'
           }
           ways={[
             openNow && laterCount
               ? { label: `Show ${laterCount} opening later`, act: () => setOpenOnly(false) }
+              : null,
+            openNow && !laterCount && unconfirmed.length
+              ? { label: `Show ${unconfirmed.length} that may open`, act: () => setOpenOnly(false) }
               : null,
             words.length || cuisine ? { label: 'Clear search', act: clearSearch } : null,
             date < lastDay
@@ -549,6 +561,26 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
             </div>
           )}
         </>
+      )}
+
+      {unconfirmed.length > 0 && !openNow && (
+        <section aria-labelledby="usually-out" className="mt-8">
+          <h2
+            id="usually-out"
+            className="font-display text-xl font-semibold text-gray-900 dark:text-gray-100"
+          >
+            {`${unconfirmed.length} ${what ?? (unconfirmed.length === 1 ? 'truck' : 'trucks')} usually out on ${dayParts(date).weekday}s`}
+          </h2>
+          <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">
+            They haven&apos;t said if they&apos;re open on {holidayName(date)}, so check before you
+            go.
+          </p>
+          <CardGrid
+            items={unconfirmed}
+            logos={data.logos}
+            onOpen={(key) => setSheet({ key, date })}
+          />
+        </section>
       )}
 
       {elsewhere.length > 0 && (

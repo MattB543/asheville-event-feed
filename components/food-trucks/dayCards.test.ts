@@ -44,7 +44,7 @@ describe('visitStatus', () => {
   });
 
   it("doesn't trust a usual spot's hours on a holiday, but does a posted stop", () => {
-    expect(status({ isStop: false }, '17:00', true)).toMatchObject({ state: 'unknown' });
+    expect(status({ isStop: false }, '17:00', true)).toMatchObject({ state: 'unconfirmed' });
     expect(status({}, '17:00', true)).toMatchObject({ state: 'open' });
   });
 });
@@ -92,6 +92,38 @@ describe('dayCards', () => {
     expect(leadVisit(card, [35.6, -82.55], at('2026-12-18', '14:00'), false).visit.place.name).toBe(
       'Far'
     );
+  });
+
+  it('leads with a posted stop over usual hours nobody has confirmed for a holiday', () => {
+    const home = {
+      ...rover,
+      usualSpot: {
+        name: 'Home',
+        address: null,
+        town: null,
+        lat: 35.6,
+        lng: -82.55,
+        hours: [{ day: 5, open: '11:00', close: '14:00' }],
+        sourceUrl: '',
+        checkedOn: '2026-12-01',
+      },
+    } as FoodTruck;
+    const plan = planDay(
+      {
+        trucks: [home],
+        stops: [{ ...stop('Far', 35.9), date: '2026-12-25' }],
+        updatedAt: null,
+        logos: {},
+      },
+      '2026-12-25',
+      at('2026-12-18', '12:00')
+    );
+    const [card] = dayCards(plan, new Map([['rover', home]]), new Map());
+    expect(card.visits).toHaveLength(2);
+    expect(leadVisit(card, [35.6, -82.55], at('2026-12-18', '12:00'), true)).toMatchObject({
+      visit: { place: { name: 'Far' } },
+      state: 'later',
+    });
   });
 
   it('leads with a farther place serving now over a nearer one that opens later', () => {

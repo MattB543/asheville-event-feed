@@ -173,7 +173,8 @@ export default function TruckSheet({
                         <span className="text-gray-600 dark:text-gray-400"> at its usual spot</span>
                       )}
                     </span>
-                    {(visit.date === now.date || state === 'unconfirmed') && (
+                    {((visit.date === now.date && state !== 'unknown') ||
+                      state === 'unconfirmed') && (
                       <span className={pillClass(state)}>
                         {/* The hours are beside it, so say how long is left */}
                         {state === 'open' && minutesLeft ? closesIn(minutesLeft) : label}

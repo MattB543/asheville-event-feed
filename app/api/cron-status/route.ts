@@ -67,7 +67,14 @@ const JOB_METADATA: Record<CronJobName, { displayName: string; description: stri
     displayName: 'Food Truck Logos',
     description: 'Finds new or changed food truck logos for the admins to approve.',
   },
+  'email-alerts': {
+    displayName: 'Email Alerts',
+    description: 'Sends new events to people who signed up for them by email.',
+  },
 };
+
+// This page is public, and how many people get emails isn't
+const PRIVATE_RESULTS: ReadonlySet<CronJobName> = new Set(['email-alerts']);
 
 // Type guard to check if a string is a valid CronJobName
 function isValidJobName(name: string): name is CronJobName {
@@ -221,7 +228,7 @@ export async function GET() {
               status: latestRun.status,
               durationMs: latestRun.durationMs,
               durationFormatted: latestRun.durationMs ? formatDuration(latestRun.durationMs) : null,
-              result: latestRun.result,
+              result: PRIVATE_RESULTS.has(jobName) ? null : latestRun.result,
             }
           : null,
         nextRun: {

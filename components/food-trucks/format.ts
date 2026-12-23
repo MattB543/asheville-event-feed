@@ -1,5 +1,5 @@
 import { addDays } from '@/lib/food-trucks/hours';
-import type { OpenHours, TruckStop, UsualSpot } from '@/lib/food-trucks/types';
+import type { FoodTruck, OpenHours, TruckStop, UsualSpot } from '@/lib/food-trucks/types';
 
 /** Dates, times and links as /food-trucks shows them. No I/O: the server and the browser both use it. */
 
@@ -72,8 +72,15 @@ export function weekHours(hours: OpenHours[]): string[] {
 }
 
 /** A place's town, unless it's Asheville (the site is about Asheville) or the name already says it */
-export const otherTown = ({ name, town }: TruckStop['place']): string | null =>
+export const otherTown = ({ name, town }: Pick<UsualSpot, 'name' | 'town'>): string | null =>
   town && town !== 'Asheville' && !name.includes(town) ? town : null;
+
+/** Where a truck always parks: "Zip N Slip, Mars Hill". By address when the spot has only its name. */
+export function usualPlace({ name, usualSpot: spot }: FoodTruck): string | null {
+  if (!spot) return null;
+  if (spot.name === name) return addressLine(spot) ?? name;
+  return [spot.name, otherTown(spot)].filter(Boolean).join(', ');
+}
 
 /**
  * Google Maps directions: by address when there is one, then the exact point, then the name. Always

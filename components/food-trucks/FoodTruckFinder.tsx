@@ -17,7 +17,6 @@ import {
   type TruckLogo,
   type FoodTrucksData,
   type TruckCategory,
-  type TruckStop,
 } from '@/lib/food-trucks/types';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 import {
@@ -28,6 +27,7 @@ import {
   leadVisit,
   milesBetween,
   rankVisits,
+  truckCard,
   type DayCard,
   type Point,
 } from './dayCards';
@@ -154,7 +154,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
   const [openOnly, setOpenOnly] = useState(false);
   const [showDone, setShowDone] = useState(false);
   const [browse, setBrowse] = useState(false);
-  const [sheet, setSheet] = useState<{ key: string; date: string } | null>(null);
+  const [sheet, setSheet] = useState<{ key: string; date: string; truck?: FoodTruck } | null>(null);
   const settledQuery = useDebounce(query, 300);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -218,9 +218,6 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
     ({ lead }) => lead.state === 'later' || lead.state === 'unknown'
   ).length;
 
-  const pickStop = (stop: TruckStop) =>
-    openTruck(cardName(trucksByKey.get(stop.truckKey ?? '')?.name ?? stop.truckName), stop.date);
-
   const visits = nextVisits(data.trucks, rare, now);
 
   // Each truck's next day out, for the list of trucks: the strip's days, then any later stop
@@ -260,8 +257,9 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
     setPicked(day);
     setShowDone(false);
   }
-  // The popup has its own date, so the page stays put behind it
-  const openTruck = (key: string, day: string) => setSheet({ key, date: day });
+  // The popup has its own date, so the page stays put behind it. Without one it's today's, if any.
+  const openTruck = (truck: FoodTruck, day = today) =>
+    setSheet({ key: cardName(truck.name), date: day, truck });
   function clearSearch() {
     setQuery('');
     setCuisine(null);
@@ -270,7 +268,12 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
 
   const sheetCard =
     sheet &&
-    dayCards(planFor(sheet.date), trucksByKey, rare).find((card) => card.key === sheet.key);
+    (dayCards(planFor(sheet.date), trucksByKey, rare).find(
+      (card) =>
+        card.key === sheet.key &&
+        (!sheet.truck || card.visits.some((visit) => visit.truckKey === sheet.truck?.key))
+    ) ??
+      (sheet.truck && truckCard(sheet.truck)));
   const what = cuisine
     ? CUISINES[cuisine].label.toLowerCase()
     : words.length
@@ -599,7 +602,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
                 <li key={truck.key} className="flex">
                   <button
                     type="button"
-                    onClick={() => pickStop(stop)}
+                    onClick={() => openTruck(truck, stop.date)}
                     className={`truck-ticket ${FOCUS_RING}`}
                   >
                     <span className="truck-ticket-stub">

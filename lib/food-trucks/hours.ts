@@ -66,6 +66,14 @@ export function isOverdue(updatedAt: string | null, now: Date, hours = 36): bool
   return !updatedAt || now.getTime() - Date.parse(updatedAt) > hours * 60 * 60 * 1000;
 }
 
+/** While the usual spot is closed for a break, the day it opens again; null when it isn't on one */
+export function reopensOn(spot: UsualSpot, today: string): string | null {
+  const running = spot.closed?.find(({ from, to }) => today >= from && today <= to);
+  if (!running) return null;
+  const after = Array.from({ length: 7 }, (_, index) => addDays(running.to, index + 1));
+  return after.find((date) => spotHoursOn(spot, date).length > 0) ?? after[0];
+}
+
 const HOLIDAYS: Record<string, string> = {
   '12-24': 'Christmas Eve',
   '12-25': 'Christmas',

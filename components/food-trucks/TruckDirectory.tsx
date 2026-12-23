@@ -1,12 +1,10 @@
-import type { TruckLogo } from '@/lib/food-trucks/types';
+import type { FoodTruck, TruckLogo } from '@/lib/food-trucks/types';
 import { addDays } from '@/lib/food-trucks/hours';
-import { cardName } from './dayCards';
 import { truckPicture } from './food';
-import { dayParts } from './format';
+import { dayParts, usualPlace } from './format';
 import Tooltip from '@/components/ui/Tooltip';
 import { rareTip, type RareTrucks } from './rare';
 import type { TruckRow } from './search';
-import TruckLinks from './TruckLinks';
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900';
@@ -23,8 +21,8 @@ export default function TruckDirectory({
   logos: Record<string, TruckLogo>;
   today: string;
   rare: RareTrucks;
-  /** Opens a truck's popup on that day */
-  onOpen: (key: string, date: string) => void;
+  /** Opens a truck's popup on that day, or with nothing posted */
+  onOpen: (truck: FoodTruck, date?: string) => void;
 }) {
   const sorted = [...rows].sort((a, b) => a.truck.name.localeCompare(b.truck.name, 'en'));
   const placed = sorted.filter((row) => row.out);
@@ -41,66 +39,57 @@ export default function TruckDirectory({
     <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
       {items.map(({ truck, out }) => {
         const picture = truckPicture(truck, truck.category, logos);
-        const body = (
-          <>
-            <span
-              className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-lg"
-              style={{ background: picture.bg }}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element -- a small static file */}
-              <img
-                src={picture.src}
-                alt=""
-                width={picture.logo ? 56 : 32}
-                height={picture.logo ? 56 : 32}
-                loading="lazy"
-                className={picture.logo ? 'size-14 object-contain' : 'size-8'}
-              />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block font-semibold text-gray-900 dark:text-gray-100">
-                {truck.name}
-                {rare.has(truck.key) && (
-                  <Tooltip
-                    underline={false}
-                    content={rareTip(truck)}
-                    className="ml-1.5 align-middle text-xs font-semibold text-amber-800 dark:text-amber-300"
-                  >
-                    Rare
-                  </Tooltip>
-                )}
-              </span>
-              <span className="block text-sm text-gray-600 dark:text-gray-400">
-                {truck.serves ?? truck.category}
-              </span>
-              {!out && (
-                <span className="-mb-1 -ml-2 flex">
-                  <TruckLinks truck={truck} show="icons" />
-                </span>
-              )}
-              {out && (
-                <span className="block text-sm text-gray-800 dark:text-gray-200">
-                  <b className="font-semibold">{when(out.date)}</b> at {out.place}
-                </span>
-              )}
-            </span>
-          </>
-        );
-        const row =
-          'flex w-full min-w-0 items-center gap-3 rounded-xl border border-gray-200 bg-white p-2 text-left dark:border-gray-800 dark:bg-gray-900';
+        const usual = usualPlace(truck);
         return (
           <li key={truck.key} className="flex min-w-0">
-            {out ? (
-              <button
-                type="button"
-                onClick={() => onOpen(cardName(truck.name), out.date)}
-                className={`${row} cursor-pointer hover:border-gray-300 dark:hover:border-gray-700 ${FOCUS_RING}`}
+            <button
+              type="button"
+              onClick={() => onOpen(truck, out?.date)}
+              className={`flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-xl border border-gray-200 bg-white p-2 text-left hover:border-gray-300 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-gray-700 ${FOCUS_RING}`}
+            >
+              <span
+                className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-lg"
+                style={{ background: picture.bg }}
               >
-                {body}
-              </button>
-            ) : (
-              <div className={row}>{body}</div>
-            )}
+                {/* eslint-disable-next-line @next/next/no-img-element -- a small static file */}
+                <img
+                  src={picture.src}
+                  alt=""
+                  width={picture.logo ? 56 : 32}
+                  height={picture.logo ? 56 : 32}
+                  loading="lazy"
+                  className={picture.logo ? 'size-14 object-contain' : 'size-8'}
+                />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold text-gray-900 dark:text-gray-100">
+                  {truck.name}
+                  {rare.has(truck.key) && (
+                    <Tooltip
+                      underline={false}
+                      content={rareTip(truck)}
+                      className="ml-1.5 align-middle text-xs font-semibold text-amber-800 dark:text-amber-300"
+                    >
+                      Rare
+                    </Tooltip>
+                  )}
+                </span>
+                <span className="block text-sm text-gray-600 dark:text-gray-400">
+                  {truck.serves ?? truck.category}
+                </span>
+                {out ? (
+                  <span className="block text-sm text-gray-800 dark:text-gray-200">
+                    <b className="font-semibold">{when(out.date)}</b> at {out.place}
+                  </span>
+                ) : (
+                  usual && (
+                    <span className="block text-sm text-gray-800 dark:text-gray-200">
+                      Usually at {usual}
+                    </span>
+                  )
+                )}
+              </span>
+            </button>
           </li>
         );
       })}
@@ -120,7 +109,7 @@ export default function TruckDirectory({
           )}
           <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
             {placed.length === 0 && 'No stops posted right now. '}
-            Check the truck&apos;s own page to see where it&apos;ll be next.
+            Open a truck to find its own page, which may say where it&apos;ll be next.
           </p>
           {list(unplaced)}
         </>

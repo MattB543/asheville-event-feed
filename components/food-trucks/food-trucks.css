@@ -33,24 +33,10 @@
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, currentcolor 35%, transparent);
   text-underline-offset: 2px;
-}
-
-.truck-social {
-  display: flex;
-  width: 36px;
-  height: 36px;
-  align-items: center;
-  justify-content: center;
-  color: var(--color-gray-600);
-}
-
-.truck-link,
-.truck-social {
   border-radius: 4px;
 }
 
-.truck-link:focus-visible,
-.truck-social:focus-visible {
+.truck-link:focus-visible {
   outline: 2px solid var(--color-brand-500);
 }
 
@@ -58,16 +44,7 @@
   text-decoration-color: currentcolor;
 }
 
-.truck-social:hover {
-  color: var(--color-brand-700);
-}
-
-.dark .truck-social {
-  color: var(--color-gray-400);
-}
-
-.dark .truck-link,
-.dark .truck-social:hover {
+.dark .truck-link {
   color: var(--color-brand-300);
 }
 

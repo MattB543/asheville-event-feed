@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { CalendarDays, Clock, Info, MapPin, Navigation, X } from 'lucide-react';
-import { currentHours, type EasternNow } from '@/lib/food-trucks/hours';
+import { currentHours, reopensOn, type EasternNow } from '@/lib/food-trucks/hours';
 import type { TruckLogo } from '@/lib/food-trucks/types';
 import {
   closesIn,
@@ -13,7 +13,7 @@ import {
   type VisitState,
 } from './dayCards';
 import { truckPicture } from './food';
-import { directionsUrl, formatDay, formatHours, otherTown, weekHours } from './format';
+import { directionsUrl, formatDay, formatHours, otherTown, usualPlace, weekHours } from './format';
 import TruckLinks, { hasLinks } from './TruckLinks';
 
 const PILL: Record<VisitState, string> = {
@@ -27,7 +27,10 @@ const PILL: Record<VisitState, string> = {
 export const pillClass = (state: VisitState) =>
   `inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${PILL[state]}`;
 
-/** A truck's popup: where it is that day, with its hours and links */
+/**
+ * A truck's popup: where it is that day, with its hours and links. A truck with no visits shows
+ * where it usually parks, if anywhere.
+ */
 export default function TruckSheet({
   card,
   logos,
@@ -61,10 +64,15 @@ export default function TruckSheet({
 
   const { truck } = card;
   const picture = truckPicture(truck, card.category, logos);
-  const week = truck?.usualSpot ? weekHours(currentHours(truck.usualSpot, date)) : [];
+  const spot = truck?.usualSpot ?? null;
+  const week = spot ? weekHours(currentHours(spot, date)) : [];
+  const reopens = spot && reopensOn(spot, date);
   // In the card's order, so Directions goes where the card says the truck is
   const visits = rankVisits(card, origin, now, holiday);
-  const rare = card.visits.some((visit) => visit.rare) ? truck?.rare : null;
+  const posted = visits.length > 0;
+  const atSpot = card.visits.some((visit) => !visit.isStop);
+  const goTo = posted ? visits[0].visit.place : spot;
+  const rare = !posted || card.visits.some((visit) => visit.rare) ? truck?.rare : null;
   const sources = [
     ...new Map(card.visits.flatMap((v) => v.sources).map((s) => [s.name, s])).values(),
   ];
@@ -121,82 +129,110 @@ export default function TruckSheet({
           )}
 
           <p className="mt-4 text-sm font-semibold text-gray-900 dark:text-gray-100">
-            {formatDay(date)}
+            {posted ? formatDay(date) : 'No stops posted right now'}
           </p>
-          <ul className="mt-2 grid gap-2.5 rounded-xl bg-gray-50 p-3.5 dark:bg-gray-800/60">
-            {visits.map(({ visit, miles, state, label, minutesLeft }, index) => (
-              <li
-                key={index}
-                className={`grid gap-1.5 text-[14.5px] ${index > 0 ? 'border-t border-dashed border-gray-300 pt-2.5 dark:border-gray-700' : ''}`}
-              >
-                <span className="flex items-center gap-2.5">
-                  <MapPin size={17} aria-hidden="true" className="shrink-0 text-[#d4623c]" />
-                  <a
-                    href={directionsUrl(visit.place)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-w-0 flex-1 text-gray-900 hover:underline dark:text-gray-100"
-                  >
-                    <span className="sr-only">Directions to </span>
-                    {visit.place.name}
-                    {otherTown(visit.place) && `, ${otherTown(visit.place)}`}
-                  </a>
-                  {miles !== null && (
-                    <span className="text-[13px] font-semibold text-gray-600 tabular-nums dark:text-gray-400">
-                      {formatMiles(miles)}
-                    </span>
-                  )}
-                </span>
-                <span className="flex items-center gap-2.5">
-                  <Clock size={17} aria-hidden="true" className="shrink-0 text-[#d4623c]" />
-                  <span className="flex-1 text-gray-900 dark:text-gray-100">
-                    <b className="font-semibold">
-                      {formatHours(visit.start, visit.end) ?? 'Time not listed'}
-                    </b>
-                    {!visit.isStop && week.length === 0 && (
-                      <span className="text-gray-600 dark:text-gray-400"> at its usual spot</span>
+          {!posted && !spot && (
+            <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+              {truck && hasLinks(truck)
+                ? "Its own page may say where it'll be next."
+                : "Its next stop will be here once it's posted."}
+            </p>
+          )}
+          {(posted || spot) && (
+            <ul className="mt-2 grid gap-2.5 rounded-xl bg-gray-50 p-3.5 dark:bg-gray-800/60">
+              {visits.map(({ visit, miles, state, label, minutesLeft }, index) => (
+                <li
+                  key={index}
+                  className={`grid gap-1.5 text-[14.5px] ${index > 0 ? 'border-t border-dashed border-gray-300 pt-2.5 dark:border-gray-700' : ''}`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <MapPin size={17} aria-hidden="true" className="shrink-0 text-[#d4623c]" />
+                    <a
+                      href={directionsUrl(visit.place)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-w-0 flex-1 text-gray-900 hover:underline dark:text-gray-100"
+                    >
+                      <span className="sr-only">Directions to </span>
+                      {visit.place.name}
+                      {otherTown(visit.place) && `, ${otherTown(visit.place)}`}
+                    </a>
+                    {miles !== null && (
+                      <span className="text-[13px] font-semibold text-gray-600 tabular-nums dark:text-gray-400">
+                        {formatMiles(miles)}
+                      </span>
                     )}
                   </span>
-                  {(visit.date === now.date || state === 'unconfirmed') && (
-                    <span className={pillClass(state)}>
-                      {/* The hours are beside it, so say how long is left */}
-                      {state === 'open' && minutesLeft ? closesIn(minutesLeft) : label}
+                  <span className="flex items-center gap-2.5">
+                    <Clock size={17} aria-hidden="true" className="shrink-0 text-[#d4623c]" />
+                    <span className="flex-1 text-gray-900 dark:text-gray-100">
+                      <b className="font-semibold">
+                        {formatHours(visit.start, visit.end) ?? 'Time not listed'}
+                      </b>
+                      {!visit.isStop && week.length === 0 && (
+                        <span className="text-gray-600 dark:text-gray-400"> at its usual spot</span>
+                      )}
                     </span>
-                  )}
-                </span>
-              </li>
-            ))}
-            {week.length > 0 && (
-              <li className="flex items-start gap-2.5 border-t border-dashed border-gray-300 pt-2.5 text-[14.5px] text-gray-700 dark:border-gray-700 dark:text-gray-300">
-                <CalendarDays
-                  size={17}
-                  aria-hidden="true"
-                  className="mt-0.5 shrink-0 text-[#d4623c]"
-                />
-                <span>
-                  <span className="block font-semibold text-gray-900 dark:text-gray-100">
-                    Usual hours
+                    {(visit.date === now.date || state === 'unconfirmed') && (
+                      <span className={pillClass(state)}>
+                        {/* The hours are beside it, so say how long is left */}
+                        {state === 'open' && minutesLeft ? closesIn(minutesLeft) : label}
+                      </span>
+                    )}
                   </span>
-                  {week.map((line) => (
-                    <span key={line} className="block">
-                      {line}
-                    </span>
-                  ))}
-                </span>
-              </li>
-            )}
-          </ul>
+                </li>
+              ))}
+              {truck && spot && (!atSpot || week.length > 0) && (
+                <li
+                  className={`flex items-start gap-2.5 text-[14.5px] text-gray-700 dark:text-gray-300 ${posted ? 'border-t border-dashed border-gray-300 pt-2.5 dark:border-gray-700' : ''}`}
+                >
+                  <CalendarDays
+                    size={17}
+                    aria-hidden="true"
+                    className="mt-0.5 shrink-0 text-[#d4623c]"
+                  />
+                  <span className="min-w-0">
+                    {atSpot ? (
+                      <span className="block font-semibold text-gray-900 dark:text-gray-100">
+                        Usual hours
+                      </span>
+                    ) : (
+                      <a
+                        href={directionsUrl(spot)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block font-semibold text-gray-900 hover:underline dark:text-gray-100"
+                      >
+                        Usually at {usualPlace(truck)}
+                      </a>
+                    )}
+                    {reopens && <span className="block">Closed until {formatDay(reopens)}</span>}
+                    {!atSpot && week.length === 0 && (
+                      <span className="block">Hours not listed</span>
+                    )}
+                    {week.map((line) => (
+                      <span key={line} className="block">
+                        {line}
+                      </span>
+                    ))}
+                  </span>
+                </li>
+              )}
+            </ul>
+          )}
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <a
-              href={directionsUrl(visits[0].visit.place)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-gray-900 px-4 text-sm font-semibold text-white dark:bg-gray-100 dark:text-gray-900"
-            >
-              <Navigation size={16} aria-hidden="true" />
-              Directions
-            </a>
+            {goTo && (
+              <a
+                href={directionsUrl(goTo)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-gray-900 px-4 text-sm font-semibold text-white dark:bg-gray-100 dark:text-gray-900"
+              >
+                <Navigation size={16} aria-hidden="true" />
+                Directions
+              </a>
+            )}
             {truck && <TruckLinks truck={truck} show="buttons" />}
           </div>
           {/* A truck with no links of its own still gets one, to who listed it */}

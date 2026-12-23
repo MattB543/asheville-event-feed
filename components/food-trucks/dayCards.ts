@@ -41,6 +41,15 @@ export type VisitState = 'open' | 'closing' | 'later' | 'unknown' | 'unconfirmed
 /** A truck's card. A second truck of the same business ("Master BBQ (RAD Brewing)") shares it. */
 export const cardName = (name: string) => name.replace(/\s*\([^)]*\)$/, '');
 
+/** A truck with nowhere to be, for its popup */
+export const truckCard = (truck: FoodTruck): DayCard => ({
+  key: truck.key,
+  name: truck.name,
+  truck,
+  category: truck.category,
+  visits: [],
+});
+
 /** One card per truck: a truck at two places that day is one card, not two */
 export function dayCards(plan: DayPlan, trucksByKey: Map<string, FoodTruck>, rare: RareTrucks) {
   const cards = new Map<string, DayCard>();

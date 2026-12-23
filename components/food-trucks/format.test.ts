@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addressLine, dayName, directionsUrl, formatHours } from './format';
+import type { FoodTruck } from '@/lib/food-trucks/types';
+import { addressLine, dayName, directionsUrl, formatHours, usualPlace } from './format';
 
 const place = (extra: object) => ({
   key: null,
@@ -36,6 +37,21 @@ it('names today and tomorrow', () => {
     'Tomorrow',
     'Saturday, January 2',
   ]);
+});
+
+describe('usualPlace', () => {
+  const at = (name: string, address: string | null, town: string | null) =>
+    usualPlace({ name: 'Agus', usualSpot: { name, address, town } } as FoodTruck);
+
+  it('names the spot and its town, or the address when the spot has only the truck’s name', () => {
+    expect(at('Zip N Slip', '10725 US 23 Hwy', 'Mars Hill')).toBe('Zip N Slip, Mars Hill');
+    expect(at('The pub', '270 Depot St', 'Asheville')).toBe('The pub');
+    expect(at('Agus', '4802 Sugarloaf Rd', 'Hendersonville')).toBe(
+      '4802 Sugarloaf Rd, Hendersonville'
+    );
+    expect(at('Agus', null, null)).toBe('Agus');
+    expect(usualPlace({ name: 'Agus', usualSpot: null } as FoodTruck)).toBeNull();
+  });
 });
 
 describe('directionsUrl', () => {

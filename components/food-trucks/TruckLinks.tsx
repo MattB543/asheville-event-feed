@@ -23,19 +23,16 @@ const BUTTON =
   'inline-flex h-9 items-center justify-center rounded-full border border-gray-300 text-sm font-semibold text-gray-800 hover:border-gray-400 hover:bg-gray-50 dark:border-gray-500 dark:text-gray-200 dark:hover:bg-gray-800';
 
 /**
- * A truck's links, whichever it has. `buttons`: menu, order, website and call, for the popup's row.
- * `social`: Instagram and Facebook as round icons, beside the popup's title. `icons`: website,
- * Instagram and Facebook as small icons, for the list of trucks.
+ * A truck's links in its popup, whichever it has. `buttons`: menu, order, website and call, in a
+ * row. `social`: Instagram and Facebook as round icons, beside the title.
  */
 export default function TruckLinks({
   truck,
   show,
 }: {
   truck: FoodTruck;
-  show: 'buttons' | 'social' | 'icons';
+  show: 'buttons' | 'social';
 }) {
-  const iconsOnly = show === 'icons';
-  const website = truck.websiteUrl ?? truck.menuUrl;
   // One link that is both the menu and the ordering page is one button
   const ordersFromMenu = !!truck.menuUrl && truck.menuUrl === truck.orderUrl;
   const text: { label: string; href: string | null; Icon: LucideIcon }[] =
@@ -59,7 +56,6 @@ export default function TruckLinks({
     show === 'buttons'
       ? []
       : [
-          ...(iconsOnly ? [{ label: 'its website', href: website, Icon: Globe }] : []),
           { label: 'Instagram', href: truck.instagramUrl, Icon: Instagram },
           { label: 'Facebook', href: truck.facebookUrl, Icon: Facebook },
         ]
@@ -67,7 +63,7 @@ export default function TruckLinks({
   if (!hasLinks(truck)) return null;
 
   return (
-    <ul className={show === 'buttons' ? 'contents' : `flex ${iconsOnly ? '' : 'gap-1.5'}`}>
+    <ul className={show === 'buttons' ? 'contents' : 'flex gap-1.5'}>
       {text.map(
         ({ label, href, Icon }) =>
           href && (
@@ -94,9 +90,9 @@ export default function TruckLinks({
             target="_blank"
             rel="noopener noreferrer"
             aria-label={`${truck.name} on ${label}`}
-            className={iconsOnly ? 'truck-social' : `${BUTTON} w-9`}
+            className={`${BUTTON} w-9`}
           >
-            <Icon size={iconsOnly ? 17 : 18} aria-hidden="true" />
+            <Icon size={18} aria-hidden="true" />
           </a>
         </li>
       ))}

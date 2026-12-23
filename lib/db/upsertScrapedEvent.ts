@@ -22,9 +22,11 @@ export async function upsertScrapedEvent(event: ScrapedEvent): Promise<{ inserte
     sql`CASE WHEN ${newEvent} THEN ${fresh} ELSE ${column} END`;
   // A summary written without a description only says that nothing more is known, so the
   // first description to arrive has it written again
-  const firstDescription = sql`(NULLIF(trim(${events.description}), '') IS NULL AND NULLIF(trim(${event.description ?? null}::text), '') IS NOT NULL)`;
-  const unlessNewText = (column: AnyPgColumn) =>
-    sql`CASE WHEN ${newEvent} OR ${firstDescription} THEN NULL ELSE ${column} END`;
+  const firstDescription = event.description?.trim()
+    ? sql`coalesce(${events.description}, '') !~ '\\S'`
+    : sql`false`;
+  const unlessNewText = (column: AnyPgColumn, fresh: SQL = sql`NULL`) =>
+    sql`CASE WHEN ${newEvent} OR ${firstDescription} THEN ${fresh} ELSE ${column} END`;
   // A duplicate verdict was about the old title and start time. When either
   // changes (a reschedule, or a new event on the URL), the row is live again
   // and this run's dedup pass judges it afresh; if it still matches a row, it
@@ -67,7 +69,7 @@ export async function upsertScrapedEvent(event: ScrapedEvent): Promise<{ inserte
         // Keep the longer description — the verify cron fills thin
         // descriptions, so a raw re-scrape must not overwrite that with
         // shorter text
-        description: sql`CASE WHEN ${newEvent} OR length(coalesce(${event.description ?? null}::text, '')) > length(coalesce(${events.description}, '')) THEN ${event.description ?? null}::text ELSE ${events.description} END`,
+        description: sql`CASE WHEN ${newEvent} OR ${firstDescription} OR length(coalesce(${event.description ?? null}::text, '')) > length(coalesce(${events.description}, '')) THEN ${event.description ?? null}::text ELSE ${events.description} END`,
         startDate: event.startDate,
         // Moves with startDate, so a placeholder time never reads as a real one (or
         // the reverse). Many scrapers never set it; their undefined keeps the row's value.
@@ -105,8 +107,8 @@ export async function upsertScrapedEvent(event: ScrapedEvent): Promise<{ inserte
         scoreReason: unlessNewEvent(events.scoreReason),
         scoreAshevilleWeird: unlessNewEvent(events.scoreAshevilleWeird),
         scoreSocial: unlessNewEvent(events.scoreSocial),
-        aiAttempts: unlessNewEvent(events.aiAttempts, sql`0`),
-        aiNextAttemptAt: unlessNewEvent(events.aiNextAttemptAt),
+        aiAttempts: unlessNewText(events.aiAttempts, sql`0`),
+        aiNextAttemptAt: unlessNewText(events.aiNextAttemptAt),
         lastVerifiedAt: unlessNewEvent(events.lastVerifiedAt),
         verifyAttempts: unlessNewEvent(events.verifyAttempts, sql`0`),
         verifyNextAttemptAt: unlessNewEvent(events.verifyNextAttemptAt),

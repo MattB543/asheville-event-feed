@@ -12,6 +12,7 @@ import { env } from '@/lib/config/env';
 import { THIN_DESCRIPTION_LENGTH } from '@/lib/config/verification';
 import { db } from '@/lib/db';
 import { events } from '@/lib/db/schema';
+import { REDO_SUMMARY } from '@/lib/db/redoSummary';
 import type { EditedFields } from '@/lib/events/edits';
 import { DEAD_STALE_HOURS, DEAD_STATUSES, isOverDeadCap } from '@/lib/utils/deadLinks';
 import { claudeChatCompletion, isClaudeEnabled, parseJsonFromModel } from './provider-clients';
@@ -689,7 +690,7 @@ export async function applyVerification(
           fieldsUnchanged.push(sql`${events[field]} IS NOT DISTINCT FROM ${event[field]}`);
         }
         // The summary was written without this description, so the AI cron writes it again
-        if (changes.description) Object.assign(set, { aiSummary: null, embedding: null });
+        if (changes.description) Object.assign(set, REDO_SUMMARY);
         return await stamp(set, 'updated', { changes }, and(unchanged, ...fieldsUnchanged));
       }
     }

@@ -99,6 +99,7 @@ async function backfill() {
         location: events.location,
         organizer: events.organizer,
         startDate: events.startDate,
+        source: events.source,
       })
       .from(events)
       .where(and(...summaryConditions))
@@ -121,6 +122,7 @@ async function backfill() {
                 location: event.location,
                 organizer: event.organizer,
                 startDate: event.startDate,
+                source: event.source,
               });
 
               if (summary) {

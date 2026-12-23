@@ -82,19 +82,30 @@ describe('saving a scraped event', () => {
   });
 
   it('has the summary written again when the first description arrives, and only then', async () => {
-    await upsertScrapedEvent(scraped({ description: '' }));
+    await upsertScrapedEvent(scraped({ description: ' \n      ' }));
     const withSummary = () =>
       db
         .update(events)
-        .set({ aiSummary: 'Live music.', tags: ['Live Music'] })
+        .set({
+          aiSummary: 'Live music.',
+          tags: ['Live Music'],
+          aiAttempts: 3,
+          aiNextAttemptAt: new Date('2030-01-01'),
+        })
         .where(eq(events.url, URL));
     await withSummary();
 
     await upsertScrapedEvent(scraped({ description: undefined }));
     expect((await stored()).aiSummary).toBe('Live music.');
 
-    await upsertScrapedEvent(scraped({ description: 'Pickers trade tunes by the fire.' }));
-    expect(await stored()).toMatchObject({ aiSummary: null, tags: ['Live Music'] });
+    await upsertScrapedEvent(scraped({ description: 'Jazz' }));
+    expect(await stored()).toMatchObject({
+      description: 'Jazz',
+      aiSummary: null,
+      tags: ['Live Music'],
+      aiAttempts: 0,
+      aiNextAttemptAt: null,
+    });
 
     await withSummary();
     await upsertScrapedEvent(

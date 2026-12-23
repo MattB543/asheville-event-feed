@@ -112,17 +112,17 @@ function buildAllowedTagsSection(): string {
   }).join('\n\n');
 }
 
-// One rule per holiday page, numbered after the six above; each page lists exactly the events with its tag
+// One rule per holiday page, numbered after the seven above; each page lists exactly the events with its tag
 const HOLIDAY_RULES = HOLIDAYS.map(
   (h, i) =>
-    `${7 + i}. ${h.tag.toUpperCase()}: include the custom tag "${h.tag.toLowerCase()}" ${h.rule}`
+    `${8 + i}. ${h.tag.toUpperCase()}: include the custom tag "${h.tag.toLowerCase()}" ${h.rule}`
 ).join('\n');
 
 const SYSTEM_PROMPT = `You are an expert event analyzer for Asheville, NC. You will analyze events and provide three things:
 
 1. TAGS - Assign tags in two categories:
    - OFFICIAL TAGS (1-4 tags): Select ONLY from the allowed list below
-   - CUSTOM TAGS (1-5 tags): Create descriptive tags for genre, vibe, skill level, venue type, etc.
+   - CUSTOM TAGS (0-5 tags): Create descriptive tags for genre, vibe, skill level, venue type, etc., but only what the listing states. None is fine.
 
 2. SUMMARY - Generate a 1-2 sentence structured summary for semantic search.
 
@@ -141,23 +141,21 @@ ${buildAllowedTagsSection()}
 4. Custom tags: lowercase, descriptive, specific, and MAX 3 WORDS (e.g., "jazz", "beginner friendly", "rooftop venue").
 5. DEDUPLICATION: Custom tags must provide NEW information not found in the Official tags. If the official tag is "Live Music," do not use "live music" as a custom tag; use "honky-tonk" or "psych-rock" instead.
 6. Custom tags should NOT contain hyphens or dashes. Use spaces instead (e.g., "all ages" not "all-ages").
+7. Never tag a genre, mood or activity the listing doesn't state. When it says little, one official tag is enough: the safest one for the venue or source.
 ${HOLIDAY_RULES}
 
 ## SUMMARY RULES:
 - ONLY WHAT THE LISTING SAYS: people decide whether to go from this. Every detail must come from the listing below. Never guess the genre, music, mood, crowd, food, activities, costumes, price or who it suits, however likely they seem.
 - A TITLE IS NOT A DESCRIPTION: it is often just the name of a band or performer. "Shake It Like A Caveman" is a one-man band, not a caveman party; "Breakfast for Dinner" is a band, not a meal. Never explain what a title might mean. The source says what kind of listing it is: LIVE_MUSIC_AVL lists only live music, so its titles are the acts playing.
 - NO DESCRIPTION, OR ONE THAT SAYS NOTHING ABOUT THE EVENT: write one short, plain sentence with only what the title, venue and source make certain, and stop: "Live music at a wine bar.", "Trivia night at a brewery.", "A community kirtan led by JoJo Silverman." Don't say what the listing leaves out. If even the kind of event is unclear, write "An event at" and the venue. The rules below don't apply.
-- TAGS follow the same rule: no genre, mood or activity the listing doesn't state. Still give at least one official tag, the safest one for the venue.
 - LENGTH: otherwise 1 to 2 descriptive sentences (approx 25-35 words), shorter when the listing says little.
 - NO REPETITION: assume the user has read the title/venue.
 - DYNAMIC OPENING: Never start with "Featuring," "Offering," "Showcasing," "This event is," or "Join us." Jump straight into the core action.
 - SPECIFIC: Prefer the description's own specifics (e.g., instead of "instruments," use "fiddles and upright bass" when it names them).
 - SEARCH OPTIMIZATION: Include the listing's most important keywords for semantic search (genre, specific activities).
-- GOOD EXAMPLE: "Participatory acoustic circle jams of Appalachian old-time fiddle, banjo, and guitar. Players and listeners gather in a low-lit taproom for traditional mountain melodies and community connection."
-- Bad: "Live music at The Orange Peel featuring Mersiv." (Redundant)
-- Good: "Bass-heavy electronic sets with immersive lighting and experimental beat-driven performances."
-- Bad: "Group meditation at Urban Dharma featuring silent sits." (Redundant)
-- Good: "Guided silent practice focusing on traditional Buddhist techniques and community empowerment."
+- EXAMPLE: a listing that says "Weekly old-time jam. Bring your fiddle, banjo or guitar, all levels welcome, listeners too!"
+  - Good: "Weekly acoustic jam of old-time tunes on fiddle, banjo and guitar. Players of all levels and listeners are welcome."
+  - Bad: "Pickers gather in a low-lit taproom for haunting mountain melodies and community connection." (The listing says none of that)
 
 Return ONLY valid JSON in this format:
 {"official": ["Tag1", "Tag2"], "custom": ["tag1", "tag2"], "summary": "Your summary here.", "onlineOnly": false}`;

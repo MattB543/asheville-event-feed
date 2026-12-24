@@ -181,12 +181,13 @@ function describe(camps: Camp[]) {
     return { name: campName(camp), href: `/camps/${camp.slug}`, type, programs: null };
   }
   // A program's day version is a camp of its own: "TruthQuest (day)"
-  const programs = camps.map(({ card }) => card.name.replace(/ \((?:half )?day\)$/, ''));
+  const names = camps.map(({ card }) => card.name.replace(/ \((?:half )?day\)$/, ''));
+  const programs = [...new Set(names)].filter((name) => name !== provider);
   return {
     name: provider,
     href: `/camps?q=${encodeURIComponent(provider)}`,
     type,
-    programs: nameList([...new Set(programs)]),
+    programs: nameList(programs) || null,
   };
 }
 
@@ -358,7 +359,12 @@ export function campDates(
     open: [...open.values()]
       .filter(({ row, provider }) => row.listed || !listedOpen.has(provider))
       .map(({ row }) => row)
-      .sort((a, b) => Number(a.type === 'overnight') - Number(b.type === 'overnight')),
+      // Day camps first, and the ones checked by hand before the rest
+      .sort(
+        (a, b) =>
+          Number(a.type === 'overnight') - Number(b.type === 'overnight') ||
+          Number(b.listed) - Number(a.listed)
+      ),
     waiting: [
       ...dates.flatMap(({ row, later }) =>
         later && hasPassed(row, now)

@@ -7,6 +7,7 @@ import {
   keepUnreadDates,
   lineChange,
   nextBaseline,
+  outdatedReason,
   readState,
   watchedUrls,
 } from './refresh';
@@ -36,6 +37,60 @@ describe('extractionOutage', () => {
     expect(extractionOutage([...failed(4), ...failed(40, 'no pages'), reExtracted])).toBeNull();
     expect(extractionOutage([...failed(15, 'no pages'), unchanged])).toBeNull();
     expect(extractionOutage([])).toBeNull();
+  });
+});
+
+describe('outdatedReason', () => {
+  const TODAY = '2026-12-23';
+  const card = (over: Partial<CampCard> = {}) =>
+    ({
+      season: { year: 2026, status: 'not_posted', start: null, end: null, text: null },
+      sessions: [],
+      registration: [],
+      availability: null,
+      ...over,
+    }) as unknown as CampCard;
+  const opens = (date: string) => ({ kind: 'opens', year: 2027, date }) as Milestone;
+  const lines = (...texts: string[]) => texts.map((text) => ({ hash: text, text }));
+
+  it('sees a page that says sign-up is open when a card does not', () => {
+    for (const line of [
+      'registration is open!',
+      'registration for summer camp 2027 is now open',
+      'summer 2027 registration now open',
+      'now enrolling for summer 2027',
+      'sign-ups are open for all ages',
+    ])
+      expect(outdatedReason([card()], lines('ages 5-12', line), TODAY), line).toContain(line);
+  });
+
+  it('leaves alone lines about another summer or a later opening', () => {
+    const quiet = lines(
+      'registration for summer 2026 is now open',
+      'registration is not yet open',
+      '2027 registration opens january 12',
+      'the pool is open daily'
+    );
+    expect(outdatedReason([card()], quiet, TODAY)).toBeNull();
+  });
+
+  it('is content when every card already says so', () => {
+    const says = card({
+      availability: { status: 'available', scope: null, text: 'Now enrolling for summer 2027' },
+    });
+    const opened = card({ registration: [opens('2026-11-01')] });
+    const page = lines('registration is open!');
+    expect(outdatedReason([says, opened], page, TODAY)).toBeNull();
+    expect(outdatedReason([says, card()], page, TODAY)).not.toBeNull();
+    expect(
+      outdatedReason([card({ registration: [opens('2027-01-12')] })], page, TODAY)
+    ).not.toBeNull();
+  });
+
+  it('sees an opening after the camp starts', () => {
+    const season = { year: 2027, status: 'posted', start: '2027-06-14', end: null, text: null };
+    const late = card({ season, registration: [opens('2027-08-17')] } as Partial<CampCard>);
+    expect(outdatedReason([late], [], TODAY)).toBe('a card opens after its camp starts');
   });
 });
 

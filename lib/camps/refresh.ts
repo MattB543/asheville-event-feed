@@ -1,8 +1,7 @@
 /**
  * Summer camps refresh (docs/camps/01-context-and-plan.md §6.5, as simplified by 04-v2-plan.md §3):
- * re-read each provider's pages and re-extract with Sol only the providers whose pages changed, or
- * whose extraction was made with an older prompt or schema; then import those (importCamps) and
- * bring the camps' feed events in step (syncCampEvents). Run by /api/cron/camps-refresh daily and
+ * re-read each provider's pages and re-extract with Sol only the providers whose pages changed;
+ * then import those (importCamps) and bring the camps' feed events in step (syncCampEvents). Run by /api/cron/camps-refresh daily and
  * by scripts/camps/refresh.ts (nightly from the local scheduled task, with the headless browser).
  *
  * Which providers. Every visible provider with an extraction and a known page that isn't a social
@@ -28,6 +27,11 @@
  * provider with no baseline yet (extracted before 2026-11-19) is re-extracted once, as is one whose
  * last extraction left out a program for the first time (importCamps keeps it for one more round;
  * this is the second look).
+ *
+ * A new prompt or schema re-extracts nobody by itself (Matt, 2026-12-23: every provider once is
+ * about $60, for pages that say what they said): a provider gets it when its pages next change. The
+ * exception is a card the old prompt got wrong in a way code can see (outdatedReason), and then once,
+ * since the new extraction carries the new fingerprint.
  *
  * Asking again. When a new extraction has no card for one of the provider's live programs, the model
  * is asked once more about those by name (askAboutMissing), with EXTRACT_TIMEOUT_MS of its own and
@@ -69,6 +73,7 @@ import { getTodayStringEastern } from '@/lib/utils/timezone';
 import geocodeCacheFile from '@/data/camps/geocode-cache.json';
 import providersFile from '@/data/camps/providers.json';
 import { campKeyFor, type CampCard, type Provider } from './contract';
+import { currentAvailability, TARGET_SEASON } from './display';
 import {
   EXTRACTION_FINGERPRINT,
   askAboutMissing,
@@ -587,6 +592,33 @@ async function storedCards(
   };
 }
 
+/**
+ * "Registration is OPEN!", "Now enrolling for summer 2027". Fact lines are lowercase, and one naming
+ * only another year is about that summer.
+ */
+const SAYS_OPEN =
+  /\b(?:registration|enrollment|sign[- ]?ups?)\b[^.!?]{0,40}?\b(?:is|are|now)(?! not\b)[^.!?]{0,20}?\bopen\b|\bnow (?:enrolling|registering|open for (?:registration|enrollment))\b/;
+const saysOpen = (line: string) =>
+  SAYS_OPEN.test(line) && (line.includes(String(TARGET_SEASON)) || !/\b20\d\d\b/.test(line));
+
+/**
+ * Why cards made with an older prompt are worth making again though their pages haven't changed: the
+ * two things the 2026-12-23 prompt fixed. Null when there's no sign of either.
+ */
+export function outdatedReason(cards: CampCard[], lines: FactLine[], today: string): string | null {
+  if (cards.some((card) => card.registration.some((date) => opensAfterStart(date, card))))
+    return 'a card opens after its camp starts';
+  const silent = cards.some(
+    (card) =>
+      !currentAvailability(card) &&
+      !card.registration.some(({ kind, date }) => kind === 'opens' && date <= today)
+  );
+  const line = silent && lines.find(({ text }) => saysOpen(text));
+  return line
+    ? `a page says sign-up is open and a card doesn't ("${line.text.slice(0, 90)}")`
+    : null;
+}
+
 /** The cards a parent can see, as shown (Matt's fixes applied): the ones whose pages are watched. */
 function shownCards(stored: Iterable<StoredCamp>): CampCard[] {
   return [...stored]
@@ -652,7 +684,8 @@ async function checkProvider(
     // Reasons to re-extract whatever the pages say
     const standing = [
       !baseline && 'no page lines stored yet',
-      row.extractionFingerprint !== EXTRACTION_FINGERPRINT && 'prompt changed',
+      row.extractionFingerprint !== EXTRACTION_FINGERPRINT &&
+        outdatedReason(shownCards(stored.camps.values()), first.bundle.lines, today),
       // The second look at a program left out once. One look that asked: a program it
       // couldn't settle waits for the pages to change, or its provider would be re-extracted at
       // every check

@@ -74,9 +74,9 @@ export function opensAfterStart(
   return starts.length > 0 && starts.every((start) => milestone.date > start);
 }
 
-/** "Applications open February 1": applications, in the camp's own words, before any registration. */
+/** "Applications open February 1", "Apply by March 1": the camp's own word, before any registration. */
 export const isApplicationDate = (text: string) =>
-  /\b(?:applicat|regist|enroll)/i.exec(text)?.[0].toLowerCase() === 'applicat';
+  /^appl/i.test(/\b(?:applicat|apply (?:by|before)|regist|enroll)/i.exec(text)?.[0] ?? '');
 
 /** "Tuition due in full", "nonrefundable deposits due": when to pay, not when to sign up. */
 export function isPaymentDate({ kind, text }: Pick<Milestone, 'kind' | 'text'>): boolean {

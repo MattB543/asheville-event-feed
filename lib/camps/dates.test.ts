@@ -252,6 +252,28 @@ describe('campDates', () => {
     }
   });
 
+  it('drops it the hour registration closes, and whatever an unsure sibling says', () => {
+    const closes = milestone('2027-01-07', {
+      kind: 'closes',
+      time: '17:00',
+      precision: 'datetime',
+    });
+    const rows = [row('c', { date: '2027-01-07', time: '09:00' })];
+    const open = (time: string, camps: Camp[], listed = rows) =>
+      ids(campDates(camps, at(time), listed).open);
+    const reopens = [camp('c', 'c', [closes, milestone('2027-01-13')])];
+    expect(open('2027-01-07T12:00:00-05:00', reopens)).toEqual(['c']);
+    expect(open('2027-01-07T18:00:00-05:00', reopens)).toEqual([]);
+    const unsure = camp('b', 'c', [milestone('2027-01-02', { confidence: 'medium' })]);
+    expect(
+      open(
+        '2027-01-10T12:00:00-05:00',
+        [camp('a', 'c', [closes]), unsure],
+        [row('c', { date: '2027-01-01' })]
+      )
+    ).toEqual([]);
+  });
+
   it('lists an open program whose sibling has a date but is closed or still ahead', () => {
     const bike = camp('bike', 'p', [], null, 'available');
     const closed = [milestone('2026-10-31'), milestone('2026-12-01', { kind: 'closes' })];
@@ -280,6 +302,7 @@ describe('campDates', () => {
     const text = 'Camper applications will be available February 1. This is not a registration.';
     expect(what(text, '2026-12-23T12:00:00-05:00')).toEqual(['Applications open']);
     expect(what(text, '2027-02-02T12:00:00-05:00')).toEqual(['Applications opened Feb 1']);
+    expect(what('Apply by February 1', '2026-12-23T12:00:00-05:00')).toEqual(['Applications open']);
     expect(what('Registration and applications open', '2026-12-23T12:00:00-05:00')).toEqual([
       'Registration opens',
     ]);

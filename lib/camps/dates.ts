@@ -262,13 +262,13 @@ export function campDates(
   const opening = new Set(
     directory.filter(({ kind }) => kind === 'opens').map(({ camp }) => camp.providerKey)
   );
-  /** A public closing or deadline has passed since that day. */
-  const closedSince = (provider: string, day: string) =>
+  /** A public closing or deadline has passed since then. */
+  const closedSince = (provider: string, day: string, time: string | null = null) =>
     directory.some(
       (other) =>
         other.camp.providerKey === provider &&
         other.kind !== 'opens' &&
-        other.date > day &&
+        (other.date > day || (other.date === day && !!time && !!other.time && other.time > time)) &&
         hasPassed({ ...other, kind: 'deadline' }, now)
     );
   const settled = (provider: string) => opening.has(provider) || openNow(provider).length > 0;
@@ -327,10 +327,15 @@ export function campDates(
     if (!opened) continue;
     // A hand-checked one also stands with no program saying it's open, unless they all say they're
     // full, or registration has closed since, or it has no date and nobody has checked in a while
-    const stands = row.date
-      ? cards.some(isOpen) || (row.listed && !allFull(cards) && !closedSince(provider, row.date))
-      : openNow(provider).length > 0 ||
-        (row.read! >= staleBefore && !allFull(cards) && !closedSince(provider, row.read!));
+    const saysOpen = row.date
+      ? cards.filter((camp) => statusOf.get(camp) === 'open')
+      : openNow(provider);
+    const stands = row.listed
+      ? saysOpen.length > 0 ||
+        ((!!row.date || row.read! >= staleBefore) &&
+          !allFull(cards) &&
+          !closedSince(provider, row.date ?? row.read!, row.time))
+      : cards.some(isOpen);
     if (!stands) continue;
     const what = row.date
       ? row.what.replace(/\bopens?\b/, `opened ${formatDate(row.date)}`)

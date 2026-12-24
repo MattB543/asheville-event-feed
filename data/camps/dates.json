@@ -2,6 +2,7 @@
   {
     "id": "museum-of-science-open",
     "name": "Asheville Museum of Science",
+    "provider": "asheville-museum-of-science",
     "camp": "asheville-museum-of-science-summer-science-camps",
     "type": "day",
     "kind": "open",
@@ -14,6 +15,7 @@
   {
     "id": "unc-asheville-open",
     "name": "UNC Asheville Pre-College",
+    "provider": "unca-precollege",
     "camp": null,
     "type": "overnight",
     "kind": "open",
@@ -26,6 +28,7 @@
   {
     "id": "camp-grier-open",
     "name": "Camp Grier",
+    "provider": "camp-grier",
     "camp": "camp-grier-summer-day-camp",
     "type": "both",
     "kind": "open",
@@ -38,6 +41,7 @@
   {
     "id": "lutheridge-open",
     "name": "Lutheridge",
+    "provider": "lutheridge",
     "camp": "lutheridge-day-camp",
     "type": "both",
     "kind": "open",
@@ -50,6 +54,7 @@
   {
     "id": "green-river-preserve-open",
     "name": "Green River Preserve",
+    "provider": "green-river-preserve",
     "camp": "green-river-preserve-overnight-summer-camp",
     "type": "overnight",
     "kind": "open",
@@ -62,6 +67,7 @@
   {
     "id": "high-rocks-open",
     "name": "Camp High Rocks",
+    "provider": "camp-high-rocks",
     "camp": "camp-high-rocks",
     "type": "overnight",
     "kind": "open",
@@ -74,6 +80,7 @@
   {
     "id": "green-cove-open",
     "name": "Camp Green Cove",
+    "provider": "camp-green-cove",
     "camp": "camp-green-cove",
     "type": "overnight",
     "kind": "open",
@@ -86,6 +93,7 @@
   {
     "id": "mondamin-open",
     "name": "Camp Mondamin",
+    "provider": "camp-mondamin",
     "camp": "camp-mondamin",
     "type": "overnight",
     "kind": "open",
@@ -98,6 +106,7 @@
   {
     "id": "rockmont-open",
     "name": "Camp Rockmont",
+    "provider": "camp-rockmont",
     "camp": "camp-rockmont-summer-camp-sessions",
     "type": "overnight",
     "kind": "open",
@@ -110,6 +119,7 @@
   {
     "id": "talisman-open",
     "name": "Talisman Camps",
+    "provider": "talisman-camps",
     "camp": "talisman-camps-foundations",
     "type": "overnight",
     "kind": "open",
@@ -122,6 +132,7 @@
   {
     "id": "eagles-nest-hante",
     "name": "Eagle’s Nest: Hante Adventures",
+    "provider": "eagle-s-nest-foundation",
     "camp": "eagle-s-nest-foundation-hante-adventures",
     "type": "overnight",
     "kind": "deadline",
@@ -134,6 +145,7 @@
   {
     "id": "lutheridge-discount",
     "name": "Lutheridge",
+    "provider": "lutheridge",
     "camp": "lutheridge-day-camp",
     "type": "both",
     "kind": "deadline",
@@ -146,6 +158,7 @@
   {
     "id": "ymca-day-camps",
     "name": "YMCA summer day camps",
+    "provider": "ymca-wnc",
     "camp": "ymca-wnc-adventure-camp",
     "type": "day",
     "kind": "opens",
@@ -161,6 +174,7 @@
   {
     "id": "garden-project",
     "name": "The Educational Garden Project",
+    "provider": "the-educational-garden-project",
     "camp": "the-educational-garden-project-garden-camp",
     "type": "day",
     "kind": "opens",
@@ -173,6 +187,7 @@
   {
     "id": "eagles-nest-aid",
     "name": "Eagle’s Nest Camp",
+    "provider": "eagle-s-nest-foundation",
     "camp": "eagle-s-nest-camp",
     "type": "overnight",
     "kind": "deadline",
@@ -185,6 +200,7 @@
   {
     "id": "celo-returning",
     "name": "Camp Celo",
+    "provider": "camp-celo",
     "camp": "camp-celo-junior-camp",
     "type": "overnight",
     "kind": "early",
@@ -197,6 +213,7 @@
   {
     "id": "tanglewood-info",
     "name": "Asheville Community Theatre: Tanglewood",
+    "provider": "asheville-community-theatre",
     "camp": "asheville-community-theatre-tanglewood-summer-camp",
     "type": "day",
     "kind": "news",
@@ -209,6 +226,7 @@
   {
     "id": "celo-new",
     "name": "Camp Celo",
+    "provider": "camp-celo",
     "camp": "camp-celo-junior-camp",
     "type": "overnight",
     "kind": "opens",
@@ -221,6 +239,7 @@
   {
     "id": "forest-floor-schedule",
     "name": "Forest Floor Wilderness",
+    "provider": "forest-floor-wilderness",
     "camp": "forest-floor-wilderness-asheville-summer-camps",
     "type": "day",
     "kind": "news",
@@ -235,6 +254,7 @@
   {
     "id": "arboretum-window",
     "name": "NC Arboretum: Discovery Camp",
+    "provider": "nc-arboretum",
     "camp": "nc-arboretum-discovery-camp",
     "type": "day",
     "kind": "deadline",
@@ -247,6 +267,7 @@
   {
     "id": "mountain-roots-early",
     "name": "Mountain Roots: Forest Camp",
+    "provider": "mountain-roots",
     "camp": "mountain-roots-forest-camp",
     "type": "day",
     "kind": "deadline",
@@ -259,6 +280,7 @@
   {
     "id": "growing-wild",
     "name": "Growing Wild Forest School",
+    "provider": "growing-wild-forest-school",
     "camp": "growing-wild-forest-school-summer-camp",
     "type": "day",
     "kind": "opens",
@@ -272,6 +294,7 @@
   {
     "id": "city-parks-info",
     "name": "Asheville Parks & Recreation",
+    "provider": "asheville-parks-rec",
     "camp": "asheville-parks-rec-youth-day-camp",
     "type": "day",
     "kind": "news",
@@ -285,6 +308,7 @@
   {
     "id": "firefly-aid",
     "name": "Firefly Valley Pottery",
+    "provider": "firefly-valley-pottery",
     "camp": "firefly-valley-pottery-pottery-summer-camp",
     "type": "day",
     "kind": "deadline",
@@ -297,10 +321,12 @@
   {
     "id": "arboretum-weekend",
     "name": "NC Arboretum: Discovery Camp",
+    "provider": "nc-arboretum",
     "camp": "nc-arboretum-discovery-camp",
     "type": "day",
     "kind": "early",
     "date": "2027-02-06",
+    "end": "2027-02-07",
     "what": "Registration for families who asked for a weekend time",
     "note": "February 6 and 7. You had to ask by January 29.",
     "url": "https://ncarboretum.org/education-programs/discovery-camp/",
@@ -309,10 +335,12 @@
   {
     "id": "arboretum-weekday",
     "name": "NC Arboretum: Discovery Camp",
+    "provider": "nc-arboretum",
     "camp": "nc-arboretum-discovery-camp",
     "type": "day",
     "kind": "early",
     "date": "2027-02-10",
+    "end": "2027-02-11",
     "what": "Registration for families who asked for a weekday time",
     "note": "February 10 and 11. You had to ask by January 29.",
     "url": "https://ncarboretum.org/education-programs/discovery-camp/",
@@ -321,6 +349,7 @@
   {
     "id": "museum-of-science-early",
     "name": "Asheville Museum of Science",
+    "provider": "asheville-museum-of-science",
     "camp": "asheville-museum-of-science-summer-science-camps",
     "type": "day",
     "kind": "deadline",
@@ -333,6 +362,7 @@
   {
     "id": "firefly",
     "name": "Firefly Valley Pottery",
+    "provider": "firefly-valley-pottery",
     "camp": "firefly-valley-pottery-pottery-summer-camp",
     "type": "day",
     "kind": "opens",
@@ -346,6 +376,7 @@
   {
     "id": "camp-ruach",
     "name": "Asheville JCC: Camp Ruach",
+    "provider": "asheville-jewish-community-center",
     "camp": "asheville-jewish-community-center-camp-ruach",
     "type": "day",
     "kind": "opens",
@@ -359,6 +390,7 @@
   {
     "id": "tanglewood",
     "name": "Asheville Community Theatre: Tanglewood",
+    "provider": "asheville-community-theatre",
     "camp": "asheville-community-theatre-tanglewood-summer-camp",
     "type": "day",
     "kind": "opens",
@@ -371,6 +403,7 @@
   {
     "id": "arboretum-everyone",
     "name": "NC Arboretum: Discovery Camp",
+    "provider": "nc-arboretum",
     "camp": "nc-arboretum-discovery-camp",
     "type": "day",
     "kind": "opens",
@@ -383,7 +416,8 @@
   {
     "id": "nature-center-teens",
     "name": "WNC Nature Center: Young Naturalist teen program",
-    "camp": "wnc-nature-center-young-naturalist-teen-program",
+    "provider": "wnc-nature-center",
+    "camp": null,
     "type": "day",
     "kind": "opens",
     "month": true,
@@ -397,6 +431,7 @@
   {
     "id": "museum-of-science-days",
     "name": "Asheville Museum of Science",
+    "provider": "asheville-museum-of-science",
     "camp": "asheville-museum-of-science-summer-science-camps",
     "type": "day",
     "kind": "opens",

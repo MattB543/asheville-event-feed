@@ -168,10 +168,12 @@ function DateRow({ row }: { row: CampDate }) {
 function SideCard({
   id,
   title,
+  note,
   children,
 }: {
   id: string;
   title: string;
+  note?: string;
   children: React.ReactNode;
 }) {
   return (
@@ -179,6 +181,7 @@ function SideCard({
       <h2 id={`${id}-title`} className="text-lg font-bold text-gray-900 dark:text-gray-100">
         {title}
       </h2>
+      {note && <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">{note}</p>}
       <ul className={`mt-3 divide-y divide-gray-100 dark:divide-gray-800 ${cardClasses}`}>
         {children}
       </ul>
@@ -256,8 +259,8 @@ export default async function CampDatesPage({
           </h1>
           <p className="mt-2 max-w-2xl text-gray-600 dark:text-gray-400">
             When registration opens for camps in and around Asheville, in order. Read from the
-            camps’ own sites with AI’s help, most recently on {formatDate(read)}. Dates can change,
-            so check with the camp.
+            camps’ own sites with AI’s help{read && `, most recently on ${formatDate(read, true)}`}.
+            All times are Eastern. Dates can change, so check with the camp.
           </p>
 
           <div className="mt-4 flex flex-wrap gap-2">
@@ -301,7 +304,7 @@ export default async function CampDatesPage({
           <p className="mt-4 flex flex-wrap gap-x-4 text-sm font-medium text-brand-700 dark:text-brand-300 lg:hidden">
             {open.length > 0 && (
               <a href="#open" className={`underline underline-offset-2 ${focusRing}`}>
-                Open now ({open.length})
+                Already open ({open.length})
               </a>
             )}
             {waiting.length > 0 && (
@@ -341,7 +344,11 @@ export default async function CampDatesPage({
 
             <div className="space-y-8">
               {open.length > 0 && (
-                <SideCard id="open" title="Open now">
+                <SideCard
+                  id="open"
+                  title="Already open"
+                  note="Some may have filled up since. The camp will know."
+                >
                   {open.map((row) => (
                     <OpenRow key={row.id} row={row} />
                   ))}

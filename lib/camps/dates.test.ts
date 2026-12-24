@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { calendarFile, dateEvent } from '@/app/api/camps/ics';
 import listed from '@/data/camps/dates.json';
+import providerList from '@/data/camps/providers.json';
 import { calendarText, campDates, type ListedDate } from './dates';
 
 type Camp = Parameters<typeof campDates>[0][number];
@@ -23,7 +24,8 @@ const camp = (
   slug: string,
   providerKey: string,
   registration: Milestone[],
-  lastYear: string | null = null
+  lastYear: string | null = null,
+  availability: 'available' | 'waitlist' | null = null
 ): Camp => ({
   slug,
   providerKey,
@@ -37,7 +39,7 @@ const camp = (
     camp_page_url: null,
     registration,
     last_year_registration_opened: lastYear ? { date: lastYear, time: '10:00' } : null,
-    availability: null,
+    availability: availability && { status: availability, scope: null, text: '' },
     season: { year: 2027, status: 'posted', start: null, end: null, text: null },
     sessions: [],
   } as unknown as Camp['card'],
@@ -46,6 +48,7 @@ const camp = (
 const row = (id: string, extra: Partial<ListedDate> = {}): ListedDate => ({
   id,
   name: id,
+  provider: id,
   camp: null,
   type: 'day',
   kind: 'opens',
@@ -62,7 +65,7 @@ const DEC = at('2026-12-23T12:00:00-05:00');
 const ids = (rows: { id: string }[]) => rows.map(({ id }) => id);
 
 describe('campDates', () => {
-  it('moves an opening to "Open now" at its own time, Eastern', () => {
+  it('moves an opening to "Already open" at its own time, Eastern', () => {
     const rows = [row('a', { time: '09:00' })];
     expect(ids(campDates([], at('2027-02-01T08:59:00-05:00'), rows).ahead)).toEqual(['a']);
     const after = campDates([], at('2027-02-01T09:00:00-05:00'), rows);
@@ -109,14 +112,14 @@ describe('campDates', () => {
     expect(ahead.map(({ date }) => date)).toEqual(['2027-03-10']);
   });
 
-  it('moves a directory opening to "Open now", until the camp says it has closed', () => {
+  it('moves a directory opening to "Already open", until the camp says it has closed', () => {
     const dates = [milestone('2027-02-01'), milestone('2027-04-30', { kind: 'closes' })];
     const camps = [camp('p-camp', 'p', dates)];
     expect(campDates(camps, at('2027-02-02T12:00:00-05:00'), []).open).toHaveLength(1);
     expect(campDates(camps, at('2027-05-02T12:00:00-04:00'), []).open).toEqual([]);
   });
 
-  it('never calls an opening for some families "Open now"', () => {
+  it('never calls an opening for some families "Already open"', () => {
     const rows = [row('e', { kind: 'early' })];
     const after = campDates([], at('2027-02-02T12:00:00-05:00'), rows);
     expect([after.ahead, after.open]).toEqual([[], []]);
@@ -173,16 +176,83 @@ describe('campDates', () => {
     ]);
   });
 
-  it('lets the file win for a provider it has an opening for, but not for a "news" day', () => {
+  it("shows a day both have once, in the file's words, and every other day too", () => {
     const camps = [
-      camp('a', 'a', [milestone('2027-02-05')]),
+      camp('a', 'a', [
+        milestone('2027-02-01', { time: '09:00', precision: 'datetime' }),
+        milestone('2027-02-05'),
+      ]),
       camp('city', 'city', [milestone('2027-03-01')]),
     ];
-    const rows = [row('a-row', { camp: 'a' }), row('city-row', { camp: 'city', kind: 'news' })];
-    expect(ids(campDates(camps, DEC, rows).ahead)).toEqual([
-      'a-row',
+    const rows = [
+      row('a-row', { provider: 'a' }),
+      row('city-row', { provider: 'city', kind: 'news' }),
+    ];
+    const { ahead } = campDates(camps, DEC, rows);
+    expect(ahead.map(({ time }) => time)).toEqual([null, '09:00', null, null]);
+    expect(ids(ahead)).toEqual([
       'city-row',
+      'a-row',
+      'a-opens-2027-02-05',
       'city-opens-2027-03-01',
+    ]);
+  });
+
+  it('keeps an opening with no time ahead through its day, and a run of days to its last', () => {
+    const rows = [row('a'), row('b', { kind: 'early', end: '2027-02-02' })];
+    const on = (time: string) => ids(campDates([], at(time), rows).ahead);
+    expect(on('2027-02-01T20:00:00-05:00')).toEqual(['a', 'b']);
+    expect(on('2027-02-02T20:00:00-05:00')).toEqual(['b']);
+    expect(on('2027-02-03T00:01:00-05:00')).toEqual([]);
+  });
+
+  it('lists a camp that says it is open, with no date, in place of a guess or last year', () => {
+    const rows = [row('y', { unsure: true, later: 'Guess.' }), row('n', { kind: 'news' })];
+    const camps = [
+      camp('y-camp', 'y', [], null, 'available'),
+      camp('n-camp', 'n', [], null, 'available'),
+      camp('art', 'art', [], '2026-02-09', 'available'),
+    ];
+    const { ahead, open, waiting } = campDates(camps, DEC, rows);
+    expect(ids(ahead)).toEqual(['n']);
+    expect(ids(open).sort()).toEqual(['art-open', 'n-open', 'y-open']);
+    expect(waiting).toEqual([]);
+  });
+
+  it('leaves out a camp whose every program is full or waitlisted', () => {
+    const past = [milestone('2026-09-01')];
+    const full = [
+      camp('one', 'p', past, null, 'waitlist'),
+      camp('two', 'p', past, null, 'waitlist'),
+    ];
+    const rows = [row('p', { kind: 'open', date: null })];
+    expect(campDates(full, DEC, []).open).toEqual([]);
+    expect(campDates(full, DEC, rows).open).toEqual([]);
+    expect(ids(campDates([full[0], camp('two', 'p', [])], DEC, rows).open)).toEqual(['p']);
+  });
+
+  it('drops a hand-checked "open" with no date once nobody has checked it in 90 days', () => {
+    const rows = [row('p', { kind: 'open', date: null })];
+    const open = (time: string, camps: Camp[] = []) => ids(campDates(camps, at(time), rows).open);
+    expect(open('2027-03-01T12:00:00-05:00')).toEqual(['p']);
+    expect(open('2027-04-15T12:00:00-04:00')).toEqual([]);
+    const still = [camp('one', 'p', [], null, 'available')];
+    expect(open('2027-04-15T12:00:00-04:00', still)).toEqual(['p']);
+  });
+
+  it('names a lottery, and lists a closing day the file has once', () => {
+    const camps = [
+      camp('l', 'l', [
+        milestone('2027-02-03', { audience: 'lottery' }),
+        milestone('2027-02-10', { audience: 'lottery', kind: 'closes' }),
+      ]),
+      camp('c', 'c', [milestone('2027-02-04', { kind: 'closes' })]),
+    ];
+    const rows = [row('c', { kind: 'deadline', date: '2027-02-04', what: 'Applications close' })];
+    expect(campDates(camps, DEC, rows).ahead.map(({ what }) => what)).toEqual([
+      'Lottery opens',
+      'Applications close',
+      'Lottery closes',
     ]);
   });
 
@@ -203,7 +273,10 @@ describe('data/camps/dates.json', () => {
   const rows = listed as ListedDate[];
   it('has unique ids, real dates and https links', () => {
     expect(new Set(ids(rows)).size).toBe(rows.length);
-    for (const { id, date, kind, url, time, what, month, unsure } of rows) {
+    const providers = new Set(providerList.providers.map(({ key }) => key));
+    for (const { id, provider, date, end, kind, url, time, what, month, unsure } of rows) {
+      expect(providers, id).toContain(provider);
+      if (end) expect(end > date!, id).toBe(true);
       expect(url, id).toMatch(/^https:\/\//);
       expect(date === null, id).toBe(kind === 'open');
       if (date) expect(new Date(`${date}T12:00:00Z`).toISOString().slice(0, 10), id).toBe(date);

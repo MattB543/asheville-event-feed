@@ -78,6 +78,7 @@ asheville-event-feed/
 │   ├── posters/page.tsx          # Community poster feed
 │   ├── groups/page.tsx           # Group Directory
 │   ├── groups/[slug]/page.tsx    # One group: next event, similar groups, Top 30, past events
+│   ├── emails/page.tsx           # Sign up for emails, no account; emails/manage to change or stop
 │   ├── auth/
 │   │   ├── callback/route.ts     # OAuth callback
 │   │   ├── confirm/route.ts      # Email confirmation
@@ -138,6 +139,7 @@ asheville-event-feed/
 │   │   └── usePreferenceSync.ts  # Preference sync hook
 │   ├── notifications/
 │   │   └── slack.ts              # Slack webhook notifications
+│   ├── emails/                   # Email alerts: sign-up, matching, picks, templates, the daily send
 │   ├── groups/
 │   │   ├── matchKeys.ts          # How an event matches a group (meetup / series keys)
 │   │   ├── relatedGroups.ts      # "Similar groups" on a group page
@@ -378,6 +380,18 @@ One row per picture the weekly logo check found for a truck (migration
 a picture it has seen, and `image` the 480px WebP itself, served at
 `/food-trucks/logos/<id>.webp` while pending or approved. See "Food trucks".
 
+### Email tables (`email_subscribers`, `email_alerts`, `email_alert_events`, `email_signups`)
+
+The emails people sign up for without an account (migration `drizzle/0034_email_alerts.sql`, run by
+hand before deploying). `email_subscribers` is one row per address: `status` is `pending` | `confirmed` |
+`unsubscribed` | `bounced`, `token` is the private key in that person's links, `last_sent_on` the Eastern
+date of their latest email. `email_alerts` is what each asked for: `kind` is `search` | `thursday` | `top30`,
+`filters` the feed's filters, and nothing is sent for a row until its `confirmed_at` is set.
+`email_alert_events` is which events went out for which alert, which is all that "new" rests on: an
+event deleted and inserted again would be sent again. Deleting a subscriber deletes these. `email_signups`
+has one row per sign-up attempt (keyed hashes of the connection and the mailbox) for the limits, cleared
+after a day. See "Email alerts".
+
 ### Row Level Security (RLS)
 
 RLS is enabled on all tables. Supabase's "RLS auto-enable trigger" is active, so new tables will have RLS enabled automatically. All database writes from the app go through server-side Drizzle ORM using `DATABASE_URL` (the `postgres` role), which bypasses RLS. RLS policies only govern access via Supabase's PostgREST API (the `anon` and `authenticated` roles exposed by the client-side anon key).
@@ -417,6 +431,10 @@ RLS is enabled on all tables. Supabase's "RLS auto-enable trigger" is active, so
 | `camp_calendars`      | —                    | —                                                 |
 | `food_truck_stops`    | —                    | —                                                 |
 | `food_truck_logos`    | —                    | —                                                 |
+| `email_subscribers`   | —                    | —                                                 |
+| `email_alerts`        | —                    | —                                                 |
+| `email_alert_events`  | —                    | —                                                 |
+| `email_signups`       | —                    | —                                                 |
 
 "Own" means the policy restricts access to rows where `user_id = auth.uid()` (or `profile_id` belongs to the user for `matching_answers`).
 
@@ -477,6 +495,7 @@ The burst tests never showed that, only unanswered queries.
 | `/api/cron/camps-refresh`    | Daily 08:15 UTC         | Camps: re-read due providers, re-extract changed ones, import, sync camp feed events |
 | `/api/cron/food-trucks`      | 09:10, 15:10, 21:10 UTC | Food trucks: re-read every calendar into `food_truck_stops`                          |
 | `/api/cron/food-truck-logos` | Mon 14:00 UTC           | Food trucks: add new or changed truck logos for the admins to approve                |
+| `/api/cron/email-alerts`     | 11:30, 12:30 UTC        | Email alerts, and on Thursdays the weekly ones, the Thursday email and the Top 30    |
 
 Every cron run (prod and local) is recorded in the `cron_job_runs` table (`job_name`, `status`, `duration_ms`, `result` stats). This is the only durable record — Vercel keeps runtime logs for only a day on this plan (Pro; an hour on Hobby), so console output is useless for after-the-fact auditing.
 
@@ -640,6 +659,9 @@ missing data. Policy, as of 2026-10-14:
 | `/api/camps/export/markdown` | GET      | Every listed camp as compact Markdown for a parent's own AI (~106k tokens) |
 | `/api/camps/export/json`     | GET      | Every listed camp as minified JSON (full detail)                           |
 | `/api/camps/cards`           | GET      | Every camp's directory card, fetched by `/camps` (never cached)            |
+| `/api/emails/signup`         | POST     | Sign an address up for emails, no account (sends the confirmation)         |
+| `/api/emails/manage`         | POST     | See, confirm, change, stop, resume or delete, by private token             |
+| `/api/emails/unsubscribe`    | POST     | One-click unsubscribe for mail apps (a GET only opens the manage page)     |
 
 `/api/events/[id]/favorite` is intentionally anonymous — favoriting is
 localStorage-driven with no sign-in required, so the endpoint only takes
@@ -687,6 +709,7 @@ day of its first showing that passes the date filter, not its first start date.
 | `/api/admin/season-picks`     | POST   | Hand edits to a holiday page                             |
 | `/api/admin/seasons`          | POST   | A season's dates and banner, or reset to the defaults    |
 | `/api/admin/food-truck-logos` | POST   | Approve or reject a food truck logo                      |
+| `/api/admin/emails`           | POST   | Drop or restore a Thursday pick, or send yourself a test |
 
 There is one admin level: everyone listed in `SUPER_ADMIN` (comma-separated user
 IDs; `isAdmin` in `lib/utils/admin.ts`) gets every admin tool.
@@ -958,6 +981,14 @@ SLACK_WEBHOOK=
 POSTMARK_API_KEY=
 POSTMARK_FROM_EMAIL=hello@avlgo.com
 
+# Email alerts without an account. The ID of a Postmark Broadcast stream, and the postal
+# address for the foot of those emails; while either is empty no sign-up box shows and
+# nothing sends. Changes take effect on the next deploy.
+POSTMARK_BROADCAST_STREAM=
+EMAIL_POSTAL_ADDRESS=
+THURSDAY_EMAIL_ENABLED=false   # offer and send the Thursday email too
+EMAIL_OUTBOX_DIR=              # local only: write alert emails here instead of sending
+
 # ===========================================
 # OPTIONAL - Facebook Scraping (Advanced)
 # ===========================================
@@ -1142,6 +1173,58 @@ links here (a rotating tab, see Group Directory's header note).
   writing to a database that isn't local needs `--live`. It exits 1 when any source fails. The script
   doesn't clear the page's hour-long cache; the cron does.
 
+### Email alerts (`/emails`)
+
+Emails for anyone with an address, no account (plan, decisions and Postmark links:
+`docs/email-alerts/01-plan.md`). Separate from the account digest on `/profile` and the Friday Top 30
+email, which still go to accounts.
+
+- **What people can ask for**: a saved feed filter (words, tags, venue, organizer, town, price, days, time
+  of day), the Thursday email (6 things to do each day, Friday to Sunday) or the weekly Top 30. The same box
+  (`components/emails/EmailSignup.tsx`) is on the feed when a filter is on, on event pages, on `/emails` and
+  behind the Top 30 bell for signed-out people.
+- **Off until set up**: `emailOffer()` in `lib/config/env.ts` (a Broadcast stream and a postal address). Until
+  then `/admin/emails` has no tab and reads no tables. The root layout reads it once and hands it to
+  the client, so pages pick a change up on the next deploy.
+- **Confirming**: nothing is sent for an alert until the owner of the address confirms it. **Opening a link never
+  confirms, stops or deletes anything**: mail scanners open links, and some run the page. The confirm and
+  unsubscribe links show what they are about and one button that does it; only the mail app's own one-tap
+  unsubscribe (`/api/emails/unsubscribe`) is a bare POST. The link
+  carries the time its email was written (`confirm=<ms>`) and turns on only what was asked for by then, so
+  nobody can slip an alert in behind it. That email says how many alerts were asked for and repeats nothing
+  that was typed, since anyone can type in any address. The browser that confirmed remembers the address and token, so its later
+  alerts go on at once; signing out or "Forget this device" forgets them.
+- **Limits** (`email_signups`): 10 sign-ups an hour per connection, counted before the address is looked up, and
+  3 confirmation emails a day per mailbox (+tags, and dots at Gmail, are one mailbox). Past that the answer is the
+  usual one, nothing is sent and nothing changes, so the links already sent keep working.
+- **Privacy**: an address never goes in a URL, a log, an error or PostHog, and the sign-up answer is the same
+  whether or not the address is known. The token is in the emailed link, so PostHog never starts
+  on `/emails/manage` (`instrumentation-client.ts`): its recorder could read the first address even after the page
+  has taken the token out. The header's links there drop the query. Database
+  errors go through `withoutQueryValues` before they are logged.
+- **What counts as new** (`lib/emails/match.ts`): listed since the alert was made, not sent for it before, and
+  not another date of a series already listed (same title, starting within 180 days of each other, and the same
+  named organizer, venue or street address: a town in common isn't enough). Never "created since the last run":
+  tags are written hours after an event is saved. Matching uses the feed's own client-side filter code
+  and the default spam filter, once per distinct set of filters, and leaves out events that run daily, as the feed does.
+  An alert that leaves tags out waits until an event has tags.
+- **Never twice** (`lib/emails/send.ts`): a person's day and the events are written in one transaction before the
+  email is sent. A run that dies in between costs that person one email. Everything for one person is
+  one message, and an event is shown in it once (the Top 30 list aside). It shows at most 20 events for all
+  their alerts, 10 for one, and links to the rest: Gmail cuts off a message past 102 KB, and with it the
+  unsubscribe link. People go in a new order each day.
+  A run stops when Postmark refuses or doesn't answer five in a row, and is recorded as failed, with a Slack
+  message, then or when most emails failed. The second run, an hour later, sends to whoever the first missed.
+- **The Thursday email** (`picks.ts`, `thursday.ts`): "6 things to do on Fri, Sat, and Sun" (Matt, 2026-12-23). For each
+  of those days, the two best of each Top 30 list (overall, weird, social); one that is in already, under another list or
+  day, gives its place to the next in that list. Only events with a start time and a venue or street address. Events used
+  before, and titles from the last four issues, are left out; fewer than three picks means no Thursday email. An issue's
+  picks are saved once, as it starts going out, in `season_picks` under `thursday-<date>`, so the second run sends the
+  same ones. The picks an admin drops at `/admin/emails` are there too, as `hidden`. The email ends its picks
+  with a link to Nathan's Newsletter.
+- **Local and tests**: with `EMAIL_OUTBOX_DIR` set (ignored on Vercel) `sendOnStream` writes each email to a JSON
+  file and calls nothing. With `TEST_DATABASE_URL` set it is always on, whatever `.env` says.
+
 ### Local News (`/news`)
 
 Built to `docs/news/05-v1-plan.md`; Matt's decisions are in `docs/news/decisions.md`.
@@ -1281,7 +1364,8 @@ When an event that's over has a later date (`sameEventKey`: same title, venue an
     { "path": "/api/cron/top30-rank", "schedule": "45 8 * * *" },
     { "path": "/api/cron/email-digest", "schedule": "0 12 * * *" },
     { "path": "/api/cron/top30-weekly", "schedule": "0 15 * * 5" },
-    { "path": "/api/cron/playlist", "schedule": "0 11 * * 0" }
+    { "path": "/api/cron/playlist", "schedule": "0 11 * * 0" },
+    { "path": "/api/cron/email-alerts", "schedule": "30 11,12 * * *" }
   ]
 }
 ```
@@ -1307,6 +1391,7 @@ When an event that's over has a later date (`sameEventKey`: same title, venue an
 - `/api/cron/dedup`: 300s (5 minutes)
 - `/api/cron/top30-rank`: 600s (two AI calls of under a minute each; each may retry once at 180s)
 - `/api/cron/playlist`: 800s (worst-case AI, Spotify and sold-out timeouts exceed 300s)
+- `/api/cron/email-alerts`: 300s (stops starting new sends after 240s and records a failed run; running it again that day sends the rest)
 
 ### Manual Cron Trigger
 

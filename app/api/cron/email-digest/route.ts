@@ -38,6 +38,7 @@ import type {
   NewsletterScoreTier,
 } from '@/lib/newsletter/types';
 import { startCronJob, completeCronJob, failCronJob } from '@/lib/cron/jobTracker';
+import { withoutQueryValues } from '@/lib/posthog/server';
 import { listAuthUserContacts } from '@/lib/supabase/adminUsers';
 import { formatDuration } from '@/lib/utils/cron';
 import { liveEvent } from '@/lib/db/liveEvent';
@@ -368,7 +369,6 @@ export async function GET(request: Request) {
     skipReasons: { noEmail: 0, wrongDay: 0, zeroEvents: 0, alreadySent: 0 },
     totalEventsAcrossDigests: 0,
   };
-  let currentUserEmail: string | undefined;
 
   try {
     console.log('[Newsletter] Starting email digest job...');
@@ -518,7 +518,6 @@ export async function GET(request: Request) {
         stats.skipReasons.noEmail++;
         continue;
       }
-      currentUserEmail = userAuth.email;
 
       // Idempotency guard: the job runs once per day, so anyone already
       // emailed today (Eastern) was covered by an earlier invocation —
@@ -678,7 +677,7 @@ export async function GET(request: Request) {
 
       if (capped.trimmed) {
         console.log(
-          `[Newsletter] Cap applied for ${digestUser.email}: ${preCappedCount} -> ${cappedEvents.length} events (cap ${capPerDay}/day)`
+          `[Newsletter] Cap applied: ${preCappedCount} -> ${cappedEvents.length} events (cap ${capPerDay}/day)`
         );
       }
 
@@ -749,7 +748,7 @@ export async function GET(request: Request) {
           const curatedPart =
             curatedEventList.length > 0 ? ` + ${curatedEventList.length} curated` : '';
           console.log(
-            `[Newsletter] Sent to ${digestUser.email}: ${totalCount} events (${eventsToSend.length} general${curatedPart}), fetched in ${formatDuration(eventFetchDuration)}`
+            `[Newsletter] Sent: ${totalCount} events (${eventsToSend.length} general${curatedPart}), fetched in ${formatDuration(eventFetchDuration)}`
           );
           await db
             .update(newsletterSettings)
@@ -757,13 +756,11 @@ export async function GET(request: Request) {
             .where(eq(newsletterSettings.userId, digestUser.userId));
         } else {
           stats.emailsFailed++;
-          console.error(
-            `[Newsletter] Send failed for ${digestUser.email}: sendEmail returned false`
-          );
+          console.error('[Newsletter] Send failed: sendEmail returned false');
         }
       } catch (error) {
         stats.emailsFailed++;
-        console.error(`[Newsletter] Error sending to ${digestUser.email}:`, error);
+        console.error('[Newsletter] Error sending:', withoutQueryValues(error));
       }
 
       await new Promise((r) => setTimeout(r, 100));
@@ -787,10 +784,7 @@ export async function GET(request: Request) {
     });
   } catch (error) {
     const totalDuration = Date.now() - jobStartTime;
-    const processingContext = currentUserEmail ? ` while processing ${currentUserEmail}` : '';
-    console.error(
-      `[Newsletter] Job failed after ${formatDuration(totalDuration)}${processingContext}`
-    );
+    console.error(`[Newsletter] Job failed after ${formatDuration(totalDuration)}`);
     console.error('[Newsletter] Error:', error);
 
     await failCronJob(runId, error);

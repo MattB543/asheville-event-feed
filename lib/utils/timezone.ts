@@ -46,14 +46,20 @@ export function getDateStringEastern(date: Date): string {
   return EASTERN_DAY.format(date);
 }
 
+// Making a formatter is slow, and the email job asks for the same few hundreds of thousands of times
+const formatters = new Map<string | undefined, Intl.DateTimeFormat>();
+
 /**
  * Format a date for display in Eastern timezone
  */
 export function formatDateEastern(date: Date, options?: Intl.DateTimeFormatOptions): string {
-  return new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/New_York',
-    ...options,
-  }).format(date);
+  const key = JSON.stringify(options);
+  let formatter = formatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', ...options });
+    formatters.set(key, formatter);
+  }
+  return formatter.format(date);
 }
 
 /**

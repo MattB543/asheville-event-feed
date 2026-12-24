@@ -1,21 +1,27 @@
 import Link from 'next/link';
-import { CalendarRange, Image, Tent, Truck } from 'lucide-react';
+import { CalendarRange, Image, Mail, Tent, Truck } from 'lucide-react';
+import { emailOffer } from '@/lib/config/env';
 
 const AREAS = [
   { href: '/admin/promotions', label: 'Promotions', icon: CalendarRange },
   { href: '/admin/camps', label: 'Camp review', icon: Tent },
   { href: '/admin/posters', label: 'Posters', icon: Image },
   { href: '/admin/food-truck-logos', label: 'Truck logos', icon: Truck },
+  { href: '/admin/emails', label: 'Emails', icon: Mail },
 ] as const;
 
 /** The admin pages as tabs, which are also each page's header */
 export default function AdminNav({ current }: { current: (typeof AREAS)[number]['href'] }) {
+  // Emails joins them once the alert emails are set up
+  const areas = AREAS.filter(
+    ({ href }) => href !== '/admin/emails' || href === current || emailOffer().alerts
+  );
   return (
     <nav
       aria-label="Admin"
       className="mb-6 flex items-center gap-1 overflow-x-auto border-b border-gray-200 dark:border-gray-800"
     >
-      {AREAS.map(({ href, label, icon: Icon }) => {
+      {areas.map(({ href, label, icon: Icon }) => {
         const active = href === current;
         return (
           <Link

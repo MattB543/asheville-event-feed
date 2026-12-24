@@ -31,6 +31,7 @@ const EventDetailModal = dynamic(() => import('./EventDetailModal'), { ssr: fals
 // SaveFeedModal is not lazy loaded to avoid delay when showSavePrompt is in URL
 import SaveFeedModal from './SaveFeedModal';
 import Top30SubscribeModal from './Top30SubscribeModal';
+import { FeedAlertBox } from './emails/AlertBox';
 import Top30CalendarModal from './Top30CalendarModal';
 import { type Top30SubscriptionType } from '@/lib/newsletter/types';
 import { DEFAULT_BLOCKED_KEYWORDS } from '@/lib/config/defaultFilters';
@@ -1900,6 +1901,7 @@ export default function EventFeed({
         onClearAllTags={() => setTagFilters({ include: [], exclude: [] })}
         isPending={isFilterPending}
       />
+      {activeTab === 'all' && <FeedAlertBox filters={filters} />}
 
       {/* Filtering indicator */}
       {isFilterPending && (

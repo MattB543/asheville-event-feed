@@ -5,6 +5,11 @@ import { useRouter } from 'next/navigation';
 import { X, Bell, UserPlus, Loader2 } from 'lucide-react';
 import { type Top30SubscriptionType } from '@/lib/newsletter/types';
 import { useModal } from '@/lib/hooks/useModal';
+import type { AlertRequest } from '@/lib/emails/filters';
+import { useEmailOffer } from './emails/EmailOffer';
+import EmailSignup from './emails/EmailSignup';
+
+const TOP30_EMAIL: AlertRequest[] = [{ kind: 'top30', filters: {}, frequency: 'weekly' }];
 
 interface Top30SubscribeModalProps {
   isOpen: boolean;
@@ -22,6 +27,7 @@ export default function Top30SubscribeModal({
   onSubscriptionChange,
 }: Top30SubscribeModalProps) {
   const router = useRouter();
+  const offer = useEmailOffer();
   const [selectedOption, setSelectedOption] = useState<Top30SubscriptionType>(currentSubscription);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -99,27 +105,33 @@ export default function Top30SubscribeModal({
           </div>
 
           <h2 className="text-xl font-bold text-gray-900 dark:text-white text-center mb-2">
-            Get Top 30 Notifications
+            {offer.alerts ? 'Get the Top 30 by email' : 'Get Top 30 Notifications'}
           </h2>
-          <p className="text-gray-600 dark:text-gray-400 text-center mb-6">
-            Create an account to get notified when new events hit the Top 30 list.
-          </p>
+          {offer.alerts ? (
+            <EmailSignup requests={TOP30_EMAIL} place="top30" />
+          ) : (
+            <>
+              <p className="text-gray-600 dark:text-gray-400 text-center mb-6">
+                Create an account to get notified when new events hit the Top 30 list.
+              </p>
 
-          <div className="space-y-3">
-            <button
-              onClick={handleCreateAccount}
-              className="w-full flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-[#2a7d9c] hover:bg-[#1f6a87] text-white font-medium transition-colors cursor-pointer"
-            >
-              <UserPlus className="w-5 h-5" />
-              Create Account
-            </button>
-            <button
-              onClick={onClose}
-              className="w-full px-6 py-3 rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 font-medium hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors cursor-pointer"
-            >
-              Maybe Later
-            </button>
-          </div>
+              <div className="space-y-3">
+                <button
+                  onClick={handleCreateAccount}
+                  className="w-full flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-[#2a7d9c] hover:bg-[#1f6a87] text-white font-medium transition-colors cursor-pointer"
+                >
+                  <UserPlus className="w-5 h-5" />
+                  Create Account
+                </button>
+                <button
+                  onClick={onClose}
+                  className="w-full px-6 py-3 rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 font-medium hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors cursor-pointer"
+                >
+                  Maybe Later
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </div>
     );

@@ -9,6 +9,7 @@ import Header from '@/components/Header';
 import FooterCredit from '@/components/FooterCredit';
 import EventContent from '@/components/EventContent';
 import { DiscoverBar, DiscoverCard } from '@/components/DiscoverEvents';
+import { EventAlertBox } from '@/components/emails/AlertBox';
 import SimilarEventsSection from '@/components/SimilarEventsSection';
 import AdminScorePanel from '@/components/AdminScorePanel';
 import AdminEventPanel from '@/components/AdminEventPanel';
@@ -256,7 +257,12 @@ export default function EventPageClient({
             </p>
           }
           afterDescription={
-            isUpcoming && <DiscoverCard title="More events around Asheville" className="mt-6" />
+            isUpcoming && (
+              <>
+                <EventAlertBox event={event} />
+                <DiscoverCard title="More events around Asheville" className="mt-6" />
+              </>
+            )
           }
           className="mb-8"
         />

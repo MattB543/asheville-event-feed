@@ -21,6 +21,16 @@ export default defineConfig({
     url: `http://localhost:${PORT}/api/health`,
     timeout: 10 * 60_000,
     reuseExistingServer: false,
-    env: { TEST_DATABASE_URL },
+    env: {
+      TEST_DATABASE_URL,
+      POSTMARK_API_KEY: 'browser-tests',
+      POSTMARK_FROM_EMAIL: 'hello@example.com',
+      POSTMARK_BROADCAST_STREAM: 'browser-tests',
+      EMAIL_POSTAL_ADDRESS: '1 Example St, Asheville, NC',
+      THURSDAY_EMAIL_ENABLED: 'true',
+      // The links in the emails lead back to the test server
+      NEXT_PUBLIC_APP_URL: `http://localhost:${PORT}`,
+      CRON_SECRET: 'browser-tests-secret',
+    },
   },
 });

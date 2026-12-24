@@ -401,7 +401,10 @@ function isMultiSiteLocationConflict(event1: EventForDedup, event2: EventForDedu
 }
 
 /** 63 and "lexington" from "VOWL, 63 1/2 N Lexington Ave, Asheville, NC"; the 9 in "Capella on 9" isn't one */
-function streetAddress(location: string | null | undefined): { number?: string; name?: string } {
+export function streetAddress(location: string | null | undefined): {
+  number?: string;
+  name?: string;
+} {
   const [, number, name] =
     location
       ?.toLowerCase()

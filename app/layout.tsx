@@ -5,6 +5,8 @@ import Providers from '@/components/Providers';
 import { JsonLd } from '@/components/JsonLd';
 import { SITE_DESCRIPTION, SITE_NAME, SITE_OPEN_GRAPH, SITE_TITLE, SITE_URL } from '@/lib/seo/site';
 import { SeasonProvider } from '@/components/seasonal/useSeason';
+import { EmailOfferProvider } from '@/components/emails/EmailOffer';
+import { emailOffer } from '@/lib/config/env';
 import { getSeasons } from '@/lib/db/queries/seasonSettings';
 import { feedFilteredScript } from '@/lib/events/feedFiltered';
 import { getTodayStringEastern } from '@/lib/utils/timezone';
@@ -141,7 +143,10 @@ export default async function RootLayout({
       <body className={inter.className}>
         {/* The one date the page renders with; useSeason hydrates from it */}
         <SeasonProvider today={getTodayStringEastern()} seasons={await getSeasons()}>
-          <Providers>{children}</Providers>
+          {/* Read here on the server, so a change takes effect with the next deploy */}
+          <EmailOfferProvider offer={emailOffer()}>
+            <Providers>{children}</Providers>
+          </EmailOfferProvider>
         </SeasonProvider>
       </body>
     </html>

@@ -100,7 +100,8 @@ function buildQueryParams(filters: EventFilters, cursor?: string): URLSearchPara
       params.set('dateEnd', filters.customDateRange.end);
     }
   }
-  if (filters.selectedDays.length > 0) {
+  // Days stay picked when someone switches to another date filter, where nothing shows them
+  if (filters.dateFilter === 'dayOfWeek' && filters.selectedDays.length > 0) {
     params.set('days', filters.selectedDays.join(','));
   }
   if (filters.selectedTimes.length > 0) {

@@ -32,16 +32,14 @@ import {
   Bat,
 } from '@/components/holidays/halloween/Decor';
 import { creepster, fraunces } from '@/components/holidays/halloween/fonts';
+import { getSeasons } from '@/lib/db/queries/seasonSettings';
+import { holidayFirstDay } from '@/lib/holidays/config';
 import type { HolidayEvent as HalloweenEvent } from '@/lib/holidays/events';
 import { eventHref, eventTime } from '@/lib/holidays/format';
 import { loadHolidayPage } from '@/lib/holidays/page';
 import { hasLoadableEventImage } from '@/lib/utils/eventImages';
 import { formatPriceDisplay } from '@/lib/utils/priceDisplay';
-import {
-  formatDateEastern,
-  getDayBoundariesEastern,
-  getTodayStringEastern,
-} from '@/lib/utils/timezone';
+import { formatDateEastern, getDayBoundariesEastern } from '@/lib/utils/timezone';
 import { venueLine } from '@/lib/utils/venueName';
 import { SITE_URL } from '@/lib/seo/site';
 import './halloween.css';
@@ -51,8 +49,9 @@ const description =
   'The strangest, spookiest things to do in Asheville before Halloween: goth proms, drag, burlesque, horror screenings and haunted storytelling.';
 
 // The year is in the search title, since that's how people search for this
-export function generateMetadata(): Metadata {
-  const year = getTodayStringEastern().slice(0, 4);
+export async function generateMetadata(): Promise<Metadata> {
+  // The season's year, which is next year once this year's is over
+  const year = holidayFirstDay('halloween', await getSeasons()).slice(0, 4);
   return {
     title: `${title} ${year}: Events & Things to Do`,
     description,

@@ -141,7 +141,7 @@ export default async function Image() {
     </div>,
     {
       ...size,
-      fonts: font ? [{ name: 'Fraunces', data: font, weight: 900, style: 'normal' }] : [],
+      fonts: font ? [{ name: 'Fraunces', data: font, weight: 900, style: 'normal' }] : undefined,
     }
   );
 }

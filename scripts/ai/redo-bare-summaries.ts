@@ -11,13 +11,15 @@
  * costs the same Claude calls as --apply does. --apply writes them with a new embedding; an
  * event whose summary or embedding fails stays as it was. Events go soonest first, and the end
  * prints the --after that continues with the next batch. Scores stay (an event without one drops
- * out of the Top 30 until the cron gets to it), and the end prints the command that redoes them.
+ * out of the Top 30 until the cron gets to it), and the end prints the command that redoes them,
+ * without the events the cron will score anyway and the recurring ones, whose score is fixed.
  */
 import '../../lib/config/env';
 import { parseArgs } from 'node:util';
 import { and, asc, eq, gte, isNotNull, ne, sql } from 'drizzle-orm';
 import { createEmbeddingText, generateEmbedding } from '../../lib/ai/embedding';
 import { generateTagsAndSummary, replaceTags } from '../../lib/ai/tagAndSummarize';
+import { recurringScore } from '../../lib/ai/recurringDetection';
 import { db } from '../../lib/db';
 import { liveEvent } from '../../lib/db/liveEvent';
 import { noDescription, textUnchanged } from '../../lib/db/redoSummary';
@@ -55,6 +57,8 @@ export async function main(args: string[]): Promise<number> {
       startDate: events.startDate,
       tags: events.tags,
       aiSummary: events.aiSummary,
+      score: events.score,
+      recurringType: events.recurringType,
     })
     .from(events)
     .where(
@@ -77,7 +81,8 @@ export async function main(args: string[]): Promise<number> {
     `${rows.length} upcoming events have a summary but no description. ${apply ? 'APPLYING' : 'Dry run (add --apply to write; this costs the same AI calls)'}\n`
   );
 
-  const written: string[] = [];
+  let written = 0;
+  const toScore: string[] = [];
   let failed = 0;
   for (let i = 0; i < rows.length; i += CONCURRENCY) {
     await Promise.all(
@@ -108,19 +113,22 @@ export async function main(args: string[]): Promise<number> {
           console.log(`${line}\n    changed meanwhile, left as is`);
           return;
         }
-        written.push(event.id.slice(0, 8));
+        written++;
+        if (event.score !== null && !(await recurringScore(event))) {
+          toScore.push(event.id.slice(0, 8));
+        }
         console.log(`${line}\n${change}`);
       })
     );
   }
 
-  console.log(`\n${rows.length} read, ${written.length} written, ${failed} failed.`);
+  console.log(`\n${rows.length} read, ${written} written, ${failed} failed.`);
   if (rows.length === limit) {
     console.log(`\nTo continue where this batch ended, add: --after ${rows[limit - 1].id}`);
   }
-  if (written.length > 0) {
+  if (toScore.length > 0) {
     console.log(
-      `\nTo score them again:\nnpx tsx scripts/ai/rescore-events.ts ${written.join(' ')} --apply`
+      `\nTo score them again:\nnpx tsx scripts/ai/rescore-events.ts ${toScore.join(' ')} --apply`
     );
   }
   return failed > 0 ? 1 : 0;

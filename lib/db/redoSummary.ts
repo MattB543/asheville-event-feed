@@ -1,8 +1,11 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { events } from './schema';
 
-/** No description, or one of only spaces and line breaks (which Postgres's trim() would miss) */
-export const noDescription = sql`coalesce(${events.description}, '') !~ '\\S'`;
+/**
+ * No description, or a blank one, as JavaScript's trim() sees it: spaces, line breaks and no-break
+ * spaces, which Postgres's trim() and \s would each miss some of.
+ */
+export const noDescription = sql`coalesce(${events.description}, '') !~ '[^\\s\\u00a0]'`;
 
 /**
  * The event still has the title and description its summary was written from. The AI takes a while,

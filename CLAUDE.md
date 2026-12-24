@@ -981,12 +981,11 @@ SLACK_WEBHOOK=
 POSTMARK_API_KEY=
 POSTMARK_FROM_EMAIL=hello@avlgo.com
 
-# Email alerts without an account. The ID of a Postmark Broadcast stream, and the postal
-# address for the foot of those emails; while either is empty no sign-up box shows and
-# nothing sends. Changes take effect on the next deploy.
-POSTMARK_BROADCAST_STREAM=
+# Email alerts without an account. The postal address for the foot of those emails; while
+# it's empty no sign-up box shows and nothing sends. Changes take effect on the next deploy.
 EMAIL_POSTAL_ADDRESS=
 THURSDAY_EMAIL_ENABLED=false   # offer and send the Thursday email too
+POSTMARK_BROADCAST_STREAM=     # a Postmark stream of their own (default: outbound, as every email)
 EMAIL_OUTBOX_DIR=              # local only: write alert emails here instead of sending
 
 # ===========================================
@@ -1183,7 +1182,8 @@ email, which still go to accounts.
   of day), the Thursday email (6 things to do each day, Friday to Sunday) or the weekly Top 30. The same box
   (`components/emails/EmailSignup.tsx`) is on the feed when a filter is on, on event pages, on `/emails` and
   behind the Top 30 bell for signed-out people.
-- **Off until set up**: `emailOffer()` in `lib/config/env.ts` (a Broadcast stream and a postal address). Until
+- **Off until set up**: `emailOffer()` in `lib/config/env.ts` (a postal address, `EMAIL_POSTAL_ADDRESS`; set it only
+  once migration 0034 has run). They go out on the same Postmark stream as the site's other emails. Until
   then `/admin/emails` has no tab and reads no tables. The root layout reads it once and hands it to
   the client, so pages pick a change up on the next deploy.
 - **Confirming**: nothing is sent for an alert until the owner of the address confirms it. **Opening a link never
@@ -1217,7 +1217,8 @@ email, which still go to accounts.
   message, then or when most emails failed. The second run, an hour later, sends to whoever the first missed.
 - **The Thursday email** (`picks.ts`, `thursday.ts`): "6 things to do on Fri, Sat, and Sun" (Matt, 2026-12-23). For each
   of those days, the two best of each Top 30 list (overall, weird, social); one that is in already, under another list or
-  day, gives its place to the next in that list. Only events with a start time and a venue or street address. Events used
+  day, gives its place to the next in that list. Each day shows them under "Top rated", "Top AVL weird" and "Top
+  social". Only events with a start time and a venue or street address. Events used
   before, and titles from the last four issues, are left out; fewer than three picks means no Thursday email. An issue's
   picks are saved once, as it starts going out, in `season_picks` under `thursday-<date>`, so the second run sends the
   same ones. The picks an admin drops at `/admin/emails` are there too, as `hidden`. The email ends its picks

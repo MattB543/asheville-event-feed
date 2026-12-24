@@ -45,7 +45,6 @@ describe('the next Thursday email', () => {
     process.env.SUPER_ADMIN = ADMIN;
     process.env.POSTMARK_API_KEY = 'test-key';
     process.env.POSTMARK_FROM_EMAIL = 'hello@example.com';
-    process.env.POSTMARK_BROADCAST_STREAM = 'alerts';
     process.env.EMAIL_POSTAL_ADDRESS = '1 Example St, Asheville, NC';
     signedIn = ADMIN;
     sendOnStream.mockReset().mockResolvedValue('sent');
@@ -106,7 +105,7 @@ describe('the next Thursday email', () => {
     const [sent] = sendOnStream.mock.calls[0] as [{ subject: string }];
     expect(sent).toMatchObject({
       to: 'admin@example.com',
-      stream: 'alerts',
+      stream: 'outbound',
       headers: {
         // Nobody's token, so using it stops nobody's emails
         'List-Unsubscribe': '<https://www.avlgo.com/api/emails/unsubscribe?t=test>',

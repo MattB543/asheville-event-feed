@@ -65,14 +65,14 @@ const UNCONFIRMED_DAYS = 14;
 export type SendAlerts = (to: string, email: Email, token: string) => Promise<SendOutcome>;
 
 /**
- * On the Broadcast stream, with one-tap unsubscribe in the mail app itself (RFC 8058): it POSTs to
- * the address in List-Unsubscribe, without a page or a sign-in.
+ * With one-tap unsubscribe in the mail app itself (RFC 8058): it POSTs to the address in
+ * List-Unsubscribe, without a page or a sign-in.
  */
-export const sendBroadcast: SendAlerts = (to, email, token) =>
+export const sendAlertEmail: SendAlerts = (to, email, token) =>
   sendOnStream({
     to,
     ...email,
-    stream: env.POSTMARK_BROADCAST_STREAM!,
+    stream: env.POSTMARK_BROADCAST_STREAM,
     headers: {
       'List-Unsubscribe': `<${env.NEXT_PUBLIC_APP_URL}/api/emails/unsubscribe?t=${token}>`,
       'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
@@ -119,7 +119,7 @@ interface Shared {
 
 export async function sendDueEmails({
   now = new Date(),
-  send = sendBroadcast,
+  send = sendAlertEmail,
   budgetMs = 240_000,
 }: { now?: Date; send?: SendAlerts; budgetMs?: number } = {}): Promise<EmailRun> {
   const run: EmailRun = {

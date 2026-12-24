@@ -25,7 +25,6 @@ beforeEach(() => {
   vi.stubEnv('CRON_SECRET', 'a-secret-only-for-tests');
   vi.stubEnv('POSTMARK_API_KEY', 'test-key');
   vi.stubEnv('POSTMARK_FROM_EMAIL', 'hello@example.com');
-  vi.stubEnv('POSTMARK_BROADCAST_STREAM', 'alerts');
   vi.stubEnv('EMAIL_POSTAL_ADDRESS', '1 Example St, Asheville, NC');
 });
 

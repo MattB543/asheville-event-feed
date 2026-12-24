@@ -44,7 +44,7 @@ export default async function AdminEmailsPage() {
             ? 'The Thursday email goes out by itself at 11:30 UTC (early morning in Asheville). The picks can still change until then, as events and rankings do.'
             : offer.alerts
               ? 'The Thursday email is off and nobody is offered it. Set THURSDAY_EMAIL_ENABLED=true to turn it on. This is what the next one would be.'
-              : 'All alert emails are off until POSTMARK_BROADCAST_STREAM and EMAIL_POSTAL_ADDRESS are set. The next Thursday email shows here after that.'}
+              : 'All alert emails are off until EMAIL_POSTAL_ADDRESS is set. The next Thursday email shows here after that.'}
         </p>
         {next && (
           <NextIssue

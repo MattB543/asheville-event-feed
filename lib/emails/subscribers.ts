@@ -334,7 +334,7 @@ export async function resumeAlerts(token: string, lift = liftSuppression): Promi
 }
 
 async function liftFor(email: string | null, lift: typeof liftSuppression): Promise<boolean> {
-  return !email || !emailOffer().alerts || lift(env.POSTMARK_BROADCAST_STREAM!, email);
+  return !email || !emailOffer().alerts || lift(env.POSTMARK_BROADCAST_STREAM, email);
 }
 
 /**

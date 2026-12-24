@@ -9,21 +9,24 @@ import { parsePublicOfferPrice } from '@/lib/utils/publicEventPrice';
 import { formatDateEastern, getDateStringEastern, parseAsEastern } from '@/lib/utils/timezone';
 import { eventPlaceKey, titleKey } from './match';
 
-const PICKS_PER_LIST = 2; // Each day, from each of the three rankings
-export const PICKS_PER_DAY = 3 * PICKS_PER_LIST;
+/** The rankings a day's picks come from, in the order the email shows them. */
+const LISTS = ['overall', 'weird', 'social'] as const;
+export type PickList = (typeof LISTS)[number];
+
+const PICKS_PER_LIST = 2; // Each day, from each ranking
+export const PICKS_PER_DAY = LISTS.length * PICKS_PER_LIST;
 const MIN_PICKS = 3; // Fewer isn't worth an email
 
 /** The rankings the picks are drawn from, each best first. */
-export interface Rankings {
-  overall: DbEvent[];
-  social: DbEvent[];
-  weird: DbEvent[];
+export interface Rankings extends Record<PickList, DbEvent[]> {
   /** The best of the saved "Meet people" ranking, which is about how well an event suits coming alone */
   goodAlone: ReadonlySet<string>;
 }
 
 export interface ThursdayPick {
   event: DbEvent;
+  /** The ranking it was picked from */
+  list: PickList;
   free: boolean;
   goodAlone: boolean;
 }
@@ -74,9 +77,9 @@ export function canStandBehind(event: DbEvent): boolean {
 
 /**
  * The best of each day, Friday to Sunday: two from each ranking, overall first. One that is in already,
- * under any ranking or day, gives its place to the next in that ranking. Shown by start time, then by
- * title, so an issue's two runs show the same order. None at all when fewer than three qualify. `chosen` is this issue's picks once it has started going out: then it is
- * those, whatever the rankings say by now.
+ * under any ranking or day, gives its place to the next in that ranking. In that order: by day, then by
+ * ranking, best first. None at all when fewer than three qualify. `chosen` is this issue's picks once
+ * it has started going out: then it is those, whatever the rankings say by now.
  */
 export function pickThursday(
   rankings: Rankings,
@@ -84,35 +87,45 @@ export function pickThursday(
   skip: { ids: ReadonlySet<string>; titles: ReadonlySet<string> },
   chosen?: ReadonlySet<string>
 ): ThursdayPick[] {
-  const lists = [rankings.overall, rankings.weird, rankings.social].map((list) =>
-    list.filter(
+  const lists = LISTS.map((list) => ({
+    list,
+    ranked: rankings[list].filter(
       (event) =>
         (!chosen || chosen.has(event.id)) &&
         !skip.ids.has(event.id) &&
         !skip.titles.has(titleKey(event.title)) &&
         canStandBehind(event)
-    )
-  );
-  const picked = new Map<string, DbEvent>(); // By title
-  for (const day of issueDays(issueDate)) {
-    for (const list of lists) {
-      let left = chosen ? Infinity : PICKS_PER_LIST;
-      for (const event of list) {
-        if (left === 0) break;
-        const key = titleKey(event.title);
-        if (picked.has(key) || getDateStringEastern(event.startDate) !== day) continue;
-        picked.set(key, event);
-        left -= 1;
+    ),
+  }));
+  const dayOf = (event: DbEvent) => getDateStringEastern(event.startDate);
+  const picks: ThursdayPick[] = [];
+  const titles = new Set<string>();
+  const take = (perList: number) => {
+    for (const day of issueDays(issueDate)) {
+      for (const { list, ranked } of lists) {
+        let left = perList;
+        for (const event of ranked) {
+          if (left === 0) break;
+          if (titles.has(titleKey(event.title)) || dayOf(event) !== day) continue;
+          titles.add(titleKey(event.title));
+          picks.push({
+            event,
+            list,
+            free: parsePublicOfferPrice(event.price) === '0',
+            goodAlone: rankings.goodAlone.has(event.id),
+          });
+          left -= 1;
+        }
       }
     }
-  }
-  if (picked.size < MIN_PICKS) return [];
+  };
+  take(PICKS_PER_LIST);
+  // The rankings may have moved since the issue started going out. None of its picks is left behind
+  if (chosen) take(Infinity);
+  if (picks.length < MIN_PICKS) return [];
 
-  return [...picked.values()]
-    .sort((a, b) => a.startDate.getTime() - b.startDate.getTime() || a.title.localeCompare(b.title))
-    .map((event) => ({
-      event,
-      free: parsePublicOfferPrice(event.price) === '0',
-      goodAlone: rankings.goodAlone.has(event.id),
-    }));
+  return picks.sort(
+    (a, b) =>
+      dayOf(a.event).localeCompare(dayOf(b.event)) || LISTS.indexOf(a.list) - LISTS.indexOf(b.list)
+  );
 }

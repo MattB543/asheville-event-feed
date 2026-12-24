@@ -10,6 +10,7 @@ import {
 } from '@/lib/db/queries/events';
 import type { FirstEvent } from '@/components/FirstEvents';
 import { getFirstDays } from '@/lib/events/firstDays';
+import { getTodayStringEastern } from '@/lib/utils/timezone';
 import { SITE_OPEN_GRAPH, SITE_URL } from '@/lib/seo/site';
 
 const pageUrl = `${SITE_URL}/events`;
@@ -36,14 +37,16 @@ export const revalidate = 3600; // Fallback revalidation every hour
 
 // Cached first page query - loads 250 events for SSR to ensure enough content
 // for users who have many events hidden/collapsed
-const getFirstPageEvents = unstable_cache(
-  async () => {
-    console.log('[Events] Fetching first page (250 events) for SSR...');
-    return queryFilteredEvents({ limit: 250 });
-  },
-  ['events-first-page'],
-  { tags: ['events'], revalidate: 3600 }
-);
+// (kept per Eastern day, or yesterday's would show after midnight)
+const getFirstPageEvents = () =>
+  unstable_cache(
+    async () => {
+      console.log('[Events] Fetching first page (250 events) for SSR...');
+      return queryFilteredEvents({ limit: 250 });
+    },
+    ['events-first-page', getTodayStringEastern()],
+    { tags: ['events'], revalidate: 3600 }
+  )();
 
 // Cached metadata - computed from ALL events for filter dropdowns
 const getCachedMetadata = unstable_cache(
@@ -89,7 +92,11 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
     const [firstPageResult, metadataResult, firstDays] = await Promise.all([
       getFirstPageEvents(),
       getCachedMetadata(),
-      getFirstDays(),
+      // Only stands in for the feed while it loads: the page works without it
+      getFirstDays().catch((error) => {
+        console.error('[Events] Failed to fetch the first days:', error);
+        return [];
+      }),
     ]);
     firstEvents = firstDays;
     initialEvents = firstPageResult.events;

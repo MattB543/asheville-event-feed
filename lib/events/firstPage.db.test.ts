@@ -9,7 +9,8 @@ import { getTodayStringEastern, parseAsEastern } from '@/lib/utils/timezone';
 // Next's cache works only inside Next
 vi.mock('next/cache', () => ({ unstable_cache: (load: unknown) => load }));
 
-const { getFirstDays } = await import('./firstDays');
+const { getFirstPage } = await import('./firstPage');
+const { queryFilteredEvents } = await import('@/lib/db/queries/events');
 
 const add = (titles: string[], day: number, more: Partial<typeof events.$inferInsert> = {}) =>
   db.insert(events).values(
@@ -26,7 +27,7 @@ const add = (titles: string[], day: number, more: Partial<typeof events.$inferIn
   );
 const names = (label: string, count: number) =>
   Array.from({ length: count }, (_, i) => `${label} ${String(i).padStart(2, '0')}`);
-const titles = async () => (await getFirstDays()).map(({ title }) => title).sort();
+const titles = async () => (await getFirstPage()).firstDays.map(({ title }) => title).sort();
 
 beforeEach(async () => {
   await db.execute(sql`truncate events cascade`);
@@ -51,5 +52,25 @@ it('lists every top event of three days, however many, and nothing the feed leav
 it('goes on to 30 events in a quiet week', async () => {
   await add(names('today', 4), 0);
   await add(names('next week', 40), 7);
-  expect(await getFirstDays()).toHaveLength(30);
+  expect(await titles()).toHaveLength(30);
+});
+
+it('sends the feed every event of the plain list, and the others on its next page', async () => {
+  const early = parseAsEastern(getTodayStringEastern(), '09:00:00');
+  await add(names('ordinary', 260), 0, { score: 5, startDate: early });
+  await add(['third day'], 2);
+  await add(['third day, ordinary'], 2, { score: 5 });
+  const { events, nextCursor, firstDays } = await getFirstPage();
+  expect(firstDays.map(({ title }) => title)).toEqual(['third day']);
+  expect(events).toHaveLength(251);
+  expect(events.at(-1)?.title).toBe('third day');
+
+  const next = await queryFilteredEvents({ cursor: nextCursor!, limit: 100 });
+  expect(next.events).toHaveLength(12);
+  expect(new Set([...events, ...next.events].map(({ id }) => id)).size).toBe(262);
+});
+
+it('has no next page when the first one holds everything', async () => {
+  await add(names('today', 4), 0);
+  expect((await getFirstPage()).nextCursor).toBeNull();
 });

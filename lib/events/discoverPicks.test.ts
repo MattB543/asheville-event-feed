@@ -35,6 +35,27 @@ describe('sameEventKey', () => {
     expect(key('The Well, 3 South Main St. #4, Asheville')).toBe(key('The Well, 3 S Main Street'));
   });
 
+  it('needs the same organizer when the location is only a town', () => {
+    for (const town of [
+      'Asheville, NC',
+      'West Asheville',
+      'Black Mountain, NC 28711',
+      'TBA',
+      null,
+    ]) {
+      expect(key(town, 'Venue A')).toBe(key(town, ' venue  a'));
+      expect(key(town, 'Venue A')).not.toBe(key(town, 'Venue B'));
+      for (const nobody of [null, '', 'Unknown', 'N/A', 'TBA'])
+        expect(key(town, nobody)).toBeNull();
+    }
+    expect(key('Asheville, NC')).not.toBe(key('Black Mountain, NC'));
+    // A venue or a street is enough, whoever is listed as the host
+    expect(key('Black Mountain Brewing, Black Mountain, NC', 'Venue A')).toBe(
+      key('Black Mountain Brewing, Black Mountain, NC', null)
+    );
+    expect(key('101 Main St, Asheville, NC', null)).not.toBeNull();
+  });
+
   it('never matches two street addresses', () => {
     const keys = [
       key('101 Main St, Asheville, NC'),
@@ -117,6 +138,13 @@ describe('pickDiscoverEvents', () => {
     const picks = run([later, soonest], []);
     expect(picks).toHaveLength(1);
     expect(picks[0].id).toBe(soonest.id);
+  });
+
+  it('keeps two events apart that have only a title in common', () => {
+    const nowhere = { location: 'Asheville, NC' };
+    const first = event('Live Music', '2026-12-22T23:00:00Z', { ...nowhere, similarity: 0.6 });
+    const match = event('Live Music', '2026-12-29T23:00:00Z', { ...nowhere, similarity: 0.95 });
+    expect(run([first, match], [])[0].id).toBe(match.id);
   });
 
   it('puts the next date first, and offers none of its other dates', () => {

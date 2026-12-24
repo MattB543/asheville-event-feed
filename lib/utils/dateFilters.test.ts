@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { getWeekendDays } from './dateFilters';
+import { dayHeading, getWeekendDays } from './dateFilters';
+
+describe('dayHeading', () => {
+  it("goes by Asheville's date, not the reader's", () => {
+    // 9 PM on Friday in Asheville, and already Saturday where this runs
+    const friday = new Date('2026-12-26T02:00:00Z');
+    expect(friday.getDate()).toBe(26);
+    expect(dayHeading(friday, '2026-12-23')).toBe('Fri, Dec 25, 2026');
+    expect(dayHeading(friday, '2026-12-24')).toBe('Tomorrow, Dec 25');
+    expect(dayHeading(friday, '2026-12-25')).toBe('Today, Dec 25');
+  });
+});
 
 describe('getWeekendDays', () => {
   it('is the coming weekend from Monday to Thursday, and the one under way after that', () => {

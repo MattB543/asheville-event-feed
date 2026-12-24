@@ -18,6 +18,7 @@ import { editedList } from '@/lib/events/edits';
 import { isUserVerifiedCurator } from '@/lib/supabase/curatorProfile';
 import { buildEventJsonLd, buildEventMetaDescription, isLiveEvent } from '@/lib/seo/eventJsonLd';
 import { SITE_URL } from '@/lib/seo/site';
+import { visibleOverride, type ScoreOverride } from '@/lib/utils/scoreCalculation';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -173,6 +174,10 @@ export default async function EventPage({ params }: PageProps) {
         similarEvents={similar.slice(0, 50)}
         canViewScores={canViewScores}
         canEditScores={canEditScores}
+        scoreOverride={visibleOverride(
+          event.scoreOverride as ScoreOverride | null,
+          viewerIsAdmin ? 'admin' : viewerIsVerifiedCurator ? 'curator' : 'visitor'
+        )}
         admin={
           viewerIsAdmin
             ? {

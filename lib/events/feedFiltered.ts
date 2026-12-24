@@ -2,7 +2,8 @@
  * /events and /events/top30 send the same first list to everyone (components/FirstEvents.tsx),
  * but a visitor's filters live in the link and in their browser. This script runs in the root
  * layout's <head>, before anything is drawn, and marks <html data-feed-filtered> when there are
- * any, so globals.css shows them the skeleton rather than a list that isn't theirs.
+ * any, so globals.css shows them the skeleton rather than a list that isn't theirs. EventFeed takes
+ * the mark off once it's up.
  */
 
 /**

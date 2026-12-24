@@ -2,15 +2,9 @@ import { unstable_cache } from 'next/cache';
 import { redirect } from 'next/navigation';
 import EventPageLayout from '@/components/EventPageLayout';
 import type { Metadata } from 'next';
-import {
-  queryFilteredEvents,
-  getEventMetadata,
-  type DbEvent,
-  type EventMetadata,
-} from '@/lib/db/queries/events';
+import { getEventMetadata, type DbEvent, type EventMetadata } from '@/lib/db/queries/events';
 import type { FirstEvent } from '@/components/FirstEvents';
-import { getFirstDays } from '@/lib/events/firstDays';
-import { getTodayStringEastern } from '@/lib/utils/timezone';
+import { getFirstPage } from '@/lib/events/firstPage';
 import { SITE_OPEN_GRAPH, SITE_URL } from '@/lib/seo/site';
 
 const pageUrl = `${SITE_URL}/events`;
@@ -34,19 +28,6 @@ export const metadata: Metadata = {
 };
 
 export const revalidate = 3600; // Fallback revalidation every hour
-
-// Cached first page query - loads 250 events for SSR to ensure enough content
-// for users who have many events hidden/collapsed
-// (kept per Eastern day, or yesterday's would show after midnight)
-const getFirstPageEvents = () =>
-  unstable_cache(
-    async () => {
-      console.log('[Events] Fetching first page (250 events) for SSR...');
-      return queryFilteredEvents({ limit: 250 });
-    },
-    ['events-first-page', getTodayStringEastern()],
-    { tags: ['events'], revalidate: 3600 }
-  )();
 
 // Cached metadata - computed from ALL events for filter dropdowns
 const getCachedMetadata = unstable_cache(
@@ -79,6 +60,7 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
   }
 
   let initialEvents: DbEvent[] = [];
+  let initialNextCursor: string | null = null;
   let initialTotalCount = 0;
   let firstEvents: FirstEvent[] = [];
   let metadata: EventMetadata = {
@@ -89,17 +71,13 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
 
   try {
     // Fetch first page and metadata in parallel
-    const [firstPageResult, metadataResult, firstDays] = await Promise.all([
-      getFirstPageEvents(),
+    const [firstPageResult, metadataResult] = await Promise.all([
+      getFirstPage(),
       getCachedMetadata(),
-      // Only stands in for the feed while it loads: the page works without it
-      getFirstDays().catch((error) => {
-        console.error('[Events] Failed to fetch the first days:', error);
-        return [];
-      }),
     ]);
-    firstEvents = firstDays;
+    firstEvents = firstPageResult.firstDays;
     initialEvents = firstPageResult.events;
+    initialNextCursor = firstPageResult.nextCursor;
     initialTotalCount = firstPageResult.totalCount;
     metadata = metadataResult;
     console.log(
@@ -117,6 +95,7 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
       initialTotalCount={initialTotalCount}
       metadata={metadata}
       top30Events={{ overall: [], weird: [], social: [] }}
+      initialNextCursor={initialNextCursor}
       firstEvents={firstEvents}
     />
   );

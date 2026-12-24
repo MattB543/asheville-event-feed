@@ -5,16 +5,19 @@ import {
   TOP30_MAX_CANDIDATES,
   type Top30Category,
 } from '@/lib/db/queries/events';
+import { getTodayStringEastern } from '@/lib/utils/timezone';
 
 const CATEGORIES = new Set<string>(['overall', 'weird', 'social']);
 
 // The same unfiltered pool for every visitor, so it caches like the page's SSR
-// data and is invalidated by the same 'events' tag after each cron run
-const getCachedCategoryPool = unstable_cache(
-  async (category: Top30Category) => queryTop30CategoryEvents(category, TOP30_MAX_CANDIDATES),
-  ['events-top30-backfill'],
-  { tags: ['events'], revalidate: 3600 }
-);
+// data and is invalidated by the same 'events' tag after each cron run.
+// Kept per Eastern day, or yesterday's would show after midnight
+const getCachedCategoryPool = (category: Top30Category) =>
+  unstable_cache(
+    async () => queryTop30CategoryEvents(category, TOP30_MAX_CANDIDATES),
+    ['events-top30-backfill', category, getTodayStringEastern()],
+    { tags: ['events'], revalidate: 3600 }
+  )();
 
 /**
  * GET /api/events/top30?category=overall|weird|social
@@ -35,7 +38,8 @@ export async function GET(request: NextRequest) {
 
   try {
     const events = await getCachedCategoryPool(category as Top30Category);
-    return NextResponse.json({ events }, { headers: { 'Cache-Control': 'public, s-maxage=3600' } });
+    // Short, since the shared copy knows nothing of midnight
+    return NextResponse.json({ events }, { headers: { 'Cache-Control': 'public, s-maxage=300' } });
   } catch (error) {
     console.error('[API] /api/events/top30 failed:', error);
     return NextResponse.json({ error: 'Failed to load Top 30 events' }, { status: 500 });

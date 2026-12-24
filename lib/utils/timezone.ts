@@ -140,24 +140,6 @@ export function parseLocalDateInTimezone(localDateStr: string, timezone: string)
 }
 
 /**
- * Get start of tomorrow (midnight) in Eastern timezone
- * Returns a Date object that represents 00:00:00 Eastern time tomorrow
- */
-export function getStartOfTomorrowEastern(): Date {
-  const todayStr = getTodayStringEastern(); // "2024-12-19"
-
-  // Parse today and add 1 day
-  const [year, month, day] = todayStr.split('-').map(Number);
-  const tomorrowDate = new Date(year, month - 1, day + 1);
-  const tomorrowStr = `${tomorrowDate.getFullYear()}-${String(tomorrowDate.getMonth() + 1).padStart(
-    2,
-    '0'
-  )}-${String(tomorrowDate.getDate()).padStart(2, '0')}`;
-
-  return new Date(`${tomorrowStr}T00:00:00${getEasternOffsetAtMidnight(tomorrowStr)}`);
-}
-
-/**
  * Get day boundaries (start and end) for a date in Eastern timezone
  * @param dateStr - Date string in YYYY-MM-DD format
  * @returns { start: Date, end: Date } representing 00:00:00 to 23:59:59.999 Eastern

@@ -38,6 +38,8 @@ const DEBUG_QUERY_LOGS = process.env.NODE_ENV !== 'production';
 // Type for events without server-side-only fields: the embedding vector, the AI and verify
 // retry bookkeeping columns and admin edit baselines, which only their writers read and which
 // nothing in the feed or UI consumes (selecting them would bloat every feed row for no benefit).
+// Nor scoreOverride: these rows go to every visitor's browser, and it has admins' user ids and
+// notes. `score` already counts it.
 export type DbEvent = Omit<
   InferSelectModel<typeof events>,
   | 'embedding'
@@ -47,6 +49,7 @@ export type DbEvent = Omit<
   | 'verifyAttempts'
   | 'verifyNextAttemptAt'
   | 'editedFields'
+  | 'scoreOverride'
 >;
 
 // Filter parameters accepted by the API
@@ -96,7 +99,6 @@ export interface EventFilterParams {
   // Settings
   useDefaultFilters?: boolean;
   showDailyEvents?: boolean;
-  minScore?: number;
 }
 
 export interface EventQueryResult {
@@ -136,7 +138,7 @@ function parseCursor(cursor: string): { startDate: Date; id: string } | null {
 }
 
 // Helper to create cursor
-function createCursor(event: DbEvent): string {
+export function createCursor(event: DbEvent): string {
   return `${event.startDate.toISOString()}_${event.id}`;
 }
 
@@ -344,8 +346,6 @@ export async function queryFilteredEvents(params: EventFilterParams): Promise<Ev
   }
 
   // Daily events filter
-  if (params.minScore !== undefined) conditions.push(gte(events.score, params.minScore));
-
   if (params.showDailyEvents === false) {
     conditions.push(or(isNull(events.recurringType), sql`${events.recurringType} != 'daily'`)!);
   }
@@ -431,7 +431,6 @@ export async function queryFilteredEvents(params: EventFilterParams): Promise<Ev
     scoreUnique: events.scoreUnique,
     scoreMagnitude: events.scoreMagnitude,
     scoreReason: events.scoreReason,
-    scoreOverride: events.scoreOverride,
     scoreAshevilleWeird: events.scoreAshevilleWeird,
     scoreSocial: events.scoreSocial,
     lastVerifiedAt: events.lastVerifiedAt,
@@ -780,7 +779,6 @@ const TOP30_SELECT_FIELDS = {
   scoreUnique: events.scoreUnique,
   scoreMagnitude: events.scoreMagnitude,
   scoreReason: events.scoreReason,
-  scoreOverride: events.scoreOverride,
   scoreAshevilleWeird: events.scoreAshevilleWeird,
   scoreSocial: events.scoreSocial,
   dedupedAt: events.dedupedAt,

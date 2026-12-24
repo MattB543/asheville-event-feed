@@ -1,6 +1,7 @@
 import type { SimilarEvent } from '@/lib/events/getEvent';
 import { isCampEvent } from '@/lib/utils/eventFilterMatch';
 import { hasLoadableEventImage } from '@/lib/utils/eventImages';
+import { getZipFromCity, KNOWN_CITIES } from '@/lib/utils/geo';
 import { generateEventSlug } from '@/lib/utils/slugify';
 import { formatDateEastern, getDateStringEastern } from '@/lib/utils/timezone';
 import { getEventOccurrences, type Top30Candidate } from '@/lib/utils/top30Ranking';
@@ -71,16 +72,42 @@ function streetKey(location: string | null | undefined): string {
   return [...new Set(parts.filter((part) => /\d\S* [a-z]/.test(part)))].join(', ');
 }
 
+/** What a listing says in place of a name */
+const NO_NAME = /^(unknown|none|n\/?a|tb[ad])?$/;
+
+/** Whether a location says more than a town, like "Asheville, NC 28801" */
+const namesPlace = (location: string | null | undefined) =>
+  (location ?? '').split(/[,|]/).some((part) => {
+    const name = part
+      .toLowerCase()
+      .replace(/\b(nc|north carolina|usa?|united states|\d{5}(-\d{4})?)\b/g, '')
+      .trim()
+      .replace(/^(downtown|north|south|east|west)\b\s*/, '');
+    const isTown =
+      getZipFromCity(name) !== undefined || KNOWN_CITIES.some((c) => c.toLowerCase() === name);
+    return !isTown && !NO_NAME.test(name);
+  });
+
 /**
  * The same for every date of one event: its title and venue, whatever their case and spacing.
  * With the street, since one organizer's "Open Mic" can run at two addresses. A listing without
- * its street doesn't match one that has it.
+ * its street doesn't match one that has it. A town alone is no venue, since it has many an "Open
+ * Mic", so there the organizer has to match too. Null when a listing has none of these: nothing
+ * says which event it is, so it's the same as no other.
  */
-export const sameEventKey = (event: {
+export function sameEventKey(event: {
   title: string;
   location?: string | null;
   organizer?: string | null;
-}) => [titleKey(event.title), titleKey(venueLine(event)), streetKey(event.location)].join('|');
+}): string | null {
+  const key = [titleKey(event.title), titleKey(venueLine(event)), streetKey(event.location)];
+  if (!namesPlace(event.location)) {
+    const organizer = titleKey(event.organizer ?? '');
+    if (NO_NAME.test(organizer)) return null;
+    key.push(organizer);
+  }
+  return key.join('|');
+}
 
 function toPick(
   reason: string,
@@ -107,7 +134,7 @@ export const isListed = (event: Pick<SimilarCandidate, 'source' | 'tags' | 'loca
 function soonestPerSeries(similar: SimilarCandidate[]): SimilarCandidate[] {
   const bySeries = new Map<string, SimilarCandidate>();
   for (const event of [...similar].sort((a, b) => a.startDate.localeCompare(b.startDate))) {
-    const key = sameEventKey(event);
+    const key = sameEventKey(event) ?? event.id;
     const soonest = bySeries.get(key);
     if (!soonest) bySeries.set(key, { ...event });
     else soonest.similarity = Math.max(soonest.similarity, event.similarity);

@@ -134,7 +134,7 @@ export function planWeekend(rows: WeekendRow[], now = new Date()): WeekendDay[] 
 function groupShowings(rows: WeekendRow[]): WeekendRow[][] {
   const events = new Map<string, WeekendRow[]>();
   for (const row of rows) {
-    const key = sameEventKey(row);
+    const key = sameEventKey(row) ?? row.id;
     events.set(key, [...(events.get(key) ?? []), row]);
   }
   return [...events.values()];
@@ -142,14 +142,16 @@ function groupShowings(rows: WeekendRow[]): WeekendRow[][] {
 
 function toEvent(showings: WeekendRow[]): WeekendEvent {
   const [first] = showings;
+  // One showing can be free and the next not, so a price has to hold for them all
   const price = first.price?.trim();
+  const samePrice = showings.every((row) => row.price?.trim() === price);
   return {
     title: first.title,
     // venueLine calls an event with neither "Online"
     venue: first.location || first.organizer ? venueLine(first) : '',
-    price: price && /^(free|\$\s*\d)/i.test(price) ? price : null,
-    imageUrl: first.imageUrl,
-    summary: first.aiSummary,
+    price: price && samePrice && /^(free|\$\s*\d)/i.test(price) ? price : null,
+    imageUrl: showings.find((row) => row.imageUrl)?.imageUrl ?? null,
+    summary: showings.find((row) => row.aiSummary)?.aiSummary ?? null,
     showings: showings.map((row) => {
       const startDate = new Date(row.startDate);
       return {

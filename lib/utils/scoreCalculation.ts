@@ -107,6 +107,25 @@ export function calculateFinalScores(
 }
 
 /**
+ * What a viewer may see of an override. Admins get all of it, since they edit it. Verified curators
+ * see the adjusted scores, so they get its numbers without who set them, when or why.
+ */
+export function visibleOverride(
+  override: ScoreOverride | null,
+  viewer: 'admin' | 'curator' | 'visitor'
+): ScoreOverride | null {
+  if (!override || viewer === 'visitor') return null;
+  if (viewer === 'admin') return override;
+  const { rarity, unique, magnitude } = override.adminOverrides ?? {};
+  return {
+    adminOverrides: { rarity, unique, magnitude, setBy: '', setAt: '' },
+    curatorBoosts: [
+      { ...aggregateCuratorBoosts(override.curatorBoosts), curatorId: '', boostedAt: '' },
+    ],
+  };
+}
+
+/**
  * Format curator boosts for display (aggregate only, no names).
  * Returns null if no boosts.
  */

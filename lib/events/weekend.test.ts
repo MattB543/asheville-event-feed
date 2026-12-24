@@ -101,6 +101,37 @@ describe('planWeekend', () => {
     ]);
   });
 
+  it('says for a group only what holds for all its showings, and shows what any of them has', () => {
+    const at = ['2026-12-26T19:00:00Z', '2026-12-26T23:30:00Z'];
+    const [, saturday] = planWeekend(
+      [
+        row('Rudolph', at[0], { price: 'Free' }),
+        row('Rudolph', at[1], { price: '$20', imageUrl: 'https://example.com/a.jpg' }),
+        row('Nutcracker', at[0], { price: '$20' }),
+        row('Nutcracker', at[1], { price: '$20 ', aiSummary: 'A ballet.' }),
+        row('Half listed', at[0], { price: '$20' }),
+        row('Half listed', at[1], { price: null }),
+      ],
+      WEDNESDAY
+    );
+    const shown = saturday.best.map((e) => [e.title, e.price, e.imageUrl, e.summary]);
+    expect(shown).toEqual([
+      ['Rudolph', null, 'https://example.com/a.jpg', null],
+      ['Nutcracker', '$20', null, 'A ballet.'],
+      ['Half listed', null, null, null],
+    ]);
+  });
+
+  it("doesn't take two hosts' events for showings of one when they name only the town", () => {
+    const [, saturday] = planWeekend(
+      ['Venue A', 'Venue B', null, null].map((organizer) =>
+        row('Open Mic', '2026-12-26T23:00:00Z', { location: 'Asheville, NC', organizer })
+      ),
+      WEDNESDAY
+    );
+    expect(saturday.best).toHaveLength(4);
+  });
+
   it('drops the days that are over, and folds away what began hours ago', () => {
     const days = planWeekend(
       [

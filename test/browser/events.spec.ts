@@ -77,13 +77,21 @@ test('a past event page says so and suggests what is coming up', async ({ page }
 });
 
 test('the lists are in the HTML, for readers that run no scripts', async ({ request }) => {
-  for (const [path, event, heading] of [
-    ['/events', 'sample-bluegrass-jam', 'Asheville events'],
-    ['/events/top30', 'sample-bluegrass-jam', 'Top 30 events in the next 30 days'],
-    ['/events/this-weekend', 'sample-sunday-supper', 'Things to do in Asheville this weekend'],
-  ]) {
+  const all = ['bluegrass-jam', 'pottery-class', 'sunday-supper', 'yoga-in-the-park'];
+  for (const [path, events, heading] of [
+    ['/events', all, 'Asheville events'],
+    ['/events/top30', all, 'Top 30 events in the next 30 days'],
+    // Whether the others are in it depends on the day the tests run
+    ['/events/this-weekend', ['sunday-supper'], 'Things to do in Asheville this weekend'],
+  ] as const) {
     const html = await (await request.get(path)).text();
-    expect(html).toMatch(new RegExp(`<a[^>]* href="/events/${event}-`));
+    const links = html.matchAll(
+      /<a[^>]* href="\/events\/sample-([a-z-]+)-\d{4}-\d\d-\d\d-[0-9a-f]{6}"/g
+    );
+    const listed = [...links].map(([, name]) => name).sort();
+    // Each once, and neither the hidden nor the past one
+    expect(listed).toEqual(all.filter((name) => listed.includes(name)));
+    expect(listed).toEqual(expect.arrayContaining([...events]));
     expect(html).toMatch(new RegExp(`<h1[^>]*>${heading}`));
     expect(html).toContain(`<link rel="canonical" href="https://www.avlgo.com${path}"/>`);
   }

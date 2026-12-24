@@ -68,7 +68,6 @@ interface EventPageClientProps {
     scoreUnique: number | null;
     scoreMagnitude: number | null;
     scoreReason: string | null;
-    scoreOverride: ScoreOverride | null;
   };
   eventPageUrl: string;
   pageState: EventPageState;
@@ -80,6 +79,8 @@ interface EventPageClientProps {
   similarEvents?: SimilarEvent[];
   canViewScores?: boolean;
   canEditScores?: boolean;
+  /** As much of it as the viewer may see (visibleOverride) */
+  scoreOverride?: ScoreOverride | null;
   /** Set only for admins */
   admin?: { hidden: boolean; edited: LockedField[] };
 }
@@ -94,6 +95,7 @@ export default function EventPageClient({
   similarEvents = [],
   canViewScores = false,
   canEditScores = false,
+  scoreOverride: initialScoreOverride = null,
   admin,
 }: EventPageClientProps) {
   useFavoritesSync();
@@ -110,7 +112,7 @@ export default function EventPageClient({
   const [justSaved, setJustSaved] = useState(false);
   const [top30CalendarOpen, setTop30CalendarOpen] = useState(false);
   const isUpcoming = pageState === 'upcoming';
-  const [scoreOverride, setScoreOverride] = useState<ScoreOverride | null>(event.scoreOverride);
+  const [scoreOverride, setScoreOverride] = useState(initialScoreOverride);
   const scorePanelProps = {
     eventId: event.id,
     aiScores: {

@@ -1,15 +1,19 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { events } from '@/lib/db/schema';
-import { getNextDate } from './getEvent';
+
+// Next's cache works only inside Next
+vi.mock('next/cache', () => ({ unstable_cache: (load: unknown) => load }));
+
+const { getNextDate } = await import('./getEvent');
 
 const NOW = new Date('2026-12-24T17:00:00Z');
 const EULOGY = 'Eulogy, 10 Buxton Ave, Asheville, NC';
 const viewed = {
   title: 'Open Mic',
   location: EULOGY as string | null,
-  organizer: 'City Arts',
+  organizer: 'City Arts' as string | null,
   startDate: new Date('2026-12-26T00:00:00Z'),
 };
 
@@ -70,5 +74,15 @@ describe('getNextDate', () => {
 
     await add('2026-12-27T00:00:00Z', { location: 'Online' });
     expect(await next({ ...viewed, location: 'Online' })).toBeNull();
+  });
+
+  it("offers no one else's event where the listings name only the town", async () => {
+    const inTown = { ...viewed, location: 'Asheville, NC' };
+    await add('2026-12-27T00:00:00Z', { location: inTown.location, organizer: 'Someone Else' });
+    await add('2026-12-28T00:00:00Z', { location: inTown.location, organizer: null });
+    expect(await next(inTown)).toBeNull();
+    expect(await next({ ...inTown, organizer: null })).toBeNull();
+    await add('2026-12-29T00:00:00Z', { location: inTown.location });
+    expect(await next(inTown)).toBe('2026-12-29');
   });
 });

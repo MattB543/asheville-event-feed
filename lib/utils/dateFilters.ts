@@ -9,6 +9,7 @@
 
 import {
   getTodayStringEastern,
+  getDateStringEastern,
   getDayBoundariesEastern,
   parseAsEastern,
   formatDateEastern,
@@ -20,6 +21,20 @@ export function addDaysToDateString(dateStr: string, days: number): string {
   const [year, month, day] = dateStr.split('-').map(Number);
   const date = new Date(year, month - 1, day + days);
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+/** The heading over a day's events, by Eastern time: "Today, Dec 23", "Sat, Dec 26, 2026" */
+export function dayHeading(date: Date, today = getTodayStringEastern()): string {
+  const day = getDateStringEastern(date);
+  const short = formatDateEastern(date, { month: 'short', day: 'numeric' });
+  if (day === today) return `Today, ${short}`;
+  if (day === addDaysToDateString(today, 1)) return `Tomorrow, ${short}`;
+  return formatDateEastern(date, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
 }
 
 /**

@@ -194,6 +194,7 @@ interface UseEventQueryOptions {
   filters: EventFilters;
   initialData?: {
     events: Event[];
+    nextCursor: string | null;
     totalCount?: number;
     metadata?: EventMetadata;
   };
@@ -219,12 +220,8 @@ export function useEventQuery({ filters, initialData, enabled = true }: UseEvent
           pages: [
             {
               events: initialData.events,
-              // Generate cursor from last event so we can fetch more
-              nextCursor: (() => {
-                const lastEvent = initialData.events[initialData.events.length - 1];
-                return `${lastEvent.startDate}_${lastEvent.id}`;
-              })(),
-              hasMore: true, // Assume there are more events until proven otherwise
+              nextCursor: initialData.nextCursor,
+              hasMore: initialData.nextCursor !== null,
               totalCount: initialData.totalCount ?? initialData.events.length,
               metadata: initialData.metadata,
             },
@@ -236,8 +233,10 @@ export function useEventQuery({ filters, initialData, enabled = true }: UseEvent
     refetchOnMount: !initialData, // Don't refetch on mount if we have SSR data
   });
 
-  // Flatten pages into single events array
-  const events = query.data?.pages.flatMap((page) => page.events) ?? [];
+  // Flatten pages into single events array. The first page's last events can come again on a later
+  // one (lib/events/firstPage.ts)
+  const loaded = query.data?.pages.flatMap((page) => page.events) ?? [];
+  const events = [...new Map(loaded.map((event) => [event.id, event])).values()];
 
   // Get metadata from first page
   const metadata = query.data?.pages[0]?.metadata;

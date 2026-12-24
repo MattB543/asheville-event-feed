@@ -20,7 +20,8 @@ interface EventPageLayoutProps {
   initialTotalCount: number;
   metadata: EventMetadata;
   top30Events: Top30EventsByCategory;
-  /** /events only */
+  /** These two: /events only */
+  initialNextCursor?: string | null;
   firstEvents?: FirstEvent[];
 }
 
@@ -30,6 +31,7 @@ export default function EventPageLayout({
   initialTotalCount,
   metadata,
   top30Events,
+  initialNextCursor,
   firstEvents,
 }: EventPageLayoutProps) {
   return (
@@ -61,6 +63,7 @@ export default function EventPageLayout({
             initialMetadata={metadata}
             activeTab={activeTab}
             top30Events={top30Events}
+            initialNextCursor={initialNextCursor}
             firstEvents={firstEvents}
           />
         </ErrorBoundary>

@@ -511,7 +511,7 @@ export function byMilestoneDate(a: CampListMilestone, b: CampListMilestone): num
  */
 /** "Registration is now open", "Now enrolling", "Spaces are available"; not "opens" or "will open". */
 const OPEN_NOW =
-  /\b(?:is|are|now|already)\s+(?:(?:now|already|still)\s+)?(?:open|available|enrolling|registering|accepting|booking)\b|\b(?:registration|enrollment|has|have)\s*:?\s*open(?:ed)?\b/i;
+  /\b(?:is|are|now|already)\s+(?:(?:now|already|still)\s+)?(?:open|available|enrolling|registering|accepting|booking)\b|\b(?:registration|enrollment|has|have)\s*:?\s*open(?:ed)?\b(?!\s+dates?\b)/i;
 
 /** One sentence that says 2027 is open; "2026 is open. Check back in January 2027" has none. */
 const saysTargetOpen = (text: string) =>

@@ -6,10 +6,10 @@
 import { env } from '@/lib/config/env';
 import { escapeHtml, formatEasternDate, formatEasternTime } from '@/lib/notifications/emailHtml';
 import { DEFAULT_EVENT_IMAGE, nextImageSrc } from '@/lib/utils/eventImages';
-import { formatDateEastern } from '@/lib/utils/timezone';
+import { formatDateEastern, getDateStringEastern } from '@/lib/utils/timezone';
 import { generateEventUrl } from '@/lib/utils/slugify';
 import { venueLine } from '@/lib/utils/venueName';
-import type { ThursdayPick } from './picks';
+import { PICKS_PER_DAY, type ThursdayPick } from './picks';
 
 export interface Email {
   subject: string;
@@ -75,9 +75,10 @@ function detailLine(event: EmailEvent, free = false): string {
 /** The dots stay at the end of a line when it wraps, never at the start of the next. */
 const detailHtml = (details: string) => escapeHtml(details).replaceAll(' · ', '&nbsp;· ');
 
-/** The first sentence or two about the event. */
+/** The first sentence or two about the event. Nothing when its listing says nothing about it. */
 function blurb(event: EmailEvent, length = 200): string {
-  const text = (event.aiSummary || event.description || '').replace(/\s+/g, ' ').trim();
+  if (!event.description?.trim()) return '';
+  const text = (event.aiSummary || event.description).replace(/\s+/g, ' ').trim();
   if (text.length <= length) return text;
   return `${text.slice(0, length).replace(/\s+\S*$/, '')}…`;
 }
@@ -107,18 +108,22 @@ const linkRow = (html: string) =>
 const link = (label: string, url: string) =>
   `<a href="${escapeHtml(url)}" style="${LINK}">${escapeHtml(label)}</a>`;
 
+/** The picture beside the title, date and place; what it's about under them, the card's full width. */
 function eventCard(event: EmailEvent, details: string, extra: string[], about: string): string {
   const url = eventUrl(event);
   const small = 'margin: 4px 0 0; color: #4b5563; font-size: 14px; line-height: 1.45;';
+  const under = [
+    ...extra.map((line) => ({ line, style: `${small} color: #0f766e; font-weight: 600;` })),
+    ...(about ? [{ line: about, style: small }] : []),
+  ];
+  const bottom = under.length > 0 ? 6 : 14;
   return `<tr><td style="padding: 6px 24px;">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f9fafb; border-radius: 8px;"><tr>
-<td width="80" valign="top" style="padding: 14px 0 14px 14px;"><a href="${url}"><img src="${escapeHtml(imageOf(event))}" alt="" width="80" height="80" style="display: block; width: 80px; height: 80px; object-fit: cover; border-radius: 8px;" /></a></td>
-<td valign="top" style="padding: 14px;">
+<td width="80" valign="top" style="padding: 14px 0 ${bottom}px 14px;"><a href="${url}"><img src="${escapeHtml(imageOf(event))}" alt="" width="80" height="80" style="display: block; width: 80px; height: 80px; object-fit: cover; border-radius: 8px;" /></a></td>
+<td valign="top" style="padding: 14px 14px ${bottom}px;">
 <a href="${url}" style="color: #111827; font-size: 16px; font-weight: 600; line-height: 1.35; text-decoration: none;">${escapeHtml(event.title)}</a>
 <p style="${small}">${detailHtml(details)}</p>
-${extra.map((line) => `<p style="${small} color: #0f766e; font-weight: 600;">${escapeHtml(line)}</p>`).join('')}
-${about ? `<p style="${small}">${escapeHtml(about)}</p>` : ''}
-</td></tr></table></td></tr>`;
+</td></tr>${under.length > 0 ? `<tr><td colspan="2" style="padding: 0 14px 14px;">${under.map(({ line, style }) => `<p style="${style}">${escapeHtml(line)}</p>`).join('')}</td></tr>` : ''}</table></td></tr>`;
 }
 
 const button = (label: string, url: string) =>
@@ -211,7 +216,8 @@ function newLine(label: string): string {
 
 function subjectFor({ thursday, sections, total, top30 }: EmailContents): string {
   if (thursday.length > 0) {
-    return `This weekend: ${shorten(thursday[0].event.title)} and ${thursday.length - 1} more`;
+    const [first, last] = [thursday[0], thursday[thursday.length - 1]].map(({ event }) => event);
+    return `${thursdayTitle(thursday)} (${dateSpan(first.startDate, last.startDate)})`;
   }
   if (total === 1) return `New: ${shorten(sections[0].events[0].event.title)}`;
   if (total > 1) {
@@ -220,6 +226,35 @@ function subjectFor({ thursday, sections, total, top30 }: EmailContents): string
       : `${total} new events for your alerts`;
   }
   return `This week’s Top ${top30.length} in Asheville`;
+}
+
+/** The picks in order, by day. */
+function byDay(picks: ThursdayPick[]): ThursdayPick[][] {
+  const days = new Map<string, ThursdayPick[]>();
+  for (const pick of picks) {
+    const day = getDateStringEastern(pick.event.startDate);
+    days.set(day, [...(days.get(day) ?? []), pick]);
+  }
+  return [...days.values()];
+}
+
+/** It only says six when each of the three days has them. */
+function thursdayTitle(picks: ThursdayPick[]): string {
+  const days = byDay(picks);
+  const full = days.length === 3 && days.every((day) => day.length === PICKS_PER_DAY);
+  return full
+    ? `${PICKS_PER_DAY} things to do on Fri, Sat, and Sun`
+    : 'Things to do on Fri, Sat, and Sun';
+}
+
+/** "Dec 25-27", or "Jan 30-Feb 1" */
+function dateSpan(first: Date, last: Date): string {
+  const [from, to] = [first, last].map((date) =>
+    formatDateEastern(date, { month: 'short', day: 'numeric' })
+  );
+  if (from === to) return from;
+  const [month, day] = to.split(' ');
+  return `${from}-${from.startsWith(month) ? day : to}`;
 }
 
 /** Text from a listing made fit for a subject: one line, not too long. */
@@ -236,15 +271,24 @@ export function digestEmail(contents: EmailContents, token: string): Email {
   const text: string[] = [];
 
   if (thursday.length > 0) {
-    const title = 'Five things for this weekend'.replace('Five', numberWord(thursday.length));
-    rows.push(heading(title));
+    const title = thursdayTitle(thursday);
+    rows.push(
+      `<tr><td style="padding: 24px 24px 0;"><h1 style="margin: 0; color: #111827; font-size: 20px; line-height: 1.3;">${title}</h1></td></tr>`
+    );
     text.push(title.toUpperCase());
-    for (const { event, free, goodAlone } of thursday) {
-      const details = detailLine(event, free);
-      const extra = goodAlone ? ['A good one to go to on your own'] : [];
-      const about = blurb(event, 260);
-      rows.push(eventCard(event, details, extra, about));
-      text.push([event.title, details, ...extra, about, eventUrl(event)].join('\n'));
+    for (const day of byDay(thursday)) {
+      const date = formatEasternDate(day[0].event.startDate);
+      rows.push(heading(date));
+      text.push(date.toUpperCase());
+      for (const { event, free, goodAlone } of day) {
+        const details = detailLine(event, free);
+        const extra = goodAlone ? ['A good one to go to on your own'] : [];
+        const about = blurb(event);
+        rows.push(eventCard(event, details, extra, about));
+        text.push(
+          [event.title, details, ...extra, about, eventUrl(event)].filter(Boolean).join('\n')
+        );
+      }
     }
     const newsletter = 'Nathan’s Newsletter';
     const newsletterUrl = 'https://nathansnewsletter.com/';
@@ -319,5 +363,3 @@ export function digestEmail(contents: EmailContents, token: string): Email {
 /** The Thursday picks on their own, for the admins. */
 export const thursdayEmail = (thursday: ThursdayPick[], token: string): Email =>
   digestEmail({ thursday, sections: [], total: 0, top30: [] }, token);
-
-const numberWord = (n: number) => ['Zero', 'One', 'Two', 'Three', 'Four', 'Five'][n] ?? String(n);

@@ -82,6 +82,8 @@ async function list(title: string, overrides: Partial<typeof events.$inferInsert
       price: '$10',
       tags: ['Trivia'],
       score: 15,
+      scoreAshevilleWeird: 5,
+      scoreSocial: 5,
       url: `https://example.com/${made}`,
       createdAt: new Date(SIGNED_UP.getTime() + DAY),
       ...overrides,
@@ -490,8 +492,8 @@ describe('Thursday', () => {
       await weekend(name);
     await list('Quiz One');
     expect(await run(THURSDAY)).toMatchObject({ sent: 1 });
-    expect(last().subject).toMatch(/^This weekend: \w+ and 4 more$/);
-    expect(last().text).toContain('FIVE THINGS FOR THIS WEEKEND');
+    expect(last().subject).toMatch(/^Things to do on Fri, Sat, and Sun \(\w+ \d+\)$/);
+    expect(last().text).toMatch(/^THINGS TO DO ON FRI, SAT, AND SUN\n\nFRIDAY, /);
     expect(last().text).toContain('NEW: TRIVIA');
     expect(last().text).toContain('THIS WEEK’S TOP 7');
     const guide = 'https://nathansnewsletter.com/';
@@ -520,7 +522,7 @@ describe('Thursday', () => {
     const names = ['Alpha', 'Bravo', 'Charlie'];
     for (const title of names) await weekend(title);
     await run(THURSDAY);
-    expect(last().subject).toContain('and 2 more');
+    for (const title of names) expect(last().text).toContain(title);
 
     // The same three come back a week later, with three others
     const later = { startDate: parseAsEastern(addDaysToDateString(issue, 8), '19:00:00') };
@@ -542,7 +544,7 @@ describe('Thursday', () => {
     await list('Quiz One');
     await run(THURSDAY);
     // One row per pick, whoever gets them
-    expect(await db.$count(seasonPicks)).toBe(5);
+    expect(await db.$count(seasonPicks)).toBe(6);
     expect(await db.$count(emailAlertEvents)).toBe(1);
 
     // By the second run the rankings are the other way round
@@ -559,9 +561,9 @@ describe('Thursday', () => {
     });
     expect(outbox.map(({ to }) => to)).toEqual(['first@example.com', 'second@example.com']);
     const picks = outbox.map(({ text }) => text.slice(0, text.indexOf('Want more?')));
-    expect(picks[0]).toContain('FIVE THINGS');
+    expect(picks[0]).toContain('THINGS TO DO');
     expect(picks[1]).toBe(picks[0]);
-    expect(await db.$count(seasonPicks)).toBe(5);
+    expect(await db.$count(seasonPicks)).toBe(6);
   });
 
   it('leaves out what an admin dropped, and says when one is good alone', async () => {

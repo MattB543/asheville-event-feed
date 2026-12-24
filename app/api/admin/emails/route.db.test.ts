@@ -53,7 +53,7 @@ describe('the next Thursday email', () => {
     const rows = await db
       .insert(events)
       .values(
-        ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot'].map((title, i) => ({
+        ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf'].map((title, i) => ({
           sourceId: title,
           source: 'AVL_TODAY',
           title,
@@ -63,6 +63,8 @@ describe('the next Thursday email', () => {
           url: `https://example.com/${title}`,
           tags: [],
           score: 20 - i,
+          scoreAshevilleWeird: 5,
+          scoreSocial: 5,
         }))
       )
       .returning({ id: events.id, title: events.title });
@@ -81,12 +83,12 @@ describe('the next Thursday email', () => {
 
   it('replaces a dropped pick with the next event, and can put it back', async () => {
     const before = await titles();
-    expect(before).toHaveLength(5);
-    expect(before).not.toContain('Foxtrot');
+    expect(before).toHaveLength(6);
+    expect(before).not.toContain('Golf');
     expect((await post({ action: 'drop', issue, eventId: ids.Alpha })).status).toBe(200);
     const after = await titles();
-    expect(after).toHaveLength(5);
-    expect(after).toContain('Foxtrot');
+    expect(after).toHaveLength(6);
+    expect(after).toContain('Golf');
     expect(after).not.toContain('Alpha');
     expect((await loadThursdayIssue(issue)).dropped).toEqual([{ id: ids.Alpha, title: 'Alpha' }]);
     await post({ action: 'restore', issue, eventId: ids.Alpha });
@@ -111,7 +113,7 @@ describe('the next Thursday email', () => {
         'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
       },
     });
-    expect(sent.subject).toMatch(/^\[Test\] This weekend: /);
+    expect(sent.subject).toMatch(/^\[Test\] Things to do on Fri, Sat, and Sun \(/);
     process.env.EMAIL_POSTAL_ADDRESS = '';
     expect((await post({ action: 'test' })).status).toBe(409);
     expect(sendOnStream).toHaveBeenCalledOnce();

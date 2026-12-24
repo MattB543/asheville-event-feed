@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DbEvent } from '@/lib/db/queries/events';
 import type { AlertEvent } from './match';
+import type { ThursdayPick } from './picks';
 import { confirmationEmail, digestEmail } from './templates';
 
 const TOKEN = 'T'.repeat(43);
@@ -74,6 +76,47 @@ describe('an alert email', () => {
     const top30 = titles.map((title) => event({ title }));
     const { htmlBody } = digestEmail({ thursday: [], sections: [], total: 0, top30 }, TOKEN);
     expect(htmlBody).toContain('overflow: hidden;">One, Two, Three</div>');
+  });
+});
+
+describe('the Thursday email', () => {
+  const picks = (days: number[], perDay: number): ThursdayPick[] =>
+    days.flatMap((day) =>
+      Array.from({ length: perDay }, (_, i) => ({
+        event: event({
+          title: `Day ${day} no. ${i}`,
+          startDate: new Date(Date.UTC(2027, 0, day, 23)),
+        }) as DbEvent,
+        free: false,
+        goodAlone: false,
+      }))
+    );
+  const email = (thursday: ThursdayPick[]) =>
+    digestEmail({ thursday, sections: [], total: 0, top30: [] }, TOKEN);
+
+  it('goes by day, and says six only when every day has six', () => {
+    const { subject, textBody } = email(picks([8, 9, 10], 6));
+    expect(subject).toBe('6 things to do on Fri, Sat, and Sun (Jan 8-10)');
+    expect(textBody.split('\n')[0]).toBe('6 THINGS TO DO ON FRI, SAT, AND SUN');
+    expect(textBody.match(/^(?:FRI|SATUR|SUN)DAY, JAN \d+$/gm)).toEqual([
+      'FRIDAY, JAN 8',
+      'SATURDAY, JAN 9',
+      'SUNDAY, JAN 10',
+    ]);
+    expect(email(picks([8, 9, 10], 5)).subject).toBe(
+      'Things to do on Fri, Sat, and Sun (Jan 8-10)'
+    );
+    expect(email(picks([8, 9], 6)).subject).toBe('Things to do on Fri, Sat, and Sun (Jan 8-9)');
+    expect(email(picks([29, 30, 31 + 7], 6)).subject).toContain('(Jan 29-Feb 7)');
+  });
+
+  it('puts what an event is about under the picture, and nothing when its listing doesn’t say', () => {
+    expect(alertFor(event()).htmlBody).toMatch(
+      /<\/td><\/tr><tr><td colspan="2"[^>]*><p [^>]*>Teams of six\.<\/p><\/td><\/tr><\/table>/
+    );
+    const bare = alertFor(event({ description: ' ', aiSummary: 'Probably a quiz.' }));
+    expect(bare.htmlBody).not.toContain('Probably');
+    expect(bare.htmlBody).not.toContain('colspan');
   });
 });
 

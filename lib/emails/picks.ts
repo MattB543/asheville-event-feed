@@ -1,19 +1,17 @@
 /**
- * The Thursday email's five picks, from Thursday night to Sunday, chosen by code from the saved
- * Top 30 rankings.
+ * The Thursday email's picks, six a day from Friday to Sunday, chosen by code from the Top 30
+ * rankings.
  */
 
-import { TAG_CATEGORIES } from '@/lib/config/tagCategories';
 import type { DbEvent } from '@/lib/db/queries/events';
 import { addDaysToDateString } from '@/lib/utils/dateFilters';
 import { parsePublicOfferPrice } from '@/lib/utils/publicEventPrice';
 import { formatDateEastern, getDateStringEastern, parseAsEastern } from '@/lib/utils/timezone';
 import { eventPlaceKey, titleKey } from './match';
-import { eventVenueKey } from './place';
 
-export const PICK_COUNT = 5;
+const PICKS_PER_LIST = 2; // Each day, from each of the three rankings
+export const PICKS_PER_DAY = 3 * PICKS_PER_LIST;
 const MIN_PICKS = 3; // Fewer isn't worth an email
-const MAX_MUSIC = 2;
 
 /** The rankings the picks are drawn from, each best first. */
 export interface Rankings {
@@ -39,12 +37,14 @@ export function nextIssueDate(now = new Date()): string {
   return addDaysToDateString(today, sentToday ? 7 : ahead);
 }
 
-/** Thursday 5 PM to the end of Sunday. */
+/** The days an issue covers: that Friday, Saturday and Sunday. */
+const issueDays = (issueDate: string) =>
+  [1, 2, 3].map((days) => addDaysToDateString(issueDate, days));
+
+/** From the start of its Friday to the end of its Sunday. */
 export function issueWindow(issueDate: string): { start: Date; end: Date } {
-  return {
-    start: parseAsEastern(issueDate, '17:00:00'),
-    end: parseAsEastern(addDaysToDateString(issueDate, 3), '23:59:59'),
-  };
+  const [friday, , sunday] = issueDays(issueDate);
+  return { start: parseAsEastern(friday, '00:00:00'), end: parseAsEastern(sunday, '23:59:59') };
 }
 
 const LOOKS_OFF = /cancel|postpone|reschedul|sold[\s-]?out|\btba\b|\btbd\b/i;
@@ -53,16 +53,14 @@ const CALLED_OFF =
   /^[\s\S]{0,60}\b(?:cancell?ed|postponed)\b|\b(?:has been|is|was) (?:cancell?ed|postponed)\b/i;
 
 /**
- * Events we can stand behind: the listing itself says what it is, when it starts and where (a town
- * isn't enough), and nothing about it looks called off. The AI's summary doesn't count as a
- * description.
+ * Events we can stand behind: the listing says when it starts and where (a town isn't enough), and
+ * nothing about it looks called off.
  */
 export function canStandBehind(event: DbEvent): boolean {
   const description = event.description?.trim() ?? '';
   const midnight =
     formatDateEastern(event.startDate, { hour: 'numeric', hourCycle: 'h23' }) === '00';
   return (
-    description.length >= 80 &&
     !event.timeUnknown &&
     !midnight &&
     event.source !== 'POSTER' &&
@@ -74,19 +72,11 @@ export function canStandBehind(event: DbEvent): boolean {
   );
 }
 
-function mainTag(event: DbEvent): string | undefined {
-  const tags: readonly string[] = event.tags ?? [];
-  // Every known tag except the ones that say who it's for
-  return TAG_CATEGORIES.filter((category) => category.name !== 'Audience/Social')
-    .flatMap((category): readonly string[] => category.tags)
-    .find((tag) => tags.includes(tag));
-}
-
 /**
- * Up to five picks, taking turns between the three rankings so it isn't five concerts: at most two
- * with live music, one per venue, and one per kind of event while there is a choice. Shown in date order. None
- * at all when fewer than three qualify. `chosen` is this issue's picks once it has started going
- * out: then nothing else gets in.
+ * The best of each day, Friday to Sunday: two from each ranking, overall first. One that is in already,
+ * under any ranking or day, gives its place to the next in that ranking. Shown by start time. None at all when
+ * fewer than three qualify. `chosen` is this issue's picks once it has started going out: then it is
+ * those, whatever the rankings say by now.
  */
 export function pickThursday(
   rankings: Rankings,
@@ -94,45 +84,31 @@ export function pickThursday(
   skip: { ids: ReadonlySet<string>; titles: ReadonlySet<string> },
   chosen?: ReadonlySet<string>
 ): ThursdayPick[] {
-  const { start, end } = issueWindow(issueDate);
-  const usable = (event: DbEvent) =>
-    event.startDate >= start &&
-    event.startDate <= end &&
-    (!chosen || chosen.has(event.id)) &&
-    !skip.ids.has(event.id) &&
-    !skip.titles.has(titleKey(event.title)) &&
-    canStandBehind(event);
-  const lists = [rankings.overall, rankings.social, rankings.weird].map((list) =>
-    list.filter(usable)
+  const lists = [rankings.overall, rankings.weird, rankings.social].map((list) =>
+    list.filter(
+      (event) =>
+        (!chosen || chosen.has(event.id)) &&
+        !skip.ids.has(event.id) &&
+        !skip.titles.has(titleKey(event.title)) &&
+        canStandBehind(event)
+    )
   );
-  const picked: DbEvent[] = [];
-
-  const fits = (event: DbEvent, strict: boolean) => {
-    const venue = eventVenueKey(event);
-    const music = event.tags?.includes('Live Music') ?? false;
-    const tag = mainTag(event);
-    return (
-      picked.every(
-        (other) =>
-          other.id !== event.id &&
-          titleKey(other.title) !== titleKey(event.title) &&
-          (!venue || eventVenueKey(other) !== venue) &&
-          (!strict || !tag || mainTag(other) !== tag)
-      ) &&
-      !(music && picked.filter((other) => other.tags?.includes('Live Music')).length >= MAX_MUSIC)
-    );
-  };
-  // First with every pick a different kind of event, then filling what's left
-  for (const strict of [true, false]) {
-    for (let turn = 0, misses = 0; picked.length < PICK_COUNT && misses < lists.length; turn++) {
-      const next = lists[turn % lists.length].find((event) => fits(event, strict));
-      if (next) picked.push(next);
-      misses = next ? 0 : misses + 1;
+  const picked = new Map<string, DbEvent>(); // By title
+  for (const day of issueDays(issueDate)) {
+    for (const list of lists) {
+      let left = chosen ? Infinity : PICKS_PER_LIST;
+      for (const event of list) {
+        if (left === 0) break;
+        const key = titleKey(event.title);
+        if (picked.has(key) || getDateStringEastern(event.startDate) !== day) continue;
+        picked.set(key, event);
+        left -= 1;
+      }
     }
   }
-  if (picked.length < MIN_PICKS) return [];
+  if (picked.size < MIN_PICKS) return [];
 
-  return picked
+  return [...picked.values()]
     .sort((a, b) => a.startDate.getTime() - b.startDate.getTime())
     .map((event) => ({
       event,

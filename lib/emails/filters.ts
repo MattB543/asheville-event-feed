@@ -312,7 +312,7 @@ export function describeFilters(filters: AlertFilters): string {
 }
 
 export function describeRequest(request: Pick<AlertRequest, 'kind' | 'filters'>): string {
-  if (request.kind === 'thursday') return 'The Thursday email: five things for the weekend';
+  if (request.kind === 'thursday') return 'The Thursday email: 6 things to do on Fri, Sat, and Sun';
   if (request.kind === 'top30') return 'The weekly Top 30';
   return describeFilters(request.filters);
 }

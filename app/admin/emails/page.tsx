@@ -13,6 +13,7 @@ import { thursdayEmail } from '@/lib/emails/templates';
 import { loadThursdayIssue } from '@/lib/emails/thursday';
 import { createClient } from '@/lib/supabase/server';
 import { isAdmin } from '@/lib/utils/admin';
+import { formatDateEastern } from '@/lib/utils/timezone';
 
 export const metadata: Metadata = {
   title: 'Emails',
@@ -48,7 +49,10 @@ export default async function AdminEmailsPage() {
         {next && (
           <NextIssue
             issue={issue}
-            picks={next.picks.map(({ event }) => ({ id: event.id, title: event.title }))}
+            picks={next.picks.map(({ event }) => ({
+              id: event.id,
+              title: `${formatDateEastern(event.startDate, { weekday: 'short' })}: ${event.title}`,
+            }))}
             dropped={next.dropped}
             preview={next.picks.length > 0 ? thursdayEmail(next.picks, 'preview').htmlBody : null}
           />

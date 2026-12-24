@@ -14,7 +14,7 @@ password.
 | They pick                                                                                                   | They get                                                  |
 | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
 | **An alert**: any search on the events feed (words, tags, venue, organizer, town, price, days, time of day) | New events that match, at most one email a day, or weekly |
-| **The Thursday email**                                                                                      | Five things worth knowing about this weekend              |
+| **The Thursday email**                                                                                      | 6 things to do on Fri, Sat, and Sun                       |
 | **The Top 30**                                                                                              | The weekly Top 30 email that already exists               |
 
 One alert is just the feed's own filters saved with a label, so tags, keywords and venues are one
@@ -63,10 +63,11 @@ The account digest on `/profile` stays exactly as it is.
 
 ## The Thursday email
 
-- Thursday morning, Eastern. Five events from Thursday night to Sunday, picked by code from the saved
-  Top 30 rankings: a mix, not five concerts. Say plainly when one suits going alone or is free.
-- Only events we can stand behind: they have a real description from the listing, a known start time and
-  a venue or street address, and nothing looks cancelled. "Free" only when the listing itself says so
+- Thursday morning, Eastern. "6 things to do on Fri, Sat, and Sun" (Matt, 2026-12-23): for each day, the two
+  best of each Top 30 list (overall, weird, meet people). One that is in already gives its place to the next in
+  that list. Say plainly when one suits going alone or is free.
+- Only events we can stand behind: they have a known start time and a venue or street address, and nothing
+  looks cancelled or sold out. One whose listing has no description shows without one, never with a guess. "Free" only when the listing itself says so
   (`parsePublicOfferPrice`).
 - Goes out by itself. Admins can see the next issue at `/admin/emails`, drop a pick (the next one takes its
   place), and send a test to themselves.

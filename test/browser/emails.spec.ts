@@ -146,7 +146,7 @@ test('/emails sets up several at once', async ({ page }) => {
   await page.getByLabel('Words', { exact: true }).fill('contra dance, banjo');
   await signUp(page, 'emails@example.com');
   for (const label of [
-    'The Thursday email: five things for the weekend',
+    'The Thursday email: 6 things to do on Fri, Sat, and Sun',
     'Comedy or Trivia',
     'Events matching “contra dance”',
     'Events matching “banjo”',

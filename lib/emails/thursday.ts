@@ -6,11 +6,11 @@
 
 import { and, asc, eq, inArray, like, lte } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { queryTop30Events, TOP30_MAX_CANDIDATES } from '@/lib/db/queries/events';
+import { queryTop30CategoryEvents, TOP30_MAX_CANDIDATES } from '@/lib/db/queries/events';
 import { events, seasonPicks, top30Ranks } from '@/lib/db/schema';
 import { addDaysToDateString } from '@/lib/utils/dateFilters';
 import { titleKey } from './match';
-import { pickThursday, type ThursdayPick } from './picks';
+import { issueWindow, pickThursday, type ThursdayPick } from './picks';
 
 // The part of the saved "Meet people" ranking the Top 30 page shows
 const GOOD_ALONE_RANK = 30;
@@ -27,8 +27,13 @@ export interface ThursdayIssue {
 
 export async function loadThursdayIssue(issueDate: string): Promise<ThursdayIssue> {
   const key = issueKey(issueDate);
-  const [rankings, goodAlone, kept] = await Promise.all([
-    queryTop30Events(TOP30_MAX_CANDIDATES),
+  // That weekend's events only, so a quiet day still has enough of them
+  const ranked = (category: 'overall' | 'weird' | 'social') =>
+    queryTop30CategoryEvents(category, TOP30_MAX_CANDIDATES, issueWindow(issueDate));
+  const [overall, weird, social, goodAlone, kept] = await Promise.all([
+    ranked('overall'),
+    ranked('weird'),
+    ranked('social'),
     db
       .select({ id: events.id })
       .from(top30Ranks)
@@ -53,7 +58,7 @@ export async function loadThursdayIssue(issueDate: string): Promise<ThursdayIssu
   const recent = earlier.filter(({ season }) => season >= repeatKey);
   return {
     picks: pickThursday(
-      { ...rankings, goodAlone: new Set(goodAlone.map(({ id }) => id)) },
+      { overall, weird, social, goodAlone: new Set(goodAlone.map(({ id }) => id)) },
       issueDate,
       {
         ids: new Set([...earlier, ...dropped].map(({ id }) => id)),

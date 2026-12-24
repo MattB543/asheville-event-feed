@@ -16,6 +16,7 @@ import {
   sql,
   type SQL,
   arrayOverlaps,
+  between,
   not,
   type InferSelectModel,
 } from 'drizzle-orm';
@@ -841,10 +842,14 @@ export const TOP30_CATEGORY_SCORE = {
  */
 export async function queryTop30CategoryEvents(
   category: Top30Category,
-  limit = 30
+  limit = 30,
+  dates?: { start: Date; end: Date } // Only the events that start between these
 ): Promise<DbEvent[]> {
   const categoryLimit = Math.min(Math.max(limit, 1), TOP30_MAX_CANDIDATES);
-  const baseWhere = buildTop30BaseWhere();
+  const baseWhere = and(
+    buildTop30BaseWhere(),
+    dates && between(events.startDate, dates.start, dates.end)
+  );
 
   if (category === 'overall') {
     return db

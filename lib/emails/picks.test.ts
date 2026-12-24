@@ -44,20 +44,17 @@ describe('issue dates', () => {
     expect(nextIssueDate(new Date('2027-01-06T15:00:00Z'))).toBe('2027-01-07');
   });
 
-  it('runs from Thursday evening to the end of Sunday', () => {
+  it('runs from the start of Friday to the end of Sunday', () => {
     const { start, end } = issueWindow(ISSUE);
-    expect(start.toISOString()).toBe('2027-01-07T22:00:00.000Z');
+    expect(start.toISOString()).toBe('2027-01-08T05:00:00.000Z');
     expect(end.toISOString()).toBe('2027-01-11T04:59:59.000Z');
   });
 });
 
 describe('canStandBehind', () => {
-  it('wants a real description, a time and a place', () => {
+  it('wants a time and a place, but not a description', () => {
     expect(canStandBehind(event('Good'))).toBe(true);
-    // An AI summary isn't the listing's own words
-    expect(canStandBehind(event('Thin', { description: 'Fun.', aiSummary: 'x'.repeat(200) }))).toBe(
-      false
-    );
+    expect(canStandBehind(event('Bare', { description: null }))).toBe(true);
     expect(canStandBehind(event('No time', { timeUnknown: true }))).toBe(false);
     expect(canStandBehind(event('Midnight', { startDate: new Date('2027-01-09T05:00:00Z') }))).toBe(
       false
@@ -102,34 +99,48 @@ describe('canStandBehind', () => {
 });
 
 describe('pickThursday', () => {
-  it('picks a mix rather than five concerts', () => {
-    const music = Array.from({ length: 6 }, (_, i) => event(`Band ${i}`, { tags: ['Live Music'] }));
-    const others = ['Comedy', 'Crafts', 'Trivia'].map((tag) =>
-      event(`${tag} night`, { tags: [tag] })
+  const FRI = new Date('2027-01-09T00:00:00Z');
+  const SAT = new Date('2027-01-10T00:00:00Z');
+  const SUN = new Date('2027-01-11T00:00:00Z');
+
+  it('takes the two best of each list for each day, and goes down one when an event is in already', () => {
+    const day = (name: string, startDate: Date) => {
+      const [a, b, c, d, e, f, g] = [...'abcdefg'].map((letter) =>
+        event(`${name} ${letter}`, { startDate })
+      );
+      // a, b from overall; c, d from weird, past a; e, f from social, past b and c
+      return { overall: [a, b, g], weird: [a, c, d, g], social: [b, c, e, f, g] };
+    };
+    const days = [day('Sun', SUN), day('Fri', FRI), day('Sat', SAT)];
+    const picked = titles({
+      overall: days.flatMap(({ overall }) => overall),
+      weird: days.flatMap(({ weird }) => weird),
+      social: days.flatMap(({ social }) => social),
+      goodAlone: new Set(),
+    });
+    expect(picked).toEqual(
+      ['Fri', 'Sat', 'Sun'].flatMap((name) => [...'abcdef'].map((letter) => `${name} ${letter}`))
     );
-    const picked = titles(rankings([...music, ...others]));
-    expect(picked).toHaveLength(5);
-    expect(picked.filter((title) => title.startsWith('Band'))).toHaveLength(2);
   });
 
-  it('takes turns between the lists, one event per venue, in date order', () => {
-    const [a, b, c] = [event('Overall 1'), event('Overall 2'), event('Overall 3')];
-    const social = event('Social', { startDate: new Date('2027-01-07T23:00:00Z') });
-    const sameVenue = event('Weird', { location: a.location });
-    const weird = event('Weirder', { startDate: new Date('2027-01-10T20:00:00Z') });
-    const picked = titles(rankings([a, b, c], { social: [social], weird: [sameVenue, weird] }));
-    expect(picked).toEqual(['Social', 'Overall 1', 'Overall 2', 'Overall 3', 'Weirder']);
+  it('has a run of several days only once, on its first', () => {
+    const run = [FRI, SAT, SUN].map((startDate) => event('A play', { startDate }));
+    const others = ['One', 'Two'].map((title) => event(title, { startDate: SAT }));
+    const picks = pickThursday(rankings([...run, ...others]), ISSUE, NONE);
+    expect(picks.map((pick) => pick.event.title)).toEqual(['A play', 'One', 'Two']);
+    expect(picks[0].event.startDate).toEqual(FRI);
   });
 
   it('skips the wrong days, dropped picks and recent titles; the next one takes the place', () => {
-    const events = Array.from({ length: 7 }, (_, i) => event(`Event ${'abcdefg'[i]}`));
-    const early = event('Too early', { startDate: new Date('2027-01-07T20:00:00Z') });
+    const events = Array.from({ length: 5 }, (_, i) => event(`Event ${'abcde'[i]}`));
+    const early = event('Too early', { startDate: new Date('2027-01-08T00:00:00Z') });
     const monday = event('Too late', { startDate: new Date('2027-01-12T00:00:00Z') });
-    const picked = titles(rankings([early, monday, ...events]), {
+    const list = [early, monday, ...events];
+    const picked = titles(rankings(list, { social: list }), {
       ids: new Set([events[0].id]),
       titles: new Set(['event b']),
     });
-    expect(picked).toEqual(['Event c', 'Event d', 'Event e', 'Event f', 'Event g']);
+    expect(picked).toEqual(['Event c', 'Event d', 'Event e']);
   });
 
   it('sticks to an issue’s own picks once it has started going out', () => {
@@ -140,8 +151,9 @@ describe('pickThursday', () => {
   });
 
   it('is nothing at all with fewer than three', () => {
-    expect(titles(rankings([event('One'), event('Two')]))).toEqual([]);
-    expect(titles(rankings([event('One'), event('Two'), event('Three')]))).toHaveLength(3);
+    const [one, two, three] = ['One', 'Two', 'Three'].map((title) => event(title));
+    expect(titles(rankings([one, two], { weird: [one, two] }))).toEqual([]);
+    expect(titles(rankings([one, two], { weird: [one, two, three] }))).toHaveLength(3);
   });
 
   it('says free only when the listing does, and good alone only for the best of that list', () => {
@@ -149,7 +161,7 @@ describe('pickThursday', () => {
     const unknown = event('Unknown price', { price: 'Unknown' });
     const donation = event('Donation', { price: 'Free - $20 donation' });
     const picks = pickThursday(
-      rankings([free, unknown, donation], { goodAlone: new Set([donation.id]) }),
+      rankings([free, unknown], { social: [donation], goodAlone: new Set([donation.id]) }),
       ISSUE,
       NONE
     );

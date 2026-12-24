@@ -1159,7 +1159,7 @@ Emails for anyone with an address, no account (plan, decisions and Postmark link
 email, which still go to accounts.
 
 - **What people can ask for**: a saved feed filter (words, tags, venue, organizer, town, price, days, time
-  of day), the Thursday email (five picks for the weekend) or the weekly Top 30. The same box
+  of day), the Thursday email (6 things to do each day, Friday to Sunday) or the weekly Top 30. The same box
   (`components/emails/EmailSignup.tsx`) is on the feed when a filter is on, on event pages, on `/emails` and
   behind the Top 30 bell for signed-out people.
 - **Off until set up**: `emailOffer()` in `lib/config/env.ts` (a Broadcast stream and a postal address). Until
@@ -1194,9 +1194,10 @@ email, which still go to accounts.
   unsubscribe link. People go in a new order each day.
   A run stops when Postmark refuses or doesn't answer five in a row, and is recorded as failed, with a Slack
   message, then or when most emails failed. The second run, an hour later, sends to whoever the first missed.
-- **The Thursday email** (`picks.ts`, `thursday.ts`): Thursday 5 PM to Sunday, drawn in turn from the three Top 30
-  lists. Only events with a real description, a start time and a venue or street address. Events used before, and
-  titles from the last four issues, are left out; fewer than three picks means no Thursday email. An issue's
+- **The Thursday email** (`picks.ts`, `thursday.ts`): "6 things to do on Fri, Sat, and Sun" (Matt, 2026-12-23). For each
+  of those days, the two best of each Top 30 list (overall, weird, social); one that is in already, under another list or
+  day, gives its place to the next in that list. Only events with a start time and a venue or street address. Events used
+  before, and titles from the last four issues, are left out; fewer than three picks means no Thursday email. An issue's
   picks are saved once, as it starts going out, in `season_picks` under `thursday-<date>`, so the second run sends the
   same ones. The picks an admin drops at `/admin/emails` are there too, as `hidden`. The email ends its picks
   with a link to Nathan's Newsletter.

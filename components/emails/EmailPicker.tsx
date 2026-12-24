@@ -92,7 +92,7 @@ export default function EmailPicker({ venues }: { venues: string[] }) {
     <div className="ph-no-capture space-y-4">
       {offer.thursday && (
         <Choice checked={thursday} onChange={setThursday} title="The Thursday email">
-          Five things worth knowing about this weekend.
+          6 things to do on Fri, Sat, and Sun.
         </Choice>
       )}
       <Choice checked={top30} onChange={setTop30} title="The weekly Top 30">

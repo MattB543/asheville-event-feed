@@ -6,6 +6,7 @@ import {
   indexByTitle,
   matchesAlert,
   newEventsForAlert,
+  newInTop30,
   type AlertEvent,
 } from './match';
 import { eventVenueKey, followFilters } from './place';
@@ -195,6 +196,41 @@ describe('newEventsForAlert', () => {
       'Giant quiz',
       'Small quiz',
     ]);
+  });
+});
+
+describe('newInTop30', () => {
+  const WEEK = 7 * DAY;
+  const on = (title: string, days = 0, overrides: Partial<AlertEvent> = {}) =>
+    event({ title, startDate: new Date(AFTER.getTime() + days * DAY), ...overrides });
+  const fresh = (top30: AlertEvent[], sent: AlertEvent[] = []) =>
+    newInTop30(top30, new Set(sent.map(({ id }) => id)), indexByTitle([...top30, ...sent])).map(
+      ({ event: { title }, rank }) => `#${rank} ${title}`
+    );
+
+  it('is all of it the first time, then only what wasn’t sent, at its place in the list', () => {
+    const [a, b, c] = [on('Alpha'), on('Bravo'), on('Charlie')];
+    expect(fresh([a, b, c])).toEqual(['#1 Alpha', '#2 Bravo', '#3 Charlie']);
+    expect(fresh([c, a, b], [a])).toEqual(['#1 Charlie', '#3 Bravo']);
+    expect(fresh([b, a], [a, b, c])).toEqual([]);
+  });
+
+  it('doesn’t count another date of one they had as new, but does another place’s', () => {
+    const had = on('Drag Brunch');
+    const place = { organizer: 'Somebody Else', location: 'Hall 2, 2 Main St, Asheville, NC' };
+    expect(fresh([on('Drag Brunch', 7)], [had])).toEqual([]);
+    expect(fresh([on('Drag Brunch', 7, place)], [had])).toEqual(['#1 Drag Brunch']);
+    // The yearly festival coming back
+    expect(fresh([on('Drag Brunch', (52 * WEEK) / DAY)], [had])).toEqual(['#1 Drag Brunch']);
+  });
+
+  it('knows the days of one event as one, whichever of them it goes by', () => {
+    // Nothing but the title and the town to tell them by
+    const where = { organizer: null, location: 'Asheville, NC' };
+    const [first, second] = [on('Folk Festival', 0, where), on('Folk Festival', 1, where)];
+    const merged = { ...second, top30Occurrences: [first, second] };
+    expect(fresh([merged], [first])).toEqual([]);
+    expect(fresh([merged])).toEqual(['#1 Folk Festival']);
   });
 });
 

@@ -1,7 +1,7 @@
 /**
  * The daily send (/api/cron/email-alerts): works out what is new for each person and sends it as
  * one email. Daily alerts go out every day; on Thursdays the weekly ones, the Thursday email and
- * the Top 30 join them.
+ * what's new in the Top 30 join them.
  *
  * Nobody gets two emails for one day, and no event goes out twice for one alert, even if two runs
  * overlap or one dies halfway: a person's day and the events are written down together, in one
@@ -26,7 +26,11 @@ import { matchesDefaultFilter } from '@/lib/config/defaultFilters';
 import { emailOffer, env } from '@/lib/config/env';
 import { SUMMER_CAMP_TAG } from '@/lib/config/tagCategories';
 import { db } from '@/lib/db';
-import { listedEventConditions, queryTop30CategoryEvents } from '@/lib/db/queries/events';
+import {
+  listedEventConditions,
+  queryTop30CategoryEvents,
+  type DbEvent,
+} from '@/lib/db/queries/events';
 import {
   emailAlertEvents,
   emailAlerts,
@@ -37,16 +41,27 @@ import {
 import { sendOnStream, type SendOutcome } from '@/lib/notifications/postmark';
 import { withoutQueryValues } from '@/lib/posthog/server';
 import { computeDateFilterBounds } from '@/lib/utils/dateFilters';
-import { mergeTop30CategoryEvents } from '@/lib/utils/top30Ranking';
+import {
+  getEventOccurrences,
+  mergeTop30CategoryEvents,
+  type DatedTop30Candidate,
+} from '@/lib/utils/top30Ranking';
 import {
   formatDateEastern,
   getDateStringEastern,
   getStartOfTodayEastern,
 } from '@/lib/utils/timezone';
 import { feedPath } from './filters';
-import { eventMatcher, indexByTitle, newEventsForAlert, SERIES_DAYS, type NewEvent } from './match';
+import {
+  eventMatcher,
+  indexByTitle,
+  newEventsForAlert,
+  newInTop30,
+  SERIES_DAYS,
+  type NewEvent,
+} from './match';
 import type { ThursdayPick } from './picks';
-import { digestEmail, type AlertSection, type Email, type EmailEvent } from './templates';
+import { digestEmail, type AlertSection, type Email, type EmailContents } from './templates';
 import { loadThursdayIssue, recordPicks } from './thursday';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -114,7 +129,7 @@ interface Shared {
   listedByTitle: ReturnType<typeof indexByTitle>;
   sent: Map<string, Set<string>>;
   thursday: ThursdayPick[];
-  top30: EmailEvent[];
+  top30: DatedTop30Candidate<DbEvent>[];
 }
 
 export async function sendDueEmails({
@@ -244,17 +259,36 @@ async function loadShared(
     top30: [],
   };
 
+  const listed = {
+    id: events.id,
+    title: events.title,
+    organizer: events.organizer,
+    location: events.location,
+    startDate: events.startDate,
+    createdAt: events.createdAt,
+  };
+  // What each alert has had already, which the Thursday email keeps for everyone at once
+  if (alerts.some((alert) => alert.kind !== 'thursday')) {
+    // Hidden and removed rows count as listed too: a new row is often the second copy of one
+    const recent = gte(events.startDate, new Date(now.getTime() - SERIES_DAYS * DAY_MS));
+    shared.listedByTitle = indexByTitle(await db.select(listed).from(events).where(recent));
+    const sentRows = await db
+      .select({ alertId: emailAlertEvents.alertId, eventId: emailAlertEvents.eventId })
+      .from(emailAlertEvents)
+      .innerJoin(emailAlerts, eq(emailAlerts.id, emailAlertEvents.alertId))
+      .innerJoin(emailSubscribers, eq(emailSubscribers.id, emailAlerts.subscriberId))
+      .innerJoin(events, eq(events.id, emailAlertEvents.eventId))
+      .where(and(isDue, recent));
+    for (const { alertId, eventId } of sentRows) {
+      const sent = shared.sent.get(alertId) ?? new Set();
+      sent.add(eventId);
+      shared.sent.set(alertId, sent);
+    }
+  }
+
   const searches = alerts.filter((alert) => alert.kind === 'search');
   if (searches.length > 0) {
     const since = new Date(Math.min(...searches.map((alert) => alert.createdAt.getTime())));
-    const listed = {
-      id: events.id,
-      title: events.title,
-      organizer: events.organizer,
-      location: events.location,
-      startDate: events.startDate,
-      createdAt: events.createdAt,
-    };
     // Every filter is applied in JS, by the feed's own rules, so one read serves every alert
     const rows = await db
       .select({
@@ -286,21 +320,6 @@ async function loadShared(
         !matchesDefaultFilter(`${event.title} ${event.description ?? ''} ${event.organizer ?? ''}`)
     );
     shared.matching = eventMatcher(listedNow, computeDateFilterBounds());
-    // Hidden and removed rows count as listed too: a new row is often the second copy of one
-    const recent = gte(events.startDate, new Date(now.getTime() - SERIES_DAYS * DAY_MS));
-    shared.listedByTitle = indexByTitle(await db.select(listed).from(events).where(recent));
-    const sentRows = await db
-      .select({ alertId: emailAlertEvents.alertId, eventId: emailAlertEvents.eventId })
-      .from(emailAlertEvents)
-      .innerJoin(emailAlerts, eq(emailAlerts.id, emailAlertEvents.alertId))
-      .innerJoin(emailSubscribers, eq(emailSubscribers.id, emailAlerts.subscriberId))
-      .innerJoin(events, eq(events.id, emailAlertEvents.eventId))
-      .where(and(isDue, recent));
-    for (const { alertId, eventId } of sentRows) {
-      const sent = shared.sent.get(alertId) ?? new Set();
-      sent.add(eventId);
-      shared.sent.set(alertId, sent);
-    }
   }
   if (alerts.some((alert) => alert.kind === 'thursday')) {
     shared.thursday = (await loadThursdayIssue(today)).picks;
@@ -323,19 +342,25 @@ export function composeFor(
   const records: SentEvent[] = [];
   const sections: AlertSection[] = [];
   const thursday = person.alerts.some((alert) => alert.kind === 'thursday') ? shared.thursday : [];
-  let top30: EmailEvent[] = [];
+  let top30: EmailContents['top30'] = [];
   // An event is shown once in a message: as a Thursday pick, or under the first alert it fits
   const shown = new Set(thursday.map(({ event }) => event.id));
   const found = new Set<string>(); // For the alerts, behind a link or not
   let room = MAX_EVENTS_PER_EMAIL;
 
   for (const alert of person.alerts) {
+    const sent = shared.sent.get(alert.id) ?? new Set();
     if (alert.kind === 'top30') {
-      top30 = shared.top30;
+      top30 = newInTop30(shared.top30, sent, shared.listedByTitle);
+      records.push(
+        ...top30
+          .flatMap(({ event }) => getEventOccurrences(event))
+          .map(({ id }) => ({ alertId: alert.id, eventId: id }))
+      );
     } else if (alert.kind === 'search') {
       const fresh = newEventsForAlert(
         alert,
-        shared.sent.get(alert.id) ?? new Set(),
+        sent,
         shared.matching(alert.filters),
         shared.listedByTitle
       );
@@ -360,7 +385,8 @@ export function composeFor(
     }
   }
   if (thursday.length === 0 && sections.length === 0 && top30.length === 0) return null;
-  const contents = { thursday, sections, total: found.size, top30 };
+  const wholeTop30 = top30.length === shared.top30.length;
+  const contents = { thursday, sections, total: found.size, top30, wholeTop30 };
   return { email: digestEmail(contents, person.token), records };
 }
 

@@ -15,7 +15,7 @@ password.
 | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
 | **An alert**: any search on the events feed (words, tags, venue, organizer, town, price, days, time of day) | New events that match, at most one email a day, or weekly |
 | **The Thursday email**                                                                                      | 6 things to do on Fri, Sat, and Sun                       |
-| **The Top 30**                                                                                              | The weekly Top 30 email that already exists               |
+| **New in the Top 30**                                                                                       | The whole list once, then what's new on it each Thursday  |
 
 One alert is just the feed's own filters saved with a label, so tags, keywords and venues are one
 feature, not three. `queryFilteredEvents` already understands all of them.
@@ -124,6 +124,9 @@ Where the code differs from the plan above, and why.
   rather than one `queryFilteredEvents` per alert. The default spam filter applies, and events that run daily are left out.
 - **"Today", "tomorrow" and "this weekend" aren't kept**, since they're over by the time there is something new. The
   box says so: "Covers any date, not just today."
+- **The Top 30 is only what's new on it** (Matt, 2026-12-24): someone's first email has the whole list, and later ones
+  the events that joined it since, each with its place ("#4"), or nothing when none did. Another date of an event
+  they had isn't new, nor is one that dropped off and came back.
 - **The Top 30 is part of the Thursday message**, as a short ranked list, not the Friday email. One message
   per person per day was the stronger rule. The Friday email still goes to accounts, unchanged.
 - **The frequency choice reads "When something new is added"**; the longer wording was cut off in a phone's

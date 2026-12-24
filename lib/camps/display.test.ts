@@ -55,6 +55,7 @@ describe('currentAvailability', () => {
     for (const text of [
       'Now enrolling for summer 2027',
       'Summer 2027 registration is OPEN!',
+      'Summer 2027: Registration is OPEN!',
       '2026 is over. Spaces are available for 2027.',
     ])
       expect(says(text), text).toBe(true);

@@ -47,6 +47,15 @@ describe('the city catalog\'s "Unavailable"', () => {
     ).toEqual({ camp: 'closed', weeks: ['closed', 'closed', 'full'] });
   });
 
+  it("reads as open once some weeks are, before the later weeks' turn", () => {
+    expect(
+      cardFor('2027-04-18T05:20:00Z', [
+        ['Available', '2027-06-14'],
+        ['Unavailable', '2027-07-19'],
+      ])
+    ).toEqual({ camp: 'available', weeks: ['available', null] });
+  });
+
   it('leaves the other statuses as they were', () => {
     expect(
       cardFor('2026-12-18T05:20:00Z', [

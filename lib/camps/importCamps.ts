@@ -14,6 +14,12 @@
  *   2026-11-19: one extraction that left a program out, or misspelled it, retired a real camp).
  *   The refresh re-extracts a provider with such a camp at its next check, changed pages or not,
  *   so the second look comes within a week. Importing the same extraction again changes nothing.
+ * - Only a miss the extraction confirms (`dropped`) retires a camp. Any other stays, however often
+ *   that happens: the model sometimes stops early and leaves out most of a provider's programs, so
+ *   the refresh asks it about each one (askAboutMissing). missed_at stays at the first miss, so the
+ *   provider gets one second look, even when the model couldn't be asked, and not a paid one at every
+ *   check. A file from scripts/camps/extract.ts, which doesn't ask, never retires one. The WebTrac
+ *   catalog is read without a model, so there a program that's gone is gone.
  * - A new card whose name is one typo away from a program the extraction otherwise lacks
  *   ("Brevvard Distance Runners Camp") takes that program's name, and so its key, slug and saves:
  *   only when one word differs by one letter, both cards have the same camp page and type, and
@@ -38,6 +44,7 @@ import { campProviders, camps, campSites } from '@/lib/db/schema';
 import { campColumns, cardHash, effectiveCard, stableJson } from '@/lib/db/queries/camps';
 import {
   campKeyFor,
+  misspelledNames,
   needsReview,
   slugPart,
   type CampCard,
@@ -86,8 +93,8 @@ export interface ImportOptions {
 export interface ImportSummary {
   providers: { new: number; changed: number; unchanged: number };
   /**
-   * `retired`: live until now, missing from their provider's new extraction a second time;
-   * `kept`: missing for the first time, so still live; `renamed`: new cards given
+   * `retired`: live until now, missing from their provider's new extraction a second time and
+   * confirmed gone; `kept`: missing for the first time, or not confirmed, so still live; `renamed`: new cards given
    * the name of the program they misspell.
    */
   camps: {
@@ -183,40 +190,6 @@ type CampAfter = Pick<
   CampRow,
   'providerKey' | 'card' | 'override' | 'reviewedHash' | 'hidden' | 'lastExtractedAt'
 >;
-
-/** One letter added, dropped or replaced. */
-function oneLetterApart(a: string, b: string): boolean {
-  if (Math.abs(a.length - b.length) > 1) return false;
-  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
-  let start = 0;
-  while (start < short.length && short[start] === long[start]) start++;
-  // Past the first difference the rest must line up: after the extra letter, or after the swap
-  const rest = short.length === long.length ? start + 1 : start;
-  return short.slice(rest) === long.slice(start + 1);
-}
-
-/** Words that tell two real programs apart even one letter from each other ("Camp I", "Camp II"). */
-const TYPO_WORD_MIN = 6;
-
-/**
- * The same program name but for a typo: the same words, except that one long word differs by a
- * single letter ("Brevard" / "Brevvard"), or the same letters with different spacing or
- * punctuation. Anything looser merges real programs: "Junior High Camp" and "Senior High Camp" are
- * two letters apart, "Men's" and "Women's" two, "Camp I" and "Camp II" one.
- */
-export function nearlySameName(a: string, b: string): boolean {
-  const [x, y] = [slugPart(a).split('-'), slugPart(b).split('-')];
-  if (x.join('') === y.join('')) return true;
-  if (x.length !== y.length) return false;
-  const differing = x.flatMap((word, index) => (word === y[index] ? [] : [[word, y[index]]]));
-  if (differing.length !== 1) return false;
-  const [one, other] = differing[0];
-  return (
-    Math.min(one.length, other.length) >= TYPO_WORD_MIN &&
-    !/\d/.test(one + other) &&
-    oneLetterApart(one, other)
-  );
-}
 
 /** In its provider's newest extraction (liveCamp's rule), as the rows will stand. */
 function inLatestExtraction(camp: CampAfter, providerExtractedAt: Date | null): boolean {
@@ -325,10 +298,10 @@ export async function importCamps(options: ImportOptions): Promise<ImportSummary
     restamp: [] as Array<{ campKey: string; providerKey: string; at: Date }>,
     duplicates: [] as string[],
     renamed: [] as string[],
-    /** Live until now and missing a second time, or excluded by the extraction: retired. */
+    /** Live until now, missing a second time and confirmed gone: retired. */
     retired: [] as CampRow[],
-    /** Live and missing for the first time: stamped with this extraction and missed_at. */
-    kept: [] as Array<{ campKey: string; providerKey: string; at: Date }>,
+    /** Live and missing for the first time or not confirmed gone: stamped, with missed_at. */
+    kept: [] as Array<{ campKey: string; providerKey: string; at: Date; missedAt: Date }>,
   };
   /** Every camp as it will stand after the import, for sites and the review count. */
   const after = new Map<string, CampAfter>(existing.camps.map((row) => [row.campKey, row]));
@@ -338,35 +311,14 @@ export async function importCamps(options: ImportOptions): Promise<ImportSummary
     const extractedAt = new Date(file.extractedAt);
     const seen = new Set<string>();
     const ownCamps = existing.camps.filter((row) => row.providerKey === provider.key);
-    const cardKeys = new Set(
-      file.extraction.cards.map((card) => campKeyFor(provider.key, card.name))
-    );
-    // Programs this extraction lacks, and cards it has under a name the provider never had
-    const lacking = ownCamps.filter((row) => !cardKeys.has(row.campKey));
-    const unknown = file.extraction.cards.filter(
-      (card) => !existingCamp.has(campKeyFor(provider.key, card.name))
+    const typos = misspelledNames(
+      file.extraction.cards,
+      ownCamps.map((row) => row.card)
     );
     for (const extracted of file.extraction.cards) {
-      // A new name one typo away from a program this extraction otherwise lacks is that program,
-      // when they are each other's only near match and share a camp page and type ("Baking Camp"
-      // and "Biking Camp" are one letter apart too, on different pages)
-      let card = extracted;
-      if (unknown.includes(card)) {
-        const near = lacking.filter(
-          (row) =>
-            nearlySameName(row.card.name, card.name) &&
-            row.card.type === card.type &&
-            !!card.camp_page_url &&
-            row.card.camp_page_url === card.camp_page_url
-        );
-        const rivals = unknown.filter(
-          (other) => near.length === 1 && nearlySameName(near[0].card.name, other.name)
-        );
-        if (near.length === 1 && rivals.length === 1) {
-          campPlan.renamed.push(`${provider.key}: "${card.name}" is "${near[0].card.name}"`);
-          card = { ...card, name: near[0].card.name };
-        }
-      }
+      const ownName = typos.get(extracted.name);
+      if (ownName) campPlan.renamed.push(`${provider.key}: "${extracted.name}" is "${ownName}"`);
+      const card = ownName ? { ...extracted, name: ownName } : extracted;
       const campKey = campKeyFor(provider.key, card.name);
       if (seen.has(campKey)) {
         campPlan.duplicates.push(`${campKey} ("${card.name}")`);
@@ -413,16 +365,24 @@ export async function importCamps(options: ImportOptions): Promise<ImportSummary
       }
     }
     // Live camps this extraction lacks: kept for one more round, retired when an earlier
-    // extraction lacked them too. The same extraction imported twice is one miss, not two.
+    // extraction lacked them too and this one confirms it. The same extraction imported twice is
+    // one miss, not two.
     const wasExtractedAt = existingProvider.get(provider.key)?.extractedAt ?? null;
     for (const row of ownCamps) {
       if (seen.has(row.campKey) || !inLatestExtraction(row, wasExtractedAt)) continue;
-      if (row.missedAt && row.missedAt.getTime() !== extractedAt.getTime()) {
+      if (row.missedAt && wasExtractedAt?.getTime() === extractedAt.getTime()) continue;
+      // The model isn't asked about hidden camps, so those go on the second miss
+      const gone = file.response === null || row.hidden || file.dropped?.includes(row.card.name);
+      if (row.missedAt && gone) {
         campPlan.retired.push(row);
         continue;
       }
-      if (!row.missedAt)
-        campPlan.kept.push({ campKey: row.campKey, providerKey: provider.key, at: extractedAt });
+      campPlan.kept.push({
+        campKey: row.campKey,
+        providerKey: provider.key,
+        at: extractedAt,
+        missedAt: row.missedAt ?? extractedAt,
+      });
       after.set(row.campKey, { ...row, lastExtractedAt: extractedAt });
     }
   }
@@ -583,13 +543,13 @@ export async function importCamps(options: ImportOptions): Promise<ImportSummary
   for (const line of campPlan.renamed) console.log(`  = ${line} (a near-identical name)`);
   if (campPlan.kept.length) {
     console.log(
-      `  ${campPlan.kept.length} live camps missing from their provider's new extraction for the first time: still shown, retired if the next one lacks them too:`
+      `  ${campPlan.kept.length} live camps missing from their provider's new extraction, for the first time or not confirmed gone: still shown:`
     );
     for (const row of campPlan.kept) console.log(`  ? ${row.campKey}`);
   }
   if (campPlan.retired.length) {
     console.log(
-      `  ${campPlan.retired.length} retired (kept, not shown): missing from two extractions in a row:`
+      `  ${campPlan.retired.length} retired (kept, not shown): missing from two extractions in a row and confirmed gone:`
     );
     for (const row of campPlan.retired)
       console.log(`  - ${row.campKey}${row.hidden ? ' (hidden)' : ''}`);
@@ -796,19 +756,26 @@ export async function importCamps(options: ImportOptions): Promise<ImportSummary
           },
         });
     // Unchanged camps: only the stamp that keeps them live (their card and updated_at stand).
-    // Camps missing for the first time get the stamp too, and missed_at.
-    const stamp = async (rows: typeof restamp, missed: boolean) => {
-      const byAt = new Map<number, string[]>();
-      for (const { campKey, at } of rows)
-        byAt.set(at.getTime(), [...(byAt.get(at.getTime()) ?? []), campKey]);
-      for (const [at, campKeys] of byAt)
+    // Missing camps that stay live get the stamp too, and missed_at.
+    const stamp = async (rows: Array<{ campKey: string; at: Date; missedAt: Date | null }>) => {
+      const groups = new Map<string, typeof rows>();
+      for (const row of rows) {
+        const key = `${row.at.getTime()} ${row.missedAt?.getTime()}`;
+        groups.set(key, [...(groups.get(key) ?? []), row]);
+      }
+      for (const group of groups.values())
         await tx
           .update(camps)
-          .set({ lastExtractedAt: new Date(at), missedAt: missed ? new Date(at) : null })
-          .where(inArray(camps.campKey, campKeys));
+          .set({ lastExtractedAt: group[0].at, missedAt: group[0].missedAt })
+          .where(
+            inArray(
+              camps.campKey,
+              group.map((row) => row.campKey)
+            )
+          );
     };
-    await stamp(restamp, false);
-    await stamp(kept, true);
+    await stamp(restamp.map((row) => ({ ...row, missedAt: null })));
+    await stamp(kept);
   });
 
   summary.wrote = {

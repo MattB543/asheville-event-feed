@@ -15,6 +15,7 @@ import type {
   CampCard,
   GradeRange,
   Hours,
+  Milestone,
   MilestoneKind,
   PriceTier,
   PriceUnit,
@@ -58,10 +59,33 @@ function cleanHours<H extends Hours>(hours: H | null): H | null {
   return hours && { ...hours, start: validTime(hours.start), end: validTime(hours.end) };
 }
 
+/** Opens after the first day of the camp it's for; false when that day isn't known. */
+export function opensAfterStart(
+  milestone: Milestone,
+  card: Pick<CampCard, 'season' | 'sessions'>
+): boolean {
+  if (milestone.kind !== 'opens' || !validDate(milestone.date)) return false;
+  return [card.season, ...card.sessions].some(
+    ({ year, start }) => year === milestone.year && !!validDate(start) && milestone.date > start!
+  );
+}
+
+/** "Tuition due in full", "nonrefundable deposits due": when to pay, not when to sign up. */
+export function isPaymentDate({ kind, text }: Pick<Milestone, 'kind' | 'text'>): boolean {
+  return (
+    kind === 'deadline' &&
+    /\b(?:deposits?|tuition|payments?|balance|fees?)\b/i.test(text) &&
+    /\b(?:due|submit|pay|deadline)\b/i.test(text) &&
+    !/\b(?:regist|enroll|appl)/i.test(text)
+  );
+}
+
 /**
  * The card with every malformed date or time treated as unknown, so one bad value can't take down
  * the directory, a camp page or a calendar: a registration date or a session with a bad date is
  * left out, and a bad season date or time becomes null (a datetime without its time is a date).
+ * Two kinds of registration date the AI no longer returns are left out of older cards here: one that
+ * opens after its camp starts (read into the wrong year) and one for paying.
  * Every well-formed time stays, an early-morning one too: "00:59" is an 11:59 PM Central
  * deadline in Eastern time, and a time the extraction doubts is in its review notes.
  */
@@ -93,7 +117,8 @@ export function cleanCard(card: CampCard): CampCard {
       ];
     }),
     registration: card.registration.flatMap((milestone) => {
-      if (!validDate(milestone.date)) return [];
+      if (!validDate(milestone.date) || isPaymentDate(milestone)) return [];
+      if (opensAfterStart(milestone, card)) return [];
       const time = validTime(milestone.time);
       const precision =
         milestone.precision === 'datetime' && !time ? ('date' as const) : milestone.precision;
@@ -480,6 +505,28 @@ export function byMilestoneDate(a: CampListMilestone, b: CampListMilestone): num
  * said it's still open) is matched by "Open or opened": the card itself says which. 'later' (opens
  * in more than 14 days) has no filter of its own.
  */
+/** One sentence that says 2027 is open; "2026 is open. Check back in January 2027" has none. */
+const saysTargetOpen = (text: string) =>
+  text
+    .split(/[.!?\n]+/)
+    .some(
+      (sentence) =>
+        sentence.includes(String(TARGET_SEASON)) &&
+        /\b(?:open|enroll|regist|accept|availab|book)/i.test(sentence) &&
+        !/\b(?:opens|will|soon|coming|check back)\b/i.test(sentence)
+    );
+
+/**
+ * What the camp says about 2027's places. A card still on 2026 describes 2026's, which says nothing
+ * about 2027, unless it says 2027 is open: "Now enrolling for summer 2027" often comes before the
+ * new dates do. Only open: "All camps are full, but check back for Summer 2027 dates" is 2026's.
+ */
+export function currentAvailability(card: Pick<CampListCard, 'season' | 'availability'>) {
+  const { season, availability } = card;
+  const openEarly = availability?.status === 'available' && saysTargetOpen(availability.text);
+  return season.year === TARGET_SEASON || openEarly ? availability : null;
+}
+
 export type RegistrationStatus = 'open' | 'opened' | 'soon' | 'later' | 'not_announced' | 'full';
 
 export const REGISTRATION_FILTERS: Array<{ value: RegistrationStatus; label: string }> = [
@@ -534,6 +581,14 @@ const SYSTEM_SCOPE =
  */
 const PUBLIC_AUDIENCES = new Set<Audience>(['public', 'lottery']);
 
+/** Whose opening it is when the directory's card leads with one that isn't public. */
+const OPENS_FOR: Partial<Record<Audience, string>> = {
+  member: 'members',
+  returning: 'returning campers',
+  resident: 'residents',
+  early_bird: 'early birds',
+};
+
 const SOON_DAYS = 14;
 const MAX_DETAILS = 3;
 
@@ -548,10 +603,10 @@ const MAX_DETAILS = 3;
  * nothing said since, is history ("Registration opened Jan 10").
  *
  * `earliestOpening` (the directory's cards, Matt's call): the opening that leads is the earliest
- * still ahead for anyone, members, returning campers and 'other' families (staff, scholarship ...)
- * included, named without its audience ("Registration opens Jan 5, 2027" for a returning-camper
- * date); the sort and the "opens within 14 days" filter go by it too. The camp page keeps the
- * public one and lists each audience's in its own words.
+ * still ahead for the public, members, returning campers, residents or early birds, and says whose
+ * it is ("Opens Jan 5, 2027 for returning campers"); the sort and the "opens within 14
+ * days" filter go by it too. The camp page leads with the public one. Neither leads with a date for
+ * 'other' families (scholarships, staff ...).
  */
 export function registrationLine(
   card: CampListCard,
@@ -559,12 +614,11 @@ export function registrationLine(
   now: Date,
   { earliestOpening = false }: { earliestOpening?: boolean } = {}
 ): RegistrationLine {
-  // A date for 'other' families (scholarships, staff ...) needs the camp's wording, which the
-  // directory's cards don't carry: the camp page lists it. Only the earliest opening counts it.
-  const season = card.registration
-    .filter((milestone) => milestone.year === TARGET_SEASON)
+  // A date for 'other' families (scholarships, staff ...) isn't registration for the camp: the
+  // camp page lists it, in the camp's words.
+  const current = card.registration
+    .filter((milestone) => milestone.year === TARGET_SEASON && milestone.audience !== 'other')
     .sort(byMilestoneDate);
-  const current = season.filter((milestone) => milestone.audience !== 'other');
   const past = (milestone: CampListMilestone) => now >= upcomingUntil(milestone);
   const isPublic = (milestone: CampListMilestone) => PUBLIC_AUDIENCES.has(milestone.audience);
   const isEnd = (milestone: CampListMilestone) =>
@@ -577,11 +631,9 @@ export function registrationLine(
   const lastOpened = publicDates
     .filter((milestone) => milestone.kind === 'opens' && past(milestone))
     .at(-1);
-  const nextOpen = (
-    earliestOpening
-      ? season.filter((milestone) => milestone.certainty === 'announced')
-      : publicDates
-  ).find((milestone) => milestone.kind === 'opens' && !past(milestone));
+  const nextOpen = (earliestOpening ? announced : publicDates).find(
+    (milestone) => milestone.kind === 'opens' && !past(milestone)
+  );
   const nextEnd = publicDates.find((milestone) => isEnd(milestone) && !past(milestone));
   // Where the public dates passed so far leave registration, in order: an opening opens it, a close
   // closes it, and a deadline closes it only when no later end is ahead (an early-bird deadline
@@ -593,8 +645,7 @@ export function registrationLine(
     else if (closedBy || milestone.kind === 'closes' || !nextEnd) closedBy = milestone;
   }
 
-  // A card still on 2026 describes 2026's availability, which says nothing about 2027.
-  const availability = card.season.year === TARGET_SEASON ? card.availability : null;
+  const availability = currentAvailability(card);
   const campWide = availability && coversCamp(availability.scope) ? availability : null;
   // Availability for part of the camp ("Session One", "New campers")
   const partial = availability && !campWide ? availability : null;
@@ -706,13 +757,14 @@ export function registrationLine(
       (Date.parse(`${nextOpen.date}T00:00:00Z`) -
         Date.parse(`${getDateStringEastern(now)}T00:00:00Z`)) /
       86400000;
-    // A members' or returning campers' date named as plain registration (lottery keeps its name)
-    const lead: CampListMilestone = isPublic(nextOpen)
-      ? nextOpen
-      : { ...nextOpen, audience: 'public' };
+    // The date first: the card cuts this line short on a phone
+    const who = OPENS_FOR[nextOpen.audience];
+    const lead = who
+      ? { ...say(nextOpen), text: `Opens ${milestoneWhen(nextOpen)} for ${who}` }
+      : say(nextOpen);
     return {
       tone: 'upcoming',
-      ...headline(say(lead)),
+      ...headline(lead),
       details: details([nextOpen]),
       sortDate: nextOpen.date,
       status: days <= SOON_DAYS ? 'soon' : 'later',
@@ -922,7 +974,10 @@ function cardReminders(card: CampListCard, now: Date): ReminderDate[] {
   const first = card.registration
     .filter(
       (milestone) =>
-        milestone.kind === 'opens' && isRemindable(milestone) && now < upcomingUntil(milestone)
+        milestone.kind === 'opens' &&
+        milestone.audience !== 'other' &&
+        isRemindable(milestone) &&
+        now < upcomingUntil(milestone)
     )
     .sort(byMilestoneDate)[0];
   return reminderDates(

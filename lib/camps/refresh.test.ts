@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { CampCard, Milestone } from './contract';
+import { nearlySameName, type CampCard, type Milestone } from './contract';
 import type { BundleLogEntry, SourceBundle } from './extract';
-import { nearlySameName } from './importCamps';
 import {
+  extractionOutage,
   inBoth,
   keepUnreadDates,
   lineChange,
   nextBaseline,
+  outdatedReason,
   readState,
   watchedUrls,
 } from './refresh';
@@ -14,6 +15,106 @@ import { pageId, readBaseline } from './sourceLines';
 
 const CAMP = 'https://a.org/camp';
 const REG = 'https://reg.example/x';
+
+describe('extractionOutage', () => {
+  const failed = (n: number, reason = 'Claude API failed: 401') =>
+    Array.from({ length: n }, () => ({ outcome: 'failed' as const, reason, pages: 3 }));
+  const unchanged = { outcome: 'unchanged' as const, reason: null, pages: 3 };
+  const reExtracted = { outcome: 're-extracted' as const, reason: 'pages changed', pages: 3 };
+  const catalog = { outcome: 're-extracted' as const, reason: 'catalog read', pages: 0 };
+
+  it('sees a night the model answered nobody, whatever else went well', () => {
+    const night = [...failed(10, 'no pages'), ...failed(86), unchanged, catalog];
+    expect(extractionOutage(night)).toEqual({ failed: 96, reason: 'Claude API failed: 401' });
+  });
+
+  it('sees a key rejected halfway through the night', () => {
+    const night = [...failed(15, 'no pages'), ...failed(40), reExtracted, unchanged];
+    expect(extractionOutage(night)).toEqual({ failed: 40, reason: 'Claude API failed: 401' });
+  });
+
+  it('sees a rejected key on a night with little to re-extract', () => {
+    const night = [...failed(2), ...failed(12, 'no pages'), unchanged];
+    expect(extractionOutage(night)).toEqual({ failed: 2, reason: 'Claude API failed: 401' });
+  });
+
+  it("isn't a few refusals, or just the usual unreadable sites", () => {
+    const busy = failed(4, 'Claude API failed: 529 overloaded');
+    expect(extractionOutage([...busy, ...failed(40, 'no pages'), reExtracted])).toBeNull();
+    expect(extractionOutage([...failed(15, 'no pages'), unchanged])).toBeNull();
+    expect(extractionOutage([])).toBeNull();
+  });
+});
+
+describe('outdatedReason', () => {
+  const TODAY = '2026-12-23';
+  const card = (over: Partial<CampCard> = {}) =>
+    ({
+      season: { year: 2026, status: 'not_posted', start: null, end: null, text: null },
+      sessions: [],
+      registration: [],
+      availability: null,
+      ...over,
+    }) as unknown as CampCard;
+  const opens = (date: string, over: Partial<Milestone> = {}) =>
+    ({
+      kind: 'opens',
+      audience: 'public',
+      certainty: 'announced',
+      year: 2027,
+      date,
+      ...over,
+    }) as Milestone;
+  const lines = (...texts: string[]) => texts.map((text) => ({ hash: text, text }));
+
+  it('sees a page that says sign-up is open when a card does not', () => {
+    for (const line of [
+      'registration is open!',
+      'registration for summer camp 2027 is now open',
+      'summer 2027 registration now open',
+      'now enrolling for summer 2027',
+      'sign-ups are open for all ages',
+    ])
+      expect(outdatedReason([card()], lines('ages 5-12', line), TODAY), line).toContain(line);
+  });
+
+  it('leaves alone lines about another summer or a later opening', () => {
+    const quiet = lines(
+      'registration for summer 2026 is now open',
+      'registration is not yet open',
+      'registration is no longer open',
+      'registration is currently not open',
+      'registration is set to open january 1',
+      'join our list to hear when registration is open',
+      '2027 registration opens january 12',
+      'the pool is open daily'
+    );
+    expect(outdatedReason([card()], quiet, TODAY)).toBeNull();
+  });
+
+  it('is content when every card already says so', () => {
+    const says = card({
+      availability: { status: 'available', scope: null, text: 'Now enrolling for summer 2027' },
+    });
+    const opened = card({ registration: [opens('2026-11-01')] });
+    const page = lines('registration is open!');
+    expect(outdatedReason([says, opened], page, TODAY)).toBeNull();
+    expect(outdatedReason([says, card()], page, TODAY)).not.toBeNull();
+    for (const date of [
+      opens('2027-01-12'),
+      opens('2026-11-01', { audience: 'other' }),
+      opens('2026-11-01', { audience: 'member' }),
+      opens('2026-12-01', { certainty: 'expected' }),
+    ])
+      expect(outdatedReason([card({ registration: [date] })], page, TODAY)).not.toBeNull();
+  });
+
+  it('sees an opening after the camp starts', () => {
+    const season = { year: 2027, status: 'posted', start: '2027-06-14', end: null, text: null };
+    const late = card({ season, registration: [opens('2027-08-17')] } as Partial<CampCard>);
+    expect(outdatedReason([late], [], TODAY)).toBe('a card opens after its camp starts');
+  });
+});
 
 /** A bundle from its log and, per page URL, the hashes of the lines read there. */
 function bundle(log: BundleLogEntry[], lines: Record<string, string[]> = {}): SourceBundle {
@@ -248,12 +349,21 @@ describe('watchedUrls', () => {
 describe('keepUnreadDates', () => {
   const milestone = (audience: string, kind: string, url: string, date: string) =>
     ({ audience, kind, url, date }) as unknown as Milestone;
-  const card = (registration: Milestone[]) => ({ registration }) as unknown as CampCard;
+  const card = (registration: Milestone[], start: string | null = null) =>
+    ({ registration, season: { year: 2027, start }, sessions: [] }) as unknown as CampCard;
 
   it('keeps a date whose page went unread when the new card has none of its kind', () => {
     const old = card([milestone('public', 'opens', REG, '2027-01-15')]);
     const kept = keepUnreadDates(old, card([]), new Set([REG]));
     expect(kept.registration).toHaveLength(1);
+  });
+  it('drops one that opens after camp starts, now that the start is known', () => {
+    const wrongYear = {
+      ...milestone('public', 'opens', REG, '2027-08-17'),
+      year: 2027,
+    };
+    const kept = keepUnreadDates(card([wrongYear]), card([], '2027-06-06'), new Set([REG]));
+    expect(kept.registration).toEqual([]);
   });
 
   it('lets the new card win when it has that date, or when the page was read', () => {

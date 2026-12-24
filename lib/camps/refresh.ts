@@ -1,8 +1,7 @@
 /**
  * Summer camps refresh (docs/camps/01-context-and-plan.md §6.5, as simplified by 04-v2-plan.md §3):
- * re-read each provider's pages and re-extract with Sol only the providers whose pages changed, or
- * whose extraction was made with an older prompt or schema; then import those (importCamps) and
- * bring the camps' feed events in step (syncCampEvents). Run by /api/cron/camps-refresh daily and
+ * re-read each provider's pages and re-extract with Sol only the providers whose pages changed;
+ * then import those (importCamps) and bring the camps' feed events in step (syncCampEvents). Run by /api/cron/camps-refresh daily and
  * by scripts/camps/refresh.ts (nightly from the local scheduled task, with the headless browser).
  *
  * Which providers. Every visible provider with an extraction and a known page that isn't a social
@@ -28,6 +27,17 @@
  * provider with no baseline yet (extracted before 2026-11-19) is re-extracted once, as is one whose
  * last extraction left out a program for the first time (importCamps keeps it for one more round;
  * this is the second look).
+ *
+ * A new prompt or schema re-extracts nobody by itself (Matt, 2026-12-23: every provider once is
+ * about $60, for pages that say what they said): a provider gets it when its pages next change. The
+ * exception is a card the old prompt got wrong in a way code can see (outdatedReason), and then once,
+ * since the new extraction carries the new fingerprint.
+ *
+ * Asking again. When a new extraction has no card for one of the provider's live programs, the model
+ * is asked once more about those by name (askAboutMissing), with EXTRACT_TIMEOUT_MS of its own and
+ * only while the run has that long left. A program the second reply neither has nor excludes stays
+ * listed, however often that happens, and is asked about again whenever the pages change; the
+ * outcome names it (`unexplained`).
  *
  * A failed check: none of the provider's own pages (its seeds) could be read. It keeps every fact
  * and the baseline, records check_error and doesn't advance checked_at; `npm run cron:health` lists
@@ -62,11 +72,14 @@ import { campProviders, camps } from '@/lib/db/schema';
 import { getTodayStringEastern } from '@/lib/utils/timezone';
 import geocodeCacheFile from '@/data/camps/geocode-cache.json';
 import providersFile from '@/data/camps/providers.json';
-import { campKeyFor, type CampCard, type Provider } from './contract';
+import { campKeyFor, misspelledNames, type CampCard, type Provider } from './contract';
+import { currentAvailability, opensAfterStart, TARGET_SEASON } from './display';
 import {
   EXTRACTION_FINGERPRINT,
+  askAboutMissing,
   buildSourceBundle,
   extractProvider,
+  withoutCard,
   type SavedExtraction,
   type SourceBundle,
 } from './extract';
@@ -85,8 +98,10 @@ const OPENING_WINDOW_DAYS = 3;
 const CONCURRENCY = 6;
 // Up to 9 crawled pages plus the cards' registration pages, each with its own timeouts and retries
 const READ_TIMEOUT_MS = 150_000;
-// Sol with web search took up to 183s on one attempt (bulk extraction, 2026-10-29)
-const EXTRACT_TIMEOUT_MS = 300_000;
+// One extraction, and the second question about missing programs, which took up to 259s (30
+// programs, 2026-12-21). Under createResponse's own 6 minutes an attempt, or that would cut it off
+// and start another
+const EXTRACT_TIMEOUT_MS = 350_000;
 // Past endBy, the import's time to place new sites; callers keep ~2 min after endBy in all
 const PLACE_AFTER_END_MS = 60_000;
 // Reading the WebTrac catalog took ~4.5 min (pilot)
@@ -150,6 +165,12 @@ export interface RefreshOutcome {
   ms: number;
   /** Cards in the new extraction. */
   cards?: number;
+  /** Live programs the first reply had no card for, so the model was asked again. */
+  askedAgain?: string[];
+  /** That second question got no answer: the first reply stands, and nothing was dropped. */
+  askFailed?: true;
+  /** Live programs with neither a card nor a confirmed reason in the end: they stay listed. */
+  unexplained?: string[];
 }
 
 export interface CheckOptions {
@@ -498,7 +519,8 @@ export function watchedUrls(cards: Iterable<CampCard>, day: string): string[] {
  * A registration date whose page couldn't be read this time stays on the card when the new
  * extraction has no date of that kind for that audience: the model never saw the page, so its
  * silence isn't the camp withdrawing the date. Audience "other" is several groups, each with its
- * own page, so there only a date from the same page replaces it.
+ * own page, so there only a date from the same page replaces it. One that opens after camp starts was
+ * read into the wrong year (checkExtraction), so it goes.
  */
 export function keepUnreadDates(
   old: CampCard | undefined,
@@ -508,6 +530,7 @@ export function keepUnreadDates(
   const kept = (old?.registration ?? []).filter(
     (milestone) =>
       unread.has(milestone.url) &&
+      !opensAfterStart(milestone, card) &&
       !card.registration.some(
         (other) =>
           other.audience === milestone.audience &&
@@ -525,8 +548,10 @@ interface StoredCamp {
   hidden: boolean;
   /** In the provider's newest extraction. */
   current: boolean;
-  /** Missing from that extraction, and kept for one more (importCamps). */
+  /** Missing from that extraction, and still live (importCamps). */
   missed: boolean;
+  /** Missing from it for the first time, or never asked about: the provider is due another look. */
+  secondLook: boolean;
 }
 
 /**
@@ -543,6 +568,7 @@ async function storedCards(
       override: camps.override,
       hidden: camps.hidden,
       missedAt: camps.missedAt,
+      secondLook: sql<boolean>`coalesce(${camps.missedAt} = ${campProviders.extractedAt}, false)`,
       current: sql<boolean>`${camps.lastExtractedAt} = ${campProviders.extractedAt}`,
     })
     .from(camps)
@@ -559,11 +585,48 @@ async function storedCards(
           hidden: row.hidden,
           current: row.current,
           missed: row.missedAt !== null,
+          secondLook: row.secondLook,
         },
       ])
     ),
     names: [...new Set(rows.map((row) => row.card.name))],
   };
+}
+
+/**
+ * "Registration is OPEN!", "Now enrolling for summer 2027". Fact lines are lowercase, and one naming
+ * only another year is about that summer.
+ */
+const SAYS_OPEN =
+  /\b(?:registration|enrollment|sign[- ]?ups?)\b[^.!?]{0,40}?\b(?:is|are|now)(?: (?:now|currently|officially|already))? open\b|\bnow (?:enrolling|registering|open for (?:registration|enrollment))\b/;
+const saysOpen = (line: string) =>
+  SAYS_OPEN.test(line) &&
+  !/\b(?:when|once|if)\b/.test(line) &&
+  (line.includes(String(TARGET_SEASON)) || !/\b20\d\d\b/.test(line));
+
+/**
+ * Why cards made with an older prompt are worth making again though their pages haven't changed: the
+ * two things the 2026-12-23 prompt fixed. Null when there's no sign of either.
+ */
+export function outdatedReason(cards: CampCard[], lines: FactLine[], today: string): string | null {
+  if (cards.some((card) => card.registration.some((date) => opensAfterStart(date, card))))
+    return 'a card opens after its camp starts';
+  const silent = cards.some(
+    (card) =>
+      !currentAvailability(card) &&
+      !card.registration.some(
+        ({ kind, year, audience, certainty, date }) =>
+          kind === 'opens' &&
+          year === TARGET_SEASON &&
+          certainty === 'announced' &&
+          (audience === 'public' || audience === 'lottery') &&
+          date <= today
+      )
+  );
+  const line = silent && lines.find(({ text }) => saysOpen(text));
+  return line
+    ? `a page says sign-up is open and a card doesn't ("${line.text.slice(0, 90)}")`
+    : null;
 }
 
 /** The cards a parent can see, as shown (Matt's fixes applied): the ones whose pages are watched. */
@@ -599,7 +662,10 @@ async function checkProvider(
   const started = Date.now();
   let pages = 0;
   const outcome = (
-    result: Pick<RefreshOutcome, 'outcome' | 'reason' | 'cards'>
+    result: Pick<
+      RefreshOutcome,
+      'outcome' | 'reason' | 'cards' | 'askedAgain' | 'askFailed' | 'unexplained'
+    >
   ): RefreshOutcome => ({ key: row.key, hot, pages, ms: Date.now() - started, ...result });
   // One signal for all of this provider's work: a timeout stops its page reads and model calls,
   // retries included. No disk cache: a refresh must read the pages as they are now.
@@ -624,16 +690,19 @@ async function checkProvider(
 
   try {
     const stored = await storedCards(row.key);
-    const watched = watchedUrls(shownCards(stored.camps.values()), today);
+    const shown = shownCards(stored.camps.values());
+    const watched = watchedUrls(shown, today);
     const first = await read('reading the pages', watched);
     const baseline = row.sourceLines;
     const firstChange = baseline ? lineChange(baseline, first.bundle) : null;
     // Reasons to re-extract whatever the pages say
     const standing = [
       !baseline && 'no page lines stored yet',
-      row.extractionFingerprint !== EXTRACTION_FINGERPRINT && 'prompt changed',
-      // The second look that settles whether a program left out once is really gone
-      [...stored.camps.values()].some((camp) => camp.current && camp.missed) &&
+      row.extractionFingerprint !== EXTRACTION_FINGERPRINT &&
+        outdatedReason(shown, first.bundle.lines, today),
+      // The second look at a program left out once. Only one: a program it couldn't settle waits
+      // for the pages to change, or its provider would be re-extracted at every check
+      [...stored.camps.values()].some((camp) => camp.current && camp.secondLook && !camp.hidden) &&
         'a program was missing from the last extraction',
     ].filter((reason): reason is string => !!reason);
 
@@ -681,25 +750,46 @@ async function checkProvider(
       return outcome({ outcome: 'deferred', reason: `${reason}; no time left to re-extract` });
 
     stopTimer = abortAfter(controller, EXTRACT_TIMEOUT_MS, 'extraction');
-    const run = await extractProvider(provider, today, {
+    const request = {
       fetcher,
       existingPrograms: stored.names,
       bundle: second.bundle,
       changed: [...(change?.added ?? []), ...onlyInFirst(first.bundle, second.bundle)]
         .slice(0, CHANGED_LINES_SHOWN)
         .map((line) => line.text),
-      signal,
-    });
+    };
+    let run = await extractProvider(provider, today, { ...request, signal });
+    stopTimer();
+    const live = [...stored.camps.values()]
+      .filter((camp) => camp.current && !camp.hidden)
+      .map((camp) => camp.card.name);
+    const missing = withoutCard(live, run.extraction);
+    // The pages are read once more after this, for the baseline
+    const askedAgain =
+      missing.length > 0 && Date.now() + EXTRACT_TIMEOUT_MS + READ_TIMEOUT_MS <= options.endBy;
+    if (askedAgain)
+      // A time limit of its own: running out of it must not lose the first reply
+      run = await askAboutMissing(run, missing, provider, today, {
+        ...request,
+        signal: AbortSignal.timeout(EXTRACT_TIMEOUT_MS),
+      });
+    const { dropped = [] } = run;
+    const unexplained = withoutCard(live, run.extraction).filter((name) => !dropped.includes(name));
     // A registration date whose page went unread this time isn't dropped on the model's silence
     const unreadUrls = new Set(second.failed);
-    const cards = run.extraction.cards.map((card) =>
-      keepUnreadDates(stored.camps.get(campKeyFor(row.key, card.name))?.card, card, unreadUrls)
+    const typos = misspelledNames(
+      run.extraction.cards,
+      [...stored.camps.values()].map((camp) => camp.card)
     );
+    const cards = run.extraction.cards.map((card) => {
+      const name = typos.get(card.name) ?? card.name;
+      return keepUnreadDates(stored.camps.get(campKeyFor(row.key, name))?.card, card, unreadUrls);
+    });
 
     // Store the lines of what the next check will read: the registration pages of the cards as
     // they'll stand after the import (the first of two with one name; Matt's fixes applied; hidden
-    // ones left out; a program missing for the first time stays), so a page Sol newly cites isn't
-    // taken for a change next time.
+    // ones left out; a program missing for the first time, or not confirmed gone, stays), so a page Sol
+    // newly cites isn't taken for a change next time.
     const after = new Map<string, StoredCamp>();
     for (const card of cards) {
       const campKey = campKeyFor(row.key, card.name);
@@ -711,10 +801,17 @@ async function checkProvider(
         hidden: was?.hidden ?? false,
         current: true,
         missed: false,
+        secondLook: false,
       });
     }
     for (const [campKey, camp] of stored.camps)
-      if (camp.current && !camp.missed && !after.has(campKey)) after.set(campKey, camp);
+      if (
+        camp.current &&
+        !after.has(campKey) &&
+        (!camp.missed || !dropped.includes(camp.card.name))
+      )
+        after.set(campKey, camp);
+    stopTimer = abortAfter(controller, READ_TIMEOUT_MS, 'reading the pages for the baseline');
     const next = await buildSourceBundle(
       provider,
       fetcher,
@@ -733,10 +830,17 @@ async function checkProvider(
       response: run.response,
       bundle: run.bundle,
       extraction: { ...run.extraction, cards },
+      ...(run.dropped && { dropped }),
     };
     extractions.push(saved);
     await options.onExtracted?.(saved);
-    return outcome({ outcome: 're-extracted', reason, cards: cards.length });
+    return outcome({
+      outcome: 're-extracted',
+      reason,
+      cards: cards.length,
+      ...(askedAgain && { askedAgain: missing, ...(!run.dropped && { askFailed: true }) }),
+      ...(unexplained.length > 0 && { unexplained }),
+    });
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     if (options.apply) await markFailed(row.key, reason);
@@ -819,6 +923,41 @@ async function readWebTrac(
   } finally {
     stopTimer();
   }
+}
+
+/** This many failed checks in one run aren't just sites that can't be read (about 15 a night). */
+const OUTAGE_MIN_FAILED = 30;
+/** Nor are this many refused by the model's API, after its own retries, a passing hiccup. */
+const OUTAGE_MIN_REFUSED = 10;
+const REFUSED = /Claude API failed|CLAUDE_API_KEY/;
+/** One of these is enough: a rejected key or an unpaid bill refuses everything after it too. */
+const REJECTED = /CLAUDE_API_KEY|\b40[13]\b|authentication|credit balance|billing/i;
+
+/**
+ * Whether a run that may re-extract mostly failed to, or stopped being able to: a rejected key or an
+ * outage, which the run itself ends as a success (as it did every night from December 5 to 18,
+ * 2026). Either the model's API rejected the key, or it refused many providers, or many failed for
+ * whatever reason and nobody was re-extracted; the city's catalog, read without the model and without
+ * pages, doesn't count as a re-extraction. Returns the failures and the most common reason, or null.
+ */
+export function extractionOutage(
+  outcomes: Array<Pick<RefreshOutcome, 'outcome' | 'reason' | 'pages'>>
+): { failed: number; reason: string } | null {
+  const all = outcomes.filter((o) => o.outcome === 'failed');
+  const refused = all.filter((o) => REFUSED.test(o.reason ?? ''));
+  const none = !outcomes.some((o) => o.outcome === 're-extracted' && o.pages > 0);
+  const failed =
+    none && all.length >= OUTAGE_MIN_FAILED
+      ? all
+      : refused.length >= OUTAGE_MIN_REFUSED || refused.some((o) => REJECTED.test(o.reason ?? ''))
+        ? refused
+        : null;
+  if (!failed) return null;
+  const reasons = new Map<string, number>();
+  for (const { reason } of failed)
+    reasons.set(reason ?? 'unknown', (reasons.get(reason ?? 'unknown') ?? 0) + 1);
+  const [[reason]] = [...reasons].sort((a, b) => b[1] - a[1]);
+  return { failed: failed.length, reason };
 }
 
 export async function refreshCamps(options: RefreshOptions): Promise<RefreshResult> {

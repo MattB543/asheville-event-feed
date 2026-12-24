@@ -145,7 +145,7 @@ const searchProperties = {
   ),
   registration: nullableEnum(
     ['open', 'soon', 'not_announced', 'full'],
-    "The directory's registration status: open (includes openings already passed), soon (any audience's opening within 14 days), not_announced, full (waitlist, full or closed). null: any."
+    "The directory's registration status: open (includes openings already passed), soon (opens within 14 days for the public, members or returning campers), not_announced, full (waitlist, full or closed). null: any."
   ),
   registrationOpens: nullableObject(
     {
@@ -158,7 +158,7 @@ const searchProperties = {
         type: ['string', 'null'],
         enum: ['public', 'any', null],
         description:
-          'public (default): public or lottery openings; any: members, returning campers and others too.',
+          'public (default): public or lottery openings; any: members and returning campers too.',
       },
     },
     'A 2027-summer registration opening dated in this window. A month-only date overlapping it is a possible match. null: none.'

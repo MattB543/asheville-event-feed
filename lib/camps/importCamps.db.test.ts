@@ -129,11 +129,11 @@ describe('a camp missing from new extractions', () => {
     expect((await live()).names).toEqual(['Hiking Camp', 'Kayak Camp']);
   });
 
-  it('is still owed a second look when the model could not be asked', async () => {
-    await round(8, ['Hiking Camp']);
+  it('stays, with no more paid second looks, when the model could not be asked', async () => {
+    await round(8, ['Hiking Camp'], null);
     await round(15, ['Hiking Camp'], null);
     const kayak = (await db.select().from(camps)).find((row) => row.name === 'Kayak Camp');
-    expect(kayak?.missedAt).toEqual(new Date(Date.UTC(2027, 0, 15)));
+    expect(kayak?.missedAt).toEqual(new Date(Date.UTC(2027, 0, 8)));
     expect((await live()).names).toEqual(['Hiking Camp', 'Kayak Camp']);
   });
 

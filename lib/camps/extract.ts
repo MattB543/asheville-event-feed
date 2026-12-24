@@ -12,10 +12,10 @@ import {
   nearlySameName,
   slugPart,
   type CampCard,
-  type Milestone,
   type Provider,
   type ProviderExtraction,
 } from './contract';
+import { opensAfterStart } from './display';
 import { EXTRACTION_SCHEMA } from './extractionSchema';
 import { getTodayStringEastern } from '@/lib/utils/timezone';
 import { FetchPageError, isGone, isHttpUrl, type PageTextFetcher } from './fetchPageText';
@@ -387,7 +387,7 @@ export function extractionInput(
 ${missing.map((name) => `- ${name}`).join('\n')}
 Give the whole answer again: every program's card, not only these. Search the web for each program above by name, one search each when the pages don't show it, before deciding. Then account for every one of them, using exactly the name given here, in one of these ways:
 - It still belongs in the directory: return its card. Its 2026 facts are enough when nothing about 2027 is posted, and missing dates or prices are no reason to leave it out.
-- You know it doesn't belong: list it in "excluded" with what you know: the provider ended it or left it out of its 2027 list, it is the same program as another card (say which), or a rule for what counts as a camp rules it out.
+- You know it doesn't belong: list it in "excluded" with a reason that begins "Gone:" and says what you know: the provider ended it or left it out of its 2027 list, it is the same program as another card (say which), or a rule for what counts as a camp rules it out.
 - You searched and still can't tell: list it in "excluded" with a reason that begins "Not found:".`
     );
   }
@@ -458,8 +458,8 @@ export async function extractProvider(
   throw lastError;
 }
 
-/** How the model says it couldn't settle a program it was asked about: no ground to drop it. */
-const NOT_FOUND = /^\W*not found\b/i;
+/** How the model is asked to say it knows a program is gone. Any other reason is no ground to drop it. */
+const GONE = /^\W*gone\b/i;
 
 /** The programs an extraction has no card for, whatever it says about them. */
 export function withoutCard(programs: string[], extraction: ProviderExtraction): string[] {
@@ -472,7 +472,7 @@ export function withoutCard(programs: string[], extraction: ProviderExtraction):
  * name. Claude sometimes stops early and returns a few of a provider's programs, or none, from
  * the same pages that gave it all of them a minute before (2026-12-19: 109 live camps of 41
  * providers left out in one night), or excludes one only because it didn't come across it. So a
- * program counts as `dropped` only when the second reply excludes it, saying why. Medium effort:
+ * program counts as `dropped` only when the second reply excludes it as "Gone:". Medium effort:
  * on 8 providers low brought back 37 of 84 missing programs, medium 66 (2026-12-21).
  *
  * A second call that fails or times out changes nothing: the first reply stands, nothing dropped.
@@ -489,7 +489,7 @@ export async function askAboutMissing(
     const combined = combineRuns(run, again, [...missing, ...(options.existingPrograms ?? [])]);
     const excluded = new Set(
       again.extraction.excluded
-        .filter((entry) => entry.reason.trim() && !NOT_FOUND.test(entry.reason))
+        .filter((entry) => GONE.test(entry.reason))
         .map((entry) => slugPart(entry.name))
     );
     return {
@@ -508,32 +508,40 @@ export async function askAboutMissing(
   }
 }
 
+/** One name is the other's words and more ("Summer Kayak Camp", "Kayak Camp"), or a typo of it. */
+function readsLike(a: string, b: string): boolean {
+  const [x, y] = [slugPart(a).split('-'), slugPart(b).split('-')];
+  const [fewer, more] = x.length <= y.length ? [x, y] : [y, x];
+  return nearlySameName(a, b) || fewer.every((word) => more.includes(word));
+}
+
 /**
- * Two replies about the same pages as one: the second, plus the first's cards for `programs` we know
- * that the second lacks. A known program either reply has a card for is kept, even when the second
- * excludes it. A new program counts only when the second has it too: one that only the first has is
- * often a known program under a slightly different name, which would be listed twice. A second reply
- * with no cards at all adds only its exclusions.
+ * Two replies about the same pages as one: the first, plus the cards only the second has. A card of
+ * the first keeps its facts, since the second was asked about other programs and can be thinner on
+ * this one. A program either has a card for is kept, even when the other excludes it. The one card left
+ * out: a name not among `programs`, which one reply has, that reads like a card only the other has. It
+ * is that program misnamed, and would be listed twice.
  */
 export function combineRuns(
   first: ExtractionRun,
   second: ExtractionRun,
   programs: string[]
 ): ExtractionRun {
-  const [base, other] = second.extraction.cards.length === 0 ? [first, second] : [second, first];
+  const base = first.extraction.cards.length === 0 ? second : first;
   const known = new Set(programs.map(slugPart));
-  const carded = new Set(base.extraction.cards.map((card) => slugPart(card.name)));
-  // A new name in the base one typo from this program: importCamps gives it the program's own name
-  const misspelled = (program: string) =>
-    base.extraction.cards.some(
-      (card) => !known.has(slugPart(card.name)) && nearlySameName(card.name, program)
-    );
+  const onlyIn = (run: ExtractionRun, other: ExtractionRun) => {
+    const others = new Set(other.extraction.cards.map((card) => slugPart(card.name)));
+    return run.extraction.cards.filter((card) => !others.has(slugPart(card.name)));
+  };
+  const misnamed = (card: CampCard, others: CampCard[]) =>
+    !known.has(slugPart(card.name)) && others.some((other) => readsLike(card.name, other.name));
+  const onlyFirst = onlyIn(first, second);
+  const added = onlyIn(second, first).filter((card) => !misnamed(card, onlyFirst));
   const cards = [
-    ...base.extraction.cards,
-    ...other.extraction.cards.filter((card) => {
-      const name = slugPart(card.name);
-      return known.has(name) && !carded.has(name) && !misspelled(card.name);
-    }),
+    ...first.extraction.cards.filter(
+      (card) => !(onlyFirst.includes(card) && misnamed(card, added))
+    ),
+    ...added,
   ];
   const listed = new Set(cards.map((card) => slugPart(card.name)));
   const excluded = [...second.extraction.excluded, ...first.extraction.excluded].filter((entry) => {
@@ -589,15 +597,6 @@ function checkCard(card: CampCard): CampCard {
     confidence: card.confidence === 'high' ? 'medium' : card.confidence,
     review_notes: card.review_notes ? `${card.review_notes} ${note}` : note,
   };
-}
-
-/** Opens after the first day of the camp it's for; false when that day isn't known. */
-export function opensAfterStart(milestone: Milestone, card: CampCard): boolean {
-  if (milestone.kind !== 'opens' || !isCalendarDate(milestone.date)) return false;
-  return [card.season, ...card.sessions].some(
-    ({ year, start }) =>
-      year === milestone.year && start !== null && isCalendarDate(start) && milestone.date > start
-  );
 }
 
 function cardProblems(card: CampCard): string[] {

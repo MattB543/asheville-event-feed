@@ -72,14 +72,13 @@ import { campProviders, camps } from '@/lib/db/schema';
 import { getTodayStringEastern } from '@/lib/utils/timezone';
 import geocodeCacheFile from '@/data/camps/geocode-cache.json';
 import providersFile from '@/data/camps/providers.json';
-import { campKeyFor, type CampCard, type Provider } from './contract';
-import { currentAvailability, TARGET_SEASON } from './display';
+import { campKeyFor, misspelledNames, type CampCard, type Provider } from './contract';
+import { currentAvailability, opensAfterStart, TARGET_SEASON } from './display';
 import {
   EXTRACTION_FINGERPRINT,
   askAboutMissing,
   buildSourceBundle,
   extractProvider,
-  opensAfterStart,
   withoutCard,
   type SavedExtraction,
   type SourceBundle,
@@ -168,6 +167,8 @@ export interface RefreshOutcome {
   cards?: number;
   /** Live programs the first reply had no card for, so the model was asked again. */
   askedAgain?: string[];
+  /** That second question got no answer: the first reply stands, and nothing was dropped. */
+  askFailed?: true;
   /** Live programs with neither a card nor a confirmed reason in the end: they stay listed. */
   unexplained?: string[];
 }
@@ -614,8 +615,12 @@ export function outdatedReason(cards: CampCard[], lines: FactLine[], today: stri
     (card) =>
       !currentAvailability(card) &&
       !card.registration.some(
-        ({ kind, year, audience, date }) =>
-          kind === 'opens' && year === TARGET_SEASON && audience !== 'other' && date <= today
+        ({ kind, year, audience, certainty, date }) =>
+          kind === 'opens' &&
+          year === TARGET_SEASON &&
+          certainty === 'announced' &&
+          (audience === 'public' || audience === 'lottery') &&
+          date <= today
       )
   );
   const line = silent && lines.find(({ text }) => saysOpen(text));
@@ -657,7 +662,10 @@ async function checkProvider(
   const started = Date.now();
   let pages = 0;
   const outcome = (
-    result: Pick<RefreshOutcome, 'outcome' | 'reason' | 'cards' | 'askedAgain' | 'unexplained'>
+    result: Pick<
+      RefreshOutcome,
+      'outcome' | 'reason' | 'cards' | 'askedAgain' | 'askFailed' | 'unexplained'
+    >
   ): RefreshOutcome => ({ key: row.key, hot, pages, ms: Date.now() - started, ...result });
   // One signal for all of this provider's work: a timeout stops its page reads and model calls,
   // retries included. No disk cache: a refresh must read the pages as they are now.
@@ -692,9 +700,8 @@ async function checkProvider(
       !baseline && 'no page lines stored yet',
       row.extractionFingerprint !== EXTRACTION_FINGERPRINT &&
         outdatedReason(shown, first.bundle.lines, today),
-      // The second look at a program left out once. One look that asked: a program it
-      // couldn't settle waits for the pages to change, or its provider would be re-extracted at
-      // every check
+      // The second look at a program left out once. Only one: a program it couldn't settle waits
+      // for the pages to change, or its provider would be re-extracted at every check
       [...stored.camps.values()].some((camp) => camp.current && camp.secondLook && !camp.hidden) &&
         'a program was missing from the last extraction',
     ].filter((reason): reason is string => !!reason);
@@ -770,9 +777,14 @@ async function checkProvider(
     const unexplained = withoutCard(live, run.extraction).filter((name) => !dropped.includes(name));
     // A registration date whose page went unread this time isn't dropped on the model's silence
     const unreadUrls = new Set(second.failed);
-    const cards = run.extraction.cards.map((card) =>
-      keepUnreadDates(stored.camps.get(campKeyFor(row.key, card.name))?.card, card, unreadUrls)
+    const typos = misspelledNames(
+      run.extraction.cards,
+      [...stored.camps.values()].map((camp) => camp.card)
     );
+    const cards = run.extraction.cards.map((card) => {
+      const name = typos.get(card.name) ?? card.name;
+      return keepUnreadDates(stored.camps.get(campKeyFor(row.key, name))?.card, card, unreadUrls);
+    });
 
     // Store the lines of what the next check will read: the registration pages of the cards as
     // they'll stand after the import (the first of two with one name; Matt's fixes applied; hidden
@@ -826,7 +838,7 @@ async function checkProvider(
       outcome: 're-extracted',
       reason,
       cards: cards.length,
-      ...(askedAgain && { askedAgain: missing }),
+      ...(askedAgain && { askedAgain: missing, ...(!run.dropped && { askFailed: true }) }),
       ...(unexplained.length > 0 && { unexplained }),
     });
   } catch (error) {
@@ -918,13 +930,15 @@ const OUTAGE_MIN_FAILED = 30;
 /** Nor are this many refused by the model's API, after its own retries, a passing hiccup. */
 const OUTAGE_MIN_REFUSED = 10;
 const REFUSED = /Claude API failed|CLAUDE_API_KEY/;
+/** One of these is enough: a rejected key or an unpaid bill refuses everything after it too. */
+const REJECTED = /CLAUDE_API_KEY|\b40[13]\b|authentication|credit balance|billing/i;
 
 /**
  * Whether a run that may re-extract mostly failed to, or stopped being able to: a rejected key or an
  * outage, which the run itself ends as a success (as it did every night from December 5 to 18,
- * 2026). Either the model's API refused many providers, or many failed for whatever reason and
- * nobody was re-extracted; the city's catalog, read without the model and without pages, doesn't
- * count as a re-extraction. Returns the failures and the most common reason, or null.
+ * 2026). Either the model's API rejected the key, or it refused many providers, or many failed for
+ * whatever reason and nobody was re-extracted; the city's catalog, read without the model and without
+ * pages, doesn't count as a re-extraction. Returns the failures and the most common reason, or null.
  */
 export function extractionOutage(
   outcomes: Array<Pick<RefreshOutcome, 'outcome' | 'reason' | 'pages'>>
@@ -935,7 +949,7 @@ export function extractionOutage(
   const failed =
     none && all.length >= OUTAGE_MIN_FAILED
       ? all
-      : refused.length >= OUTAGE_MIN_REFUSED
+      : refused.length >= OUTAGE_MIN_REFUSED || refused.some((o) => REJECTED.test(o.reason ?? ''))
         ? refused
         : null;
   if (!failed) return null;

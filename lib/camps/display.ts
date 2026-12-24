@@ -15,6 +15,7 @@ import type {
   CampCard,
   GradeRange,
   Hours,
+  Milestone,
   MilestoneKind,
   PriceTier,
   PriceUnit,
@@ -58,10 +59,33 @@ function cleanHours<H extends Hours>(hours: H | null): H | null {
   return hours && { ...hours, start: validTime(hours.start), end: validTime(hours.end) };
 }
 
+/** Opens after the first day of the camp it's for; false when that day isn't known. */
+export function opensAfterStart(
+  milestone: Milestone,
+  card: Pick<CampCard, 'season' | 'sessions'>
+): boolean {
+  if (milestone.kind !== 'opens' || !validDate(milestone.date)) return false;
+  return [card.season, ...card.sessions].some(
+    ({ year, start }) => year === milestone.year && !!validDate(start) && milestone.date > start!
+  );
+}
+
+/** "Tuition due in full", "nonrefundable deposits due": when to pay, not when to sign up. */
+export function isPaymentDate({ kind, text }: Pick<Milestone, 'kind' | 'text'>): boolean {
+  return (
+    kind === 'deadline' &&
+    /\b(?:deposits?|tuition|payments?|balance|fees?)\b/i.test(text) &&
+    /\b(?:due|submit|pay|deadline)\b/i.test(text) &&
+    !/\b(?:regist|enroll|appl)/i.test(text)
+  );
+}
+
 /**
  * The card with every malformed date or time treated as unknown, so one bad value can't take down
  * the directory, a camp page or a calendar: a registration date or a session with a bad date is
  * left out, and a bad season date or time becomes null (a datetime without its time is a date).
+ * Two kinds of registration date the AI no longer returns are left out of older cards here: one that
+ * opens after its camp starts (read into the wrong year) and one for paying.
  * Every well-formed time stays, an early-morning one too: "00:59" is an 11:59 PM Central
  * deadline in Eastern time, and a time the extraction doubts is in its review notes.
  */
@@ -93,7 +117,8 @@ export function cleanCard(card: CampCard): CampCard {
       ];
     }),
     registration: card.registration.flatMap((milestone) => {
-      if (!validDate(milestone.date)) return [];
+      if (!validDate(milestone.date) || isPaymentDate(milestone)) return [];
+      if (opensAfterStart(milestone, card)) return [];
       const time = validTime(milestone.time);
       const precision =
         milestone.precision === 'datetime' && !time ? ('date' as const) : milestone.precision;
@@ -480,6 +505,17 @@ export function byMilestoneDate(a: CampListMilestone, b: CampListMilestone): num
  * said it's still open) is matched by "Open or opened": the card itself says which. 'later' (opens
  * in more than 14 days) has no filter of its own.
  */
+/** One sentence that says 2027 is open; "2026 is open. Check back in January 2027" has none. */
+const saysTargetOpen = (text: string) =>
+  text
+    .split(/[.!?\n]+/)
+    .some(
+      (sentence) =>
+        sentence.includes(String(TARGET_SEASON)) &&
+        /\b(?:open|enroll|regist|accept|availab|book)/i.test(sentence) &&
+        !/\b(?:opens|will|soon|coming|check back)\b/i.test(sentence)
+    );
+
 /**
  * What the camp says about 2027's places. A card still on 2026 describes 2026's, which says nothing
  * about 2027, unless it says 2027 is open: "Now enrolling for summer 2027" often comes before the
@@ -487,8 +523,7 @@ export function byMilestoneDate(a: CampListMilestone, b: CampListMilestone): num
  */
 export function currentAvailability(card: Pick<CampListCard, 'season' | 'availability'>) {
   const { season, availability } = card;
-  const openEarly =
-    availability?.status === 'available' && availability.text.includes(String(TARGET_SEASON));
+  const openEarly = availability?.status === 'available' && saysTargetOpen(availability.text);
   return season.year === TARGET_SEASON || openEarly ? availability : null;
 }
 

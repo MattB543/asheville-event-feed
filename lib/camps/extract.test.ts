@@ -32,7 +32,7 @@ const extraction = (
   provider_name: 'SOAR',
   website_url: null,
   notes: null,
-  excluded: excluded.map((name) => ({ name, reason: 'no longer offered' })),
+  excluded: excluded.map((name) => ({ name, reason: 'Gone: no longer offered' })),
   cards: cards.map((name) => card(name, description)),
 });
 const response = (text = ''): ResponsesResult => ({
@@ -73,32 +73,46 @@ describe('extractionInput', () => {
 });
 
 describe('combineRuns', () => {
-  it('takes a known program from whichever reply has it, the second first', () => {
+  it("takes a program from whichever reply has it, and the first reply's facts for both", () => {
     const combined = combineRuns(
       run(extraction(['A', 'B', 'C'], [], 'first')),
       run(extraction(['C', 'D'], [], 'second')),
       ['A', 'B', 'C', 'D']
     );
-    expect(names(combined)).toEqual(['C', 'D', 'A', 'B']);
-    expect(combined.extraction.cards[0].description).toBe('second');
+    expect(names(combined)).toEqual(['A', 'B', 'C', 'D']);
+    expect(combined.extraction.cards.map((c) => c.description)).toEqual([
+      'first',
+      'first',
+      'first',
+      'second',
+    ]);
   });
 
-  it('takes no new program from the first reply alone: it may be a known one misnamed', () => {
+  it('leaves out a new name that is really a known program the other reply has', () => {
     const combined = combineRuns(
       run(extraction(['A', 'Summer Kayak Camp', 'Brevvard Camp'])),
       run(extraction(['Kayak Camp', 'Brevard Camp', 'Pottery Camp'])),
       ['A', 'Kayak Camp', 'Brevard Camp']
     );
-    expect(names(combined)).toEqual(['Kayak Camp', 'Brevard Camp', 'Pottery Camp', 'A']);
+    expect(names(combined)).toEqual(['A', 'Kayak Camp', 'Brevard Camp', 'Pottery Camp']);
   });
 
-  it('leaves a program out when the second reply misspells it, for the import to put right', () => {
+  it('keeps a new program only the first reply has', () => {
+    const combined = combineRuns(
+      run(extraction(['Junior Camp', 'Pottery Camp'])),
+      run(extraction(['Senior Camp'])),
+      ['Junior Camp', 'Senior Camp']
+    );
+    expect(names(combined)).toEqual(['Junior Camp', 'Pottery Camp', 'Senior Camp']);
+  });
+
+  it('lists a program once when the second reply misspells it', () => {
     const combined = combineRuns(
       run(extraction(['Brevard Distance Runners Camp'])),
       run(extraction(['Kayak Camp', 'Brevvard Distance Runners Camp'])),
       ['Brevard Distance Runners Camp', 'Kayak Camp']
     );
-    expect(names(combined)).toEqual(['Kayak Camp', 'Brevvard Distance Runners Camp']);
+    expect(names(combined)).toEqual(['Brevard Distance Runners Camp', 'Kayak Camp']);
   });
 
   it('keeps the whole first reply when the second has no cards', () => {
@@ -146,13 +160,19 @@ describe('askAboutMissing', () => {
     expect(combined.dropped).toEqual(['C']);
   });
 
-  it('drops only what the second reply excludes with a reason', async () => {
-    const again = extraction(['A'], ['B', 'C', 'D']);
-    again.excluded[1].reason = 'Not found: searched for it by name.';
-    again.excluded[2].reason = ' ';
+  it('drops only what the second reply says is gone, never what it is unsure of', async () => {
+    const reasons = [
+      'Gone: the 2027 list leaves it out.',
+      'Not found: searched for it by name.',
+      ' ',
+      'Could not find the program in the available pages',
+      'Program not found: web search failed',
+    ];
+    const again = extraction(['A'], ['B', 'C', 'D', 'E', 'F']);
+    again.excluded.forEach((entry, index) => (entry.reason = reasons[index]));
     model.mockResolvedValue(response(JSON.stringify(again)));
-    const first = run(extraction(['A'], ['E']));
-    expect((await ask(first, ['B', 'C', 'D', 'E'])).dropped).toEqual(['B']);
+    const first = run(extraction(['A'], ['G']));
+    expect((await ask(first, ['B', 'C', 'D', 'E', 'F', 'G'])).dropped).toEqual(['B']);
   });
 
   it('keeps a retired program that came back in the first reply', async () => {
@@ -164,7 +184,7 @@ describe('askAboutMissing', () => {
       '2026-12-21',
       { ...options, existingPrograms: ['A', 'B', 'Retired Camp'] }
     );
-    expect(names(combined)).toEqual(['A', 'B', 'Retired Camp']);
+    expect(names(combined)).toEqual(['A', 'Retired Camp', 'B']);
   });
 
   it('leaves the first reply as it is, nothing dropped, when the second call fails', async () => {

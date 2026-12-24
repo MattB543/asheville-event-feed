@@ -15,10 +15,11 @@
  *   The refresh re-extracts a provider with such a camp at its next check, changed pages or not,
  *   so the second look comes within a week. Importing the same extraction again changes nothing.
  * - Only a miss the extraction confirms (`dropped`) retires a camp. Any other stays, however often
- *   that happens; missed_at moves on only while the model hasn't been asked about it: the model sometimes stops early and leaves out most of a
- *   provider's programs, so the refresh asks it about each one (askAboutMissing). A file from
- *   scripts/camps/extract.ts, which doesn't ask, never retires one. The
- *   WebTrac catalog is read without a model, so there a program that's gone is gone.
+ *   that happens: the model sometimes stops early and leaves out most of a provider's programs, so
+ *   the refresh asks it about each one (askAboutMissing). missed_at stays at the first miss, so the
+ *   provider gets one second look, even when the model couldn't be asked, and not a paid one at every
+ *   check. A file from scripts/camps/extract.ts, which doesn't ask, never retires one. The WebTrac
+ *   catalog is read without a model, so there a program that's gone is gone.
  * - A new card whose name is one typo away from a program the extraction otherwise lacks
  *   ("Brevvard Distance Runners Camp") takes that program's name, and so its key, slug and saves:
  *   only when one word differs by one letter, both cards have the same camp page and type, and
@@ -43,7 +44,7 @@ import { campProviders, camps, campSites } from '@/lib/db/schema';
 import { campColumns, cardHash, effectiveCard, stableJson } from '@/lib/db/queries/camps';
 import {
   campKeyFor,
-  nearlySameName,
+  misspelledNames,
   needsReview,
   slugPart,
   type CampCard,
@@ -310,35 +311,14 @@ export async function importCamps(options: ImportOptions): Promise<ImportSummary
     const extractedAt = new Date(file.extractedAt);
     const seen = new Set<string>();
     const ownCamps = existing.camps.filter((row) => row.providerKey === provider.key);
-    const cardKeys = new Set(
-      file.extraction.cards.map((card) => campKeyFor(provider.key, card.name))
-    );
-    // Programs this extraction lacks, and cards it has under a name the provider never had
-    const lacking = ownCamps.filter((row) => !cardKeys.has(row.campKey));
-    const unknown = file.extraction.cards.filter(
-      (card) => !existingCamp.has(campKeyFor(provider.key, card.name))
+    const typos = misspelledNames(
+      file.extraction.cards,
+      ownCamps.map((row) => row.card)
     );
     for (const extracted of file.extraction.cards) {
-      // A new name one typo away from a program this extraction otherwise lacks is that program,
-      // when they are each other's only near match and share a camp page and type ("Baking Camp"
-      // and "Biking Camp" are one letter apart too, on different pages)
-      let card = extracted;
-      if (unknown.includes(card)) {
-        const near = lacking.filter(
-          (row) =>
-            nearlySameName(row.card.name, card.name) &&
-            row.card.type === card.type &&
-            !!card.camp_page_url &&
-            row.card.camp_page_url === card.camp_page_url
-        );
-        const rivals = unknown.filter(
-          (other) => near.length === 1 && nearlySameName(near[0].card.name, other.name)
-        );
-        if (near.length === 1 && rivals.length === 1) {
-          campPlan.renamed.push(`${provider.key}: "${card.name}" is "${near[0].card.name}"`);
-          card = { ...card, name: near[0].card.name };
-        }
-      }
+      const ownName = typos.get(extracted.name);
+      if (ownName) campPlan.renamed.push(`${provider.key}: "${extracted.name}" is "${ownName}"`);
+      const card = ownName ? { ...extracted, name: ownName } : extracted;
       const campKey = campKeyFor(provider.key, card.name);
       if (seen.has(campKey)) {
         campPlan.duplicates.push(`${campKey} ("${card.name}")`);
@@ -397,13 +377,11 @@ export async function importCamps(options: ImportOptions): Promise<ImportSummary
         campPlan.retired.push(row);
         continue;
       }
-      // Not asked (out of time, or the call failed): the refresh still owes it a second look
-      const missedAt = (file.dropped && row.missedAt) || extractedAt;
       campPlan.kept.push({
         campKey: row.campKey,
         providerKey: provider.key,
         at: extractedAt,
-        missedAt,
+        missedAt: row.missedAt ?? extractedAt,
       });
       after.set(row.campKey, { ...row, lastExtractedAt: extractedAt });
     }

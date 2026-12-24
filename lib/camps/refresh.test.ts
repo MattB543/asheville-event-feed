@@ -33,8 +33,14 @@ describe('extractionOutage', () => {
     expect(extractionOutage(night)).toEqual({ failed: 40, reason: 'Claude API failed: 401' });
   });
 
+  it('sees a rejected key on a night with little to re-extract', () => {
+    const night = [...failed(2), ...failed(12, 'no pages'), unchanged];
+    expect(extractionOutage(night)).toEqual({ failed: 2, reason: 'Claude API failed: 401' });
+  });
+
   it("isn't a few refusals, or just the usual unreadable sites", () => {
-    expect(extractionOutage([...failed(4), ...failed(40, 'no pages'), reExtracted])).toBeNull();
+    const busy = failed(4, 'Claude API failed: 529 overloaded');
+    expect(extractionOutage([...busy, ...failed(40, 'no pages'), reExtracted])).toBeNull();
     expect(extractionOutage([...failed(15, 'no pages'), unchanged])).toBeNull();
     expect(extractionOutage([])).toBeNull();
   });
@@ -50,7 +56,15 @@ describe('outdatedReason', () => {
       availability: null,
       ...over,
     }) as unknown as CampCard;
-  const opens = (date: string) => ({ kind: 'opens', year: 2027, date }) as Milestone;
+  const opens = (date: string, over: Partial<Milestone> = {}) =>
+    ({
+      kind: 'opens',
+      audience: 'public',
+      certainty: 'announced',
+      year: 2027,
+      date,
+      ...over,
+    }) as Milestone;
   const lines = (...texts: string[]) => texts.map((text) => ({ hash: text, text }));
 
   it('sees a page that says sign-up is open when a card does not', () => {
@@ -86,8 +100,12 @@ describe('outdatedReason', () => {
     const page = lines('registration is open!');
     expect(outdatedReason([says, opened], page, TODAY)).toBeNull();
     expect(outdatedReason([says, card()], page, TODAY)).not.toBeNull();
-    const scholarships = { ...opens('2026-11-01'), audience: 'other' } as Milestone;
-    for (const date of [opens('2027-01-12'), scholarships])
+    for (const date of [
+      opens('2027-01-12'),
+      opens('2026-11-01', { audience: 'other' }),
+      opens('2026-11-01', { audience: 'member' }),
+      opens('2026-12-01', { certainty: 'expected' }),
+    ])
       expect(outdatedReason([card({ registration: [date] })], page, TODAY)).not.toBeNull();
   });
 

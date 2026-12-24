@@ -59,15 +59,19 @@ function cleanHours<H extends Hours>(hours: H | null): H | null {
   return hours && { ...hours, start: validTime(hours.start), end: validTime(hours.end) };
 }
 
-/** Opens after the first day of the camp it's for; false when that day isn't known. */
+/**
+ * Opens after its camp's last session has started, which can't be right; false when no start is known.
+ * The first session isn't the limit: the city opens some camps' weeks one at a time.
+ */
 export function opensAfterStart(
   milestone: Milestone,
   card: Pick<CampCard, 'season' | 'sessions'>
 ): boolean {
   if (milestone.kind !== 'opens' || !validDate(milestone.date)) return false;
-  return [card.season, ...card.sessions].some(
-    ({ year, start }) => year === milestone.year && !!validDate(start) && milestone.date > start!
+  const starts = [card.season, ...card.sessions].flatMap(({ year, start }) =>
+    year === milestone.year && validDate(start) ? [start!] : []
   );
+  return starts.length > 0 && starts.every((start) => milestone.date > start);
 }
 
 /** "Tuition due in full", "nonrefundable deposits due": when to pay, not when to sign up. */
@@ -505,6 +509,10 @@ export function byMilestoneDate(a: CampListMilestone, b: CampListMilestone): num
  * said it's still open) is matched by "Open or opened": the card itself says which. 'later' (opens
  * in more than 14 days) has no filter of its own.
  */
+/** "Registration is now open", "Now enrolling", "Spaces are available"; not "opens" or "will open". */
+const OPEN_NOW =
+  /\b(?:is|are|now|already)\s+(?:(?:now|already|still)\s+)?(?:open|available|enrolling|registering|accepting|booking)\b|\b(?:registration|enrollment|has|have)\s*:?\s*open(?:ed)?\b/i;
+
 /** One sentence that says 2027 is open; "2026 is open. Check back in January 2027" has none. */
 const saysTargetOpen = (text: string) =>
   text
@@ -512,8 +520,8 @@ const saysTargetOpen = (text: string) =>
     .some(
       (sentence) =>
         sentence.includes(String(TARGET_SEASON)) &&
-        /\b(?:open|enroll|regist|accept|availab|book)/i.test(sentence) &&
-        !/\b(?:opens|will|soon|coming|check back)\b/i.test(sentence)
+        !sentence.includes(String(TARGET_SEASON - 1)) &&
+        OPEN_NOW.test(sentence)
     );
 
 /**

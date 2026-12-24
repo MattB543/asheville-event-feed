@@ -96,6 +96,7 @@ export interface EventFilterParams {
   // Settings
   useDefaultFilters?: boolean;
   showDailyEvents?: boolean;
+  minScore?: number;
 }
 
 export interface EventQueryResult {
@@ -343,6 +344,8 @@ export async function queryFilteredEvents(params: EventFilterParams): Promise<Ev
   }
 
   // Daily events filter
+  if (params.minScore !== undefined) conditions.push(gte(events.score, params.minScore));
+
   if (params.showDailyEvents === false) {
     conditions.push(or(isNull(events.recurringType), sql`${events.recurringType} != 'daily'`)!);
   }

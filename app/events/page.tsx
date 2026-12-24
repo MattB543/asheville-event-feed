@@ -8,6 +8,8 @@ import {
   type DbEvent,
   type EventMetadata,
 } from '@/lib/db/queries/events';
+import type { FirstEvent } from '@/components/FirstEvents';
+import { getFirstDays } from '@/lib/events/firstDays';
 import { SITE_OPEN_GRAPH, SITE_URL } from '@/lib/seo/site';
 
 const pageUrl = `${SITE_URL}/events`;
@@ -75,6 +77,7 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
 
   let initialEvents: DbEvent[] = [];
   let initialTotalCount = 0;
+  let firstEvents: FirstEvent[] = [];
   let metadata: EventMetadata = {
     availableTags: [],
     availableLocations: [],
@@ -83,10 +86,12 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
 
   try {
     // Fetch first page and metadata in parallel
-    const [firstPageResult, metadataResult] = await Promise.all([
+    const [firstPageResult, metadataResult, firstDays] = await Promise.all([
       getFirstPageEvents(),
       getCachedMetadata(),
+      getFirstDays(),
     ]);
+    firstEvents = firstDays;
     initialEvents = firstPageResult.events;
     initialTotalCount = firstPageResult.totalCount;
     metadata = metadataResult;
@@ -105,6 +110,7 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
       initialTotalCount={initialTotalCount}
       metadata={metadata}
       top30Events={{ overall: [], weird: [], social: [] }}
+      firstEvents={firstEvents}
     />
   );
 }

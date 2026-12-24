@@ -14,7 +14,8 @@ import ActiveFilters, { type ActiveFilter } from './ActiveFilters';
 import { parse, isValid } from 'date-fns';
 import dynamic from 'next/dynamic';
 import { EventFeedSkeleton, EventListSkeleton } from './EventCardSkeleton';
-import FirstEvents from './FirstEvents';
+import FirstEvents, { type FirstEvent } from './FirstEvents';
+import { getEventScoreTier } from '@/lib/events/scoreTier';
 import {
   useEventQuery,
   useInfiniteScrollTrigger,
@@ -176,6 +177,8 @@ interface EventFeedProps {
   initialMetadata?: EventMetadata;
   activeTab?: 'all' | 'top30' | 'yourList';
   top30Events?: Top30EventsByCategory;
+  /** What the feed shows until the app starts (lib/events/firstDays.ts) */
+  firstEvents?: FirstEvent[];
 }
 
 // Tag filter state for include/exclude tri-state filtering
@@ -203,17 +206,6 @@ function createFingerprintKey(title: string, organizer: string | null | undefine
   const normalizedTitle = title.toLowerCase().trim();
   const normalizedOrganizer = (organizer || '').toLowerCase().trim();
   return `${normalizedTitle}|||${normalizedOrganizer}`;
-}
-
-// Score tier for filtering events by quality
-export type ScoreTier = 'hidden' | 'quality' | 'outstanding';
-
-// Get the score tier for an event based on its score
-function getEventScoreTier(score: number | null | undefined): ScoreTier {
-  if (score === null || score === undefined) return 'hidden'; // null excluded from top events
-  if (score <= 14) return 'hidden'; // Common: 0-14
-  if (score <= 18) return 'quality'; // Quality: 15-18
-  return 'outstanding'; // Outstanding: 19+
 }
 
 function getStorageItem<T>(key: string, defaultValue: T): T {
@@ -438,6 +430,7 @@ export default function EventFeed({
   initialMetadata,
   activeTab = 'all',
   top30Events: initialTop30Events,
+  firstEvents = [],
 }: EventFeedProps) {
   const { showToast } = useToast();
   const { user, isLoading: authLoading } = useAuth();
@@ -1769,12 +1762,16 @@ export default function EventFeed({
   if (!isLoaded) {
     if (activeTab === 'yourList') return <EventFeedSkeleton />;
     const ranked = activeTab === 'top30';
-    const firstEvents = ranked
-      ? mergeTop30CategoryEvents(initialTop30Events?.overall ?? [])
-      : (initialEvents ?? []).filter((event) => getEventScoreTier(event.score) !== 'hidden');
     return (
       <FirstEvents
-        events={firstEvents.slice(0, 30)}
+        events={
+          ranked
+            ? mergeTop30CategoryEvents(initialTop30Events?.overall ?? []).slice(
+                0,
+                TOP30_VISIBLE_LIMIT
+              )
+            : firstEvents
+        }
         ranked={ranked}
         isCompact={({ score }) => !ranked && getEventScoreTier(score) === 'quality'}
         filtered={hasUrlFilters || hasLocalStorageFilters || top30Category !== 'overall'}

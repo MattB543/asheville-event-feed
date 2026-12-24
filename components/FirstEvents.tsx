@@ -5,7 +5,7 @@ import { generateEventSlug } from '@/lib/utils/slugify';
 import { formatDateEastern, getDateStringEastern } from '@/lib/utils/timezone';
 import { venueLine } from '@/lib/utils/venueName';
 
-interface FirstEvent {
+export interface FirstEvent {
   id: string;
   title: string;
   startDate: Date | string;
@@ -17,12 +17,12 @@ interface FirstEvent {
   score?: number | null;
 }
 
-// On the list, not on each of its 30 rows, to keep the page small
+// On the list, not on each of its rows, to keep the page small
 const LIST = 'divide-y divide-gray-300 dark:divide-gray-600 text-gray-600 dark:text-gray-400';
 
 /**
  * What /events and /events/top30 show until the app starts: a plain list of the feed's first
- * events, so the page's HTML has real links for search engines and AI assistants. Everyone gets
+ * events (the top events of three days, or the Top 30), so the page's HTML has real links for search engines and AI assistants. Everyone gets
  * the same list, so a visitor with filters sees the skeleton instead (lib/events/feedFiltered.ts).
  *
  * Every box has the height of the one EventFeed and EventCard draw in its place, so the feed

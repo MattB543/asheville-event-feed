@@ -5,6 +5,7 @@ import InfoBanner from '@/components/InfoBanner';
 import Header from '@/components/Header';
 import FooterCredit from '@/components/FooterCredit';
 import IntentLink from '@/components/IntentLink';
+import type { FirstEvent } from '@/components/FirstEvents';
 import {
   type DbEvent,
   type EventMetadata,
@@ -19,6 +20,8 @@ interface EventPageLayoutProps {
   initialTotalCount: number;
   metadata: EventMetadata;
   top30Events: Top30EventsByCategory;
+  /** /events only */
+  firstEvents?: FirstEvent[];
 }
 
 export default function EventPageLayout({
@@ -27,6 +30,7 @@ export default function EventPageLayout({
   initialTotalCount,
   metadata,
   top30Events,
+  firstEvents,
 }: EventPageLayoutProps) {
   return (
     <main className="min-h-screen flex flex-col bg-gray-50 dark:bg-gray-950">
@@ -57,6 +61,7 @@ export default function EventPageLayout({
             initialMetadata={metadata}
             activeTab={activeTab}
             top30Events={top30Events}
+            firstEvents={firstEvents}
           />
         </ErrorBoundary>
       </div>

@@ -6,7 +6,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { emailOffer } from '@/lib/config/env';
 import { nextIssueDate } from '@/lib/emails/picks';
-import { sendBroadcast } from '@/lib/emails/send';
+import { sendAlertEmail } from '@/lib/emails/send';
 import { thursdayEmail } from '@/lib/emails/templates';
 import { loadThursdayIssue, setDropped } from '@/lib/emails/thursday';
 import { withoutQueryValues } from '@/lib/posthog/server';
@@ -43,10 +43,7 @@ export async function POST(request: NextRequest) {
     }
     if (action === 'test') {
       if (!emailOffer().alerts) {
-        return NextResponse.json(
-          { error: 'Set POSTMARK_BROADCAST_STREAM and EMAIL_POSTAL_ADDRESS first.' },
-          { status: 409 }
-        );
+        return NextResponse.json({ error: 'Set EMAIL_POSTAL_ADDRESS first.' }, { status: 409 });
       }
       if (!user.email) return NextResponse.json({ error: 'No address on file' }, { status: 400 });
       const { picks } = await loadThursdayIssue(issue);
@@ -57,7 +54,7 @@ export async function POST(request: NextRequest) {
       // links change nothing
       const email = thursdayEmail(picks, 'test');
       const test = { ...email, subject: `[Test] ${email.subject}` };
-      const outcome = await sendBroadcast(user.email, test, 'test');
+      const outcome = await sendAlertEmail(user.email, test, 'test');
       if (outcome === 'sent') return NextResponse.json({ ok: true });
       return NextResponse.json(
         { error: 'Postmark didn’t take it. Check the stream’s name and your address.' },

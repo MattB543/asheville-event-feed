@@ -112,15 +112,33 @@ describe('pickThursday', () => {
       return { overall: [a, b, g], weird: [a, c, d, g], social: [b, c, e, f, g] };
     };
     const days = [day('Sun', SUN), day('Fri', FRI), day('Sat', SAT)];
-    const picked = titles({
-      overall: days.flatMap(({ overall }) => overall),
-      weird: days.flatMap(({ weird }) => weird),
-      social: days.flatMap(({ social }) => social),
-      goodAlone: new Set(),
-    });
-    expect(picked).toEqual(
-      ['Fri', 'Sat', 'Sun'].flatMap((name) => [...'abcdef'].map((letter) => `${name} ${letter}`))
+    const picks = pickThursday(
+      {
+        overall: days.flatMap(({ overall }) => overall),
+        weird: days.flatMap(({ weird }) => weird),
+        social: days.flatMap(({ social }) => social),
+        goodAlone: new Set(),
+      },
+      ISSUE,
+      NONE
     );
+    expect(picks.map(({ event: { title }, list }) => `${title} ${list}`)).toEqual(
+      ['Fri', 'Sat', 'Sun'].flatMap((name) => [
+        `${name} a overall`,
+        `${name} b overall`,
+        `${name} c weird`,
+        `${name} d weird`,
+        `${name} e social`,
+        `${name} f social`,
+      ])
+    );
+  });
+
+  it('shows the best of a list first, whichever starts first', () => {
+    const best = event('Best', { startDate: new Date('2027-01-09T02:00:00Z') });
+    const next = event('Next');
+    const weird = event('Weird', { startDate: new Date('2027-01-08T18:00:00Z') });
+    expect(titles(rankings([best, next], { weird: [weird] }))).toEqual(['Best', 'Next', 'Weird']);
   });
 
   it('has a run of several days only once, on its first', () => {
@@ -148,6 +166,15 @@ describe('pickThursday', () => {
     const chosen = new Set(events.slice(1).map(({ id }) => id));
     const picked = pickThursday(rankings([event('Newer'), ...events]), ISSUE, NONE, chosen);
     expect(picked.map((pick) => pick.event.title)).toEqual(['Event b', 'Event c', 'Event d']);
+  });
+
+  it('keeps an issue’s picks under the same lists on its second run', () => {
+    const [a, b, c, d, e, f, g] = [...'abcdefg'].map((name) => event(`Event ${name}`));
+    const lists = { weird: [a, c, d, e], social: [g, b, e, f] };
+    const first = pickThursday(rankings([a, b, c], lists), ISSUE, NONE);
+    const chosen = new Set(first.map((pick) => pick.event.id));
+    expect(first).toHaveLength(6);
+    expect(pickThursday(rankings([a, b, c], lists), ISSUE, NONE, chosen)).toEqual(first);
   });
 
   it('is nothing at all with fewer than three', () => {

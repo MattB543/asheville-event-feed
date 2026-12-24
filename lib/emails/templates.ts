@@ -9,7 +9,7 @@ import { DEFAULT_EVENT_IMAGE, nextImageSrc } from '@/lib/utils/eventImages';
 import { formatDateEastern, getDateStringEastern } from '@/lib/utils/timezone';
 import { generateEventUrl } from '@/lib/utils/slugify';
 import { venueLine } from '@/lib/utils/venueName';
-import { PICKS_PER_DAY, type ThursdayPick } from './picks';
+import { PICKS_PER_DAY, type PickList, type ThursdayPick } from './picks';
 
 export interface Email {
   subject: string;
@@ -104,6 +104,9 @@ function imageOf(event: EmailEvent): string {
 
 const heading = (text: string) =>
   `<tr><td style="padding: 24px 24px 8px;"><h2 style="margin: 0; color: #111827; font-size: 18px; line-height: 1.35;">${escapeHtml(text)}</h2></td></tr>`;
+
+const subheading = (text: string) =>
+  `<tr><td style="padding: 12px 24px 2px;"><h3 style="margin: 0; color: #b45309; font-size: 15px; line-height: 1.35;">${escapeHtml(text)}</h3></td></tr>`;
 
 const paragraphRow = (html: string) => `<tr><td style="padding: 0 24px;">${html}</td></tr>`;
 
@@ -233,6 +236,13 @@ function subjectFor({ thursday, sections, total, top30 }: EmailContents): string
   return `This week’s Top ${top30.length} in Asheville`;
 }
 
+/** What the email calls each ranking, over the picks from it. */
+const LIST_TITLES: Record<PickList, string> = {
+  overall: 'Top rated',
+  weird: 'Top AVL weird',
+  social: 'Top social',
+};
+
 /** The picks in order, by day. */
 function byDay(picks: ThursdayPick[]): ThursdayPick[][] {
   const days = new Map<string, ThursdayPick[]>();
@@ -285,7 +295,11 @@ export function digestEmail(contents: EmailContents, token: string): Email {
       const date = formatEasternDate(day[0].event.startDate);
       rows.push(heading(date));
       text.push(date.toUpperCase());
-      for (const { event, free, goodAlone } of day) {
+      for (const [i, { event, list, free, goodAlone }] of day.entries()) {
+        if (list !== day[i - 1]?.list) {
+          rows.push(subheading(LIST_TITLES[list]));
+          text.push(`${LIST_TITLES[list]}:`);
+        }
         const details = detailLine(event, free);
         const extra = goodAlone ? ['A good one to go to on your own'] : [];
         const about = blurb(event);

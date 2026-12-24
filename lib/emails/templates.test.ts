@@ -96,6 +96,7 @@ describe('the Thursday email', () => {
           title: `Day ${day} no. ${i}`,
           startDate: new Date(Date.UTC(2027, 0, day, 23)),
         }) as DbEvent,
+        list: (['overall', 'weird', 'social'] as const)[Math.floor(i / 2)],
         free: false,
         goodAlone: false,
       }))
@@ -117,6 +118,30 @@ describe('the Thursday email', () => {
     );
     expect(email(picks([8, 9], 6)).subject).toBe('Things to do on Fri, Sat, and Sun (Jan 8-9)');
     expect(email(picks([29, 30, 31 + 7], 6)).subject).toContain('(Jan 29-Feb 7)');
+  });
+
+  it('has a header over each list’s picks, every day', () => {
+    const { textBody, htmlBody } = email(picks([8, 9, 10], 6));
+    const lines = textBody
+      .split('\n')
+      .filter((line) => /^(?:Top .*:|.*DAY, JAN.*|Day \d.*)$/.test(line));
+    expect(lines.slice(0, 10)).toEqual([
+      'FRIDAY, JAN 8',
+      'Top rated:',
+      'Day 8 no. 0',
+      'Day 8 no. 1',
+      'Top AVL weird:',
+      'Day 8 no. 2',
+      'Day 8 no. 3',
+      'Top social:',
+      'Day 8 no. 4',
+      'Day 8 no. 5',
+    ]);
+    expect([...htmlBody.matchAll(/<h3 [^>]*>([^<]+)</g)].map(([, title]) => title)).toEqual(
+      [8, 9, 10].flatMap(() => ['Top rated', 'Top AVL weird', 'Top social'])
+    );
+    // A day without a list's picks doesn't have its header
+    expect(email(picks([8, 9], 4)).htmlBody).not.toContain('Top social');
   });
 
   it('puts what an event is about under the picture, and nothing when its listing doesn’t say', () => {

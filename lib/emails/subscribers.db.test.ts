@@ -62,7 +62,6 @@ async function alerts(email = 'pat@example.com') {
 beforeEach(async () => {
   process.env.POSTMARK_API_KEY = 'test-key';
   process.env.POSTMARK_FROM_EMAIL = 'hello@example.com';
-  process.env.POSTMARK_BROADCAST_STREAM = 'alerts';
   process.env.EMAIL_POSTAL_ADDRESS = '1 Example St, Asheville, NC';
   send.mockReset().mockResolvedValue('sent');
   lift.mockReset().mockResolvedValue(true);
@@ -359,7 +358,7 @@ describe('managing', () => {
     const [alert] = await db.select().from(emailAlerts);
     expect(Date.now() - alert.createdAt.getTime()).toBeLessThan(60_000);
     // Postmark keeps its own list of people who stopped
-    expect(lift).toHaveBeenCalledExactlyOnceWith('alerts', 'pat@example.com');
+    expect(lift).toHaveBeenCalledExactlyOnceWith('outbound', 'pat@example.com');
   });
 
   it('says when Postmark still refuses the address', async () => {

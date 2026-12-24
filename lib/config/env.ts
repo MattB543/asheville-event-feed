@@ -54,9 +54,10 @@ export const env = {
   get POSTMARK_FROM_EMAIL() {
     return process.env.POSTMARK_FROM_EMAIL;
   },
-  // Postmark's Broadcast stream for the email alerts (lib/emails). Empty: they're switched off
+  // Which Postmark stream carries the email alerts (lib/emails): the one every other email uses,
+  // unless they are given a Broadcast stream of their own
   get POSTMARK_BROADCAST_STREAM() {
-    return process.env.POSTMARK_BROADCAST_STREAM?.trim();
+    return process.env.POSTMARK_BROADCAST_STREAM?.trim() || 'outbound';
   },
   get THURSDAY_EMAIL_ENABLED() {
     return process.env.THURSDAY_EMAIL_ENABLED?.trim() === 'true';
@@ -133,11 +134,10 @@ export function isPostmarkEnabled(): boolean {
   return !!(env.POSTMARK_API_KEY && env.POSTMARK_FROM_EMAIL);
 }
 
-// Which email sign-ups are offered: neither until Postmark has a Broadcast stream for them and
-// there is a postal address for their footer, the Thursday email only once it is switched on too
+// Which email sign-ups are offered: neither until there is a postal address for their footer (set
+// it only once the tables exist), the Thursday email only once it is switched on too
 export function emailOffer(): { alerts: boolean; thursday: boolean } {
-  const alerts =
-    isPostmarkEnabled() && !!env.POSTMARK_BROADCAST_STREAM && !!env.EMAIL_POSTAL_ADDRESS;
+  const alerts = isPostmarkEnabled() && !!env.EMAIL_POSTAL_ADDRESS;
   return { alerts, thursday: alerts && env.THURSDAY_EMAIL_ENABLED };
 }
 

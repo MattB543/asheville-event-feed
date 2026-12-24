@@ -29,7 +29,6 @@ const confirm = (token: string) => act(token, 'confirm', { until: Date.now() });
 beforeEach(async () => {
   process.env.POSTMARK_API_KEY = 'test-key';
   process.env.POSTMARK_FROM_EMAIL = 'hello@example.com';
-  process.env.POSTMARK_BROADCAST_STREAM = 'alerts';
   process.env.EMAIL_POSTAL_ADDRESS = '1 Example St, Asheville, NC';
   process.env.THURSDAY_EMAIL_ENABLED = '';
   sendOnStream.mockReset().mockResolvedValue('sent');
@@ -53,13 +52,10 @@ describe('POST /api/emails/signup', () => {
     });
   });
 
-  it('is closed without a Broadcast stream or a postal address, and doesn’t take the Thursday email while it’s off', async () => {
+  it('is closed without a postal address, and doesn’t take the Thursday email while it’s off', async () => {
     expect((await signUp({ alerts: [{ kind: 'thursday' }] })).status).toBe(400);
     process.env.THURSDAY_EMAIL_ENABLED = 'true';
     expect((await signUp({ alerts: [{ kind: 'thursday' }] })).status).toBe(200);
-    process.env.POSTMARK_BROADCAST_STREAM = '';
-    expect((await signUp()).status).toBe(404);
-    process.env.POSTMARK_BROADCAST_STREAM = 'alerts';
     process.env.EMAIL_POSTAL_ADDRESS = '';
     expect((await signUp()).status).toBe(404);
   });

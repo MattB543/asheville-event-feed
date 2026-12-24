@@ -21,7 +21,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       success: true,
       skipped: true,
-      reason: 'POSTMARK_BROADCAST_STREAM and EMAIL_POSTAL_ADDRESS are not both set',
+      reason: 'EMAIL_POSTAL_ADDRESS is not set',
     });
   }
 

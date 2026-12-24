@@ -65,7 +65,8 @@ The account digest on `/profile` stays exactly as it is.
 
 - Thursday morning, Eastern. "6 things to do on Fri, Sat, and Sun" (Matt, 2026-12-23): for each day, the two
   best of each Top 30 list (overall, weird, meet people). One that is in already gives its place to the next in
-  that list. Say plainly when one suits going alone or is free.
+  that list. Each day shows them under three headers: "Top rated", "Top AVL weird" and "Top social" (Matt,
+  2026-12-24). Say plainly when one suits going alone or is free.
 - Only events we can stand behind: they have a known start time and a venue or street address, and nothing
   looks cancelled or sold out. One whose listing has no description shows without one, never with a guess. "Free" only when the listing itself says so
   (`parsePublicOfferPrice`).
@@ -77,11 +78,10 @@ The account digest on `/profile` stays exactly as it is.
 
 ## Sending
 
-- Postmark requires a **Broadcast** stream for this kind of mail; the transactional `outbound` stream
-  the site uses now is for account mail. New env var `POSTMARK_BROADCAST_STREAM`. Confirmation emails
-  stay on `outbound`.
-- **While that variable or `EMAIL_POSTAL_ADDRESS` is empty, nothing is offered and nothing is sent**: every sign-up box is hidden and
-  the job does nothing. So the code can go live before Matt sets Postmark up.
+- On Postmark's `outbound` stream, like every other email the site sends (2026-12-24). See "Postmark" below
+  for giving them a stream of their own.
+- **While `EMAIL_POSTAL_ADDRESS` is empty, nothing is offered and nothing is sent**: every sign-up box is
+  hidden and the job does nothing. So the code can go live before the tables exist.
 - One job, `/api/cron/email-alerts`, daily at 11:30 UTC, and again at 12:30 for anyone the first run didn't get
   to. It sends daily alerts, and on Thursdays the
   weekly ones and the Thursday email as one message per person. Recorded in
@@ -150,18 +150,20 @@ Known limits:
 
 ## Postmark
 
-What the code relies on, from Postmark's documentation (read 2026-12-23):
+What the code relies on, from Postmark's documentation (read 2026-12-23 and 24):
 
-- Bulk mail needs a Broadcast stream:
+- Postmark recommends a Broadcast stream for newsletters, to keep them apart from account mail. The pages read
+  don't say it is required:
   [transactional vs broadcast](https://postmarkapp.com/support/article/transactional-vs-broadcast),
   [can I send bulk emails](https://postmarkapp.com/support/article/can-i-send-bulk-emails),
   [best practices](https://postmarkapp.com/guides/best-practices-for-broadcast-sending).
-- By default a Broadcast stream adds Postmark's own unsubscribe link and headers. Using ours needs the stream
+- The `outbound` stream adds no unsubscribe link of its own and sends our `List-Unsubscribe` headers as they are.
+- **If the list grows enough to want its own stream**, set `POSTMARK_BROADCAST_STREAM` to its ID. By default a Broadcast stream adds Postmark's own unsubscribe link and headers. Using ours needs the stream
   set to **Custom** unsubscribe handling, which Postmark's support has to approve:
   [managing your own unsubscribe process](https://postmarkapp.com/support/article/managing-your-own-unsubscribe-process),
   [the List-Unsubscribe header](https://postmarkapp.com/support/article/1299-how-to-include-a-list-unsubscribe-header),
   [`UnsubscribeHandlingType`](https://postmarkapp.com/developer/api/message-streams-api).
-  **This has to be approved before `POSTMARK_BROADCAST_STREAM` is set**: until then every email would carry two
+  **This has to be approved before the variable is set**: until then every email would carry two
   unsubscribe links, and someone who used Postmark's would be marked `bounced` here on the next send.
 - An inactive recipient is error 406 on HTTP 422:
   [error codes](https://postmarkapp.com/developer/api/overview). Such an address is marked `bounced`.
@@ -175,8 +177,5 @@ What the code relies on, from Postmark's documentation (read 2026-12-23):
 
 1. Run `drizzle/0034_email_alerts.sql` on the live database (the file, not `drizzle-kit push`, which turns RLS
    off), then deploy. Nothing shows yet.
-2. In Postmark, add a Broadcast stream to the same server and ask support for Custom unsubscribe handling. **Wait
-   until they have approved it and the stream is set to Custom.**
-3. In Vercel, set `POSTMARK_BROADCAST_STREAM` (the stream's ID) and `EMAIL_POSTAL_ADDRESS`, and redeploy.
-   Both are needed: with either one empty everything stays off.
-4. Later, set `THURSDAY_EMAIL_ENABLED=true` and redeploy. Look at `/admin/emails` first and send yourself a test.
+2. In Vercel, set `EMAIL_POSTAL_ADDRESS` and redeploy. **Not before step 1**: it switches the sign-up boxes on.
+3. Later, set `THURSDAY_EMAIL_ENABLED=true` and redeploy. Look at `/admin/emails` first and send yourself a test.

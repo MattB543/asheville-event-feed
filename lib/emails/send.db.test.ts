@@ -95,7 +95,6 @@ async function list(title: string, overrides: Partial<typeof events.$inferInsert
 beforeEach(async () => {
   process.env.POSTMARK_API_KEY = 'test-key';
   process.env.POSTMARK_FROM_EMAIL = 'hello@example.com';
-  process.env.POSTMARK_BROADCAST_STREAM = 'alerts';
   process.env.EMAIL_POSTAL_ADDRESS = '1 Example St, Asheville, NC';
   process.env.THURSDAY_EMAIL_ENABLED = 'true';
   outbox.length = 0;
@@ -296,12 +295,9 @@ describe('the daily run', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it('does nothing at all without a Broadcast stream or a postal address', async () => {
+  it('does nothing at all without a postal address', async () => {
     await subscribe('pat@example.com', [TRIVIA]);
     await list('Quiz One');
-    process.env.POSTMARK_BROADCAST_STREAM = ' ';
-    expect(await run(WEDNESDAY)).toMatchObject({ due: 0 });
-    process.env.POSTMARK_BROADCAST_STREAM = 'alerts';
     process.env.EMAIL_POSTAL_ADDRESS = '';
     expect(await run(WEDNESDAY)).toMatchObject({ due: 0 });
     expect(post).not.toHaveBeenCalled();
@@ -560,9 +556,13 @@ describe('Thursday', () => {
       sent: 1,
     });
     expect(outbox.map(({ to }) => to)).toEqual(['first@example.com', 'second@example.com']);
-    const picks = outbox.map(({ text }) => text.slice(0, text.indexOf('Want more?')));
-    expect(picks[0]).toContain('THINGS TO DO');
-    expect(picks[1]).toBe(picks[0]);
+    // The same events, though the order follows the rankings
+    const picks = outbox.map(({ text }) => {
+      const issueText = text.slice(0, text.indexOf('Want more?'));
+      return names.filter((name) => issueText.includes(`\n${name}\n`));
+    });
+    expect(picks[0]).toHaveLength(6);
+    expect(picks[1]).toEqual(picks[0]);
     expect(await db.$count(seasonPicks)).toBe(6);
   });
 

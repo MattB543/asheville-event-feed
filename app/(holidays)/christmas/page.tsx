@@ -43,6 +43,7 @@ export function generateMetadata(): Metadata {
       siteName: 'AVL GO',
       type: 'website',
     },
+    twitter: { card: 'summary_large_image', title: `${title} ${year}`, description },
   };
 }
 

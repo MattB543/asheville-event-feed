@@ -10,12 +10,18 @@ import {
   queryPublishedPosterByExtractionId,
   type PosterFeedUpload,
 } from '@/lib/db/queries/posters';
+import { SITE_OPEN_GRAPH, SITE_URL } from '@/lib/seo/site';
 import { createClient } from '@/lib/supabase/server';
 
+const title = 'Community Posters';
+const description =
+  'Event posters and flyers photographed around Asheville, read by AI and added to the feed.';
+
 export const metadata: Metadata = {
-  title: 'Community Posters',
-  description:
-    'Event posters and flyers photographed around Asheville, read by AI and added to the feed.',
+  title,
+  description,
+  openGraph: { ...SITE_OPEN_GRAPH, url: `${SITE_URL}/posters`, title, description },
+  twitter: { card: 'summary_large_image', title, description, images: ['/avlgo-og.png'] },
 };
 
 // No caching: a moderator hiding or approving a poster should show up on the

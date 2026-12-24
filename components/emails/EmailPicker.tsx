@@ -7,6 +7,7 @@ import { TAG_CATEGORIES } from '@/lib/config/tagCategories';
 import {
   cleanFilters,
   MAX_ALERTS,
+  MAX_LIST,
   searchRequest,
   type AlertFilters,
   type AlertRequest,
@@ -75,10 +76,16 @@ export default function EmailPicker({ venues }: { venues: string[] }) {
       ...searches.filter((filters): filters is AlertFilters => filters !== null).map(searchRequest),
     ];
     return {
-      requests: alerts.slice(0, MAX_ALERTS),
+      requests: alerts,
       rejected: typed.filter((search) => !cleanFilters({ search })),
     };
   }, [thursday, top30, tags, words, places]);
+  const tooMany =
+    tags.length > MAX_LIST
+      ? `That’s more than ${MAX_LIST} kinds of events. Take a few off to go on.`
+      : requests.length > MAX_ALERTS
+        ? `That’s more than ${MAX_ALERTS} alerts, the most one address can have. Take a few off to go on.`
+        : null;
 
   return (
     // ph-no-capture: what someone picks or types here stays out of what PostHog records
@@ -197,7 +204,11 @@ export default function EmailPicker({ venues }: { venues: string[] }) {
         <h2 id="emails-signup" className={`mb-3 ${heading}`}>
           Your emails
         </h2>
-        {requests.length > 0 ? (
+        {tooMany ? (
+          <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+            {tooMany}
+          </p>
+        ) : requests.length > 0 ? (
           <EmailSignup requests={requests} place="emails" />
         ) : (
           <p className="text-sm text-gray-600 dark:text-gray-400">

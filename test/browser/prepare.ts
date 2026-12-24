@@ -98,7 +98,7 @@ async function prepare() {
   rmSync('.next/cache/fetch-cache', { recursive: true, force: true });
   rmSync(TEST_OUTBOX_DIR, { recursive: true, force: true });
   await setup();
-  await db.execute(sql`TRUNCATE events, groups, email_subscribers CASCADE`);
+  await db.execute(sql`TRUNCATE events, groups, email_subscribers, email_signups CASCADE`);
   await db.insert(events).values(
     SAMPLE_EVENTS.map((event, i) => ({
       id: event.id,

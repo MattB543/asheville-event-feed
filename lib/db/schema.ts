@@ -1072,7 +1072,7 @@ export const foodTruckLogos = pgTable(
 );
 
 // Email alerts anyone can sign up for with just an address (drizzle/0034, lib/emails). One row
-// per address; nothing goes to it until its owner taps the link in the confirmation email.
+// per address; nothing goes to it until its owner confirms from the link in the first email.
 export const emailSubscribers = pgTable(
   'email_subscribers',
   {
@@ -1082,8 +1082,6 @@ export const emailSubscribers = pgTable(
     status: text('status').default('pending').notNull(),
     token: text('token').notNull(), // The private link in every email: /emails/manage?t=<token>
     signedUpOn: text('signed_up_on').notNull(), // SignupPlace in lib/emails/filters.ts
-    confirmSends: integer('confirm_sends').default(0).notNull(), // Confirmation emails on confirmSentOn
-    confirmSentOn: date('confirm_sent_on', { mode: 'string' }), // Eastern date
     // The Eastern date of their last email. Set before sending, so no one gets two in a day
     lastSentOn: date('last_sent_on', { mode: 'string' }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -1108,10 +1106,9 @@ export const emailAlerts = pgTable(
     filters: jsonb('filters').$type<AlertFilters>().default({}).notNull(), // {} unless a search
     label: text('label').notNull(), // The filters in words, written by describeFilters
     frequency: text('frequency').notNull(), // 'daily' | 'weekly' (Thursday)
-    ipHash: text('ip_hash'), // For the hourly sign-up limit; cleared after a day
     // An event is new to this alert when we first listed it after this
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-    // Null until the address's owner taps the link, also when someone else typed the address in
+    // Null until the address's owner confirms it, also when someone else typed the address in
     confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
   },
   (table) => ({
@@ -1120,9 +1117,6 @@ export const emailAlerts = pgTable(
       table.kind,
       table.filters
     ),
-    ipHashIdx: index('email_alerts_ip_hash_idx')
-      .on(table.ipHash)
-      .where(sql`${table.ipHash} IS NOT NULL`),
   })
 );
 
@@ -1142,5 +1136,21 @@ export const emailAlertEvents = pgTable(
     pk: primaryKey({ name: 'email_alert_events_pk', columns: [table.alertId, table.eventId] }),
     // Deleting an event looks up its rows here
     eventIdx: index('email_alert_events_event_id_idx').on(table.eventId),
+  })
+);
+
+// One row per sign-up attempt, whoever the address belongs to, for the hourly limit per connection
+// and the daily one on confirmation emails per mailbox. Keyed hashes, cleared after a day.
+export const emailSignups = pgTable(
+  'email_signups',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    ipHash: text('ip_hash').notNull(),
+    mailboxHash: text('mailbox_hash'), // Only when a confirmation email was due
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => ({
+    ipHashIdx: index('email_signups_ip_hash_idx').on(table.ipHash),
+    mailboxHashIdx: index('email_signups_mailbox_hash_idx').on(table.mailboxHash),
   })
 );

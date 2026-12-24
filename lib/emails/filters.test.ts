@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   cleanFilters,
   cleanRequest,
@@ -39,7 +39,7 @@ describe('cleanFilters', () => {
   });
 
   it('refuses links, control characters and anything too long', () => {
-    // The words are repeated in an email to an address nobody has confirmed yet
+    // Whoever owns the address sees these words, and may not be the one who typed them
     for (const search of [
       'win at https://evil.example',
       'www.evil.example',
@@ -170,6 +170,17 @@ describe('the feed’s filters', () => {
     expect(filtersFromFeed({ ...FEED, dateFilter: 'today' })).toBeNull();
     // "This weekend" means every weekend in an alert
     expect(filtersFromFeed({ ...FEED, dateFilter: 'weekend' })).toEqual({ days: [0, 5, 6] });
+  });
+
+  it('keep an end date that has no start, by starting today', () => {
+    vi.useFakeTimers({ now: new Date('2027-01-05T15:00:00Z') });
+    const params = new URL(feedPath({ dateEnd: '2027-02-01' }), 'https://www.avlgo.com');
+    vi.useRealTimers();
+    expect(Object.fromEntries(params.searchParams)).toEqual({
+      dateFilter: 'custom',
+      dateStart: '2027-01-05',
+      dateEnd: '2027-02-01',
+    });
   });
 
   it('look for a venue by its name without "The"', () => {

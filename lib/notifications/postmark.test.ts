@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { liftSuppression, sendOnStream } from './postmark';
+import { liftSuppression, sendEmail, sendOnStream } from './postmark';
 
 const EMAIL = {
   to: 'pat@example.com',
@@ -67,15 +67,36 @@ describe('sendOnStream', () => {
   });
 });
 
+it('keeps the address Postmark quotes out of the logs of the account emails too', async () => {
+  answers(422, { ErrorCode: 406, Message: 'You tried to send to pat@example.com' });
+  expect(await sendEmail(EMAIL)).toBe(false);
+  expect(JSON.stringify(logged.mock.calls)).toContain('406');
+  expect(JSON.stringify(logged.mock.calls)).not.toContain('pat@');
+});
+
 describe('liftSuppression', () => {
-  it('asks for one address on one stream, and never throws', async () => {
-    request.mockRejectedValueOnce(new Error('down'));
-    await liftSuppression('alerts', 'pat@example.com');
+  it('asks for one address on one stream', async () => {
+    answers(200, { Suppressions: [{ EmailAddress: 'pat@example.com', Status: 'Deleted' }] });
+    expect(await liftSuppression('alerts', 'pat@example.com')).toBe(true);
     const [url, init] = request.mock.calls[0];
     expect(url).toBe('https://api.postmarkapp.com/message-streams/alerts/suppressions/delete');
     expect(JSON.parse(init!.body as string)).toEqual({
       Suppressions: [{ EmailAddress: 'pat@example.com' }],
     });
+  });
+
+  it('says when it didn’t work, which Postmark can answer with a 200', async () => {
+    const refusal = {
+      EmailAddress: 'pat@example.com',
+      Status: 'Failed',
+      Message: 'Spam complaint',
+    };
+    answers(200, { Suppressions: [refusal] });
+    expect(await liftSuppression('alerts', 'pat@example.com')).toBe(false);
+    answers(422, { ErrorCode: 1235 });
+    expect(await liftSuppression('alerts', 'pat@example.com')).toBe(false);
+    request.mockRejectedValueOnce(new Error('down'));
+    expect(await liftSuppression('alerts', 'pat@example.com')).toBe(false);
     expect(JSON.stringify(logged.mock.calls)).not.toContain('pat@');
   });
 });

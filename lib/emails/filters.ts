@@ -5,6 +5,7 @@
 
 import { getZipName } from '@/lib/config/zipNames';
 import type { EventMatchFilters } from '@/lib/utils/eventFilterMatch';
+import { getTodayStringEastern } from '@/lib/utils/timezone';
 import { isRecord } from '@/lib/utils/validation';
 import type { TimeOfDay } from '@/lib/types/filters';
 
@@ -50,12 +51,12 @@ export const FREQUENCY_LABELS: Record<AlertFrequency, string> = {
 const TIMES = ['morning', 'afternoon', 'evening'] as const;
 const PRICES = ['free', 'under20', 'under100'] as const;
 const MAX_TEXT = 60;
-const MAX_LIST = 25;
+export const MAX_LIST = 25;
 // Bytes of JSON. The filters are part of a unique index, which has room for about 2,700
 const MAX_SIZE = 1500;
 
-// A confirmation email repeats these words to an address its owner hasn't confirmed yet, so
-// nothing that could be a link or a message of its own gets through
+// Someone can ask for these words with an address that isn't theirs, and its owner sees them on the
+// page that confirms, so nothing that could be a link or a message of its own gets through
 const LINK_LIKE = /:\/\/|www\.|\w\.[a-z]{2,}(?:\/|\b)/i;
 const CONTROL = /[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e]/;
 
@@ -211,9 +212,10 @@ export function feedPath(filters: AlertFilters): string {
   if (filters.days) {
     params.set('dateFilter', 'dayOfWeek');
     params.set('days', filters.days.join(','));
-  } else if (filters.dateStart) {
+  } else if (filters.dateStart || filters.dateEnd) {
     params.set('dateFilter', 'custom');
-    params.set('dateStart', filters.dateStart);
+    // The feed reads an end date only with a start
+    params.set('dateStart', filters.dateStart ?? getTodayStringEastern());
     if (filters.dateEnd) params.set('dateEnd', filters.dateEnd);
   }
   if (filters.times) params.set('times', filters.times.join(','));

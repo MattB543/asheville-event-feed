@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
 import type { AlertFrequency } from '@/lib/emails/filters';
 import type { ManageView } from '@/lib/emails/subscribers';
-import { startAnalytics } from '@/lib/posthog/browser';
 import { readIdentity, saveIdentity } from './emailIdentity';
 import FrequencySelect from './FrequencySelect';
 
@@ -15,24 +14,28 @@ type Action =
   | { action: 'remove'; alertId: string }
   | { action: 'frequency'; alertId: string; frequency: AlertFrequency };
 
-type State = 'loading' | 'ready' | 'failed' | 'no-link' | 'deleted';
+type State = 'loading' | 'ready' | 'failed' | 'no-link' | 'deleted' | 'forgotten';
 
 const primary =
   'inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg bg-brand-600 px-5 py-2 font-medium text-white transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60';
 const plain =
   'inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-800';
 const STARTED = 'You’re all set. We’ll write when there’s something new.';
-const STOPPED = 'You’re unsubscribed. We won’t email you again.';
+const STOPPED =
+  'These emails have stopped. If you also set up emails in an AVL GO profile, turn those off there.';
+const BLOCKED =
+  'They’re on, but our mail service won’t deliver to your address, so nothing may arrive. Write to hello@avlgo.com and we’ll look into it.';
 const muted = 'text-sm text-gray-600 dark:text-gray-400';
 
 /**
  * Everything one address gets, opened by the private link in any of our emails, or by this browser
- * remembering it. The confirm and unsubscribe links land here too and act by POST once the page
- * runs, so a mail scanner that only fetches links confirms and stops nothing.
+ * remembering it. The confirm and unsubscribe links land here too. Opening one only shows what it's
+ * about, with a button that does it: mail scanners open links, and some run the page.
  */
 export default function ManageEmails({ canAdd }: { canAdd: boolean }) {
   const token = useRef<string | null>(null);
-  const opened = useRef<Action>({ action: 'view' });
+  /** What the link they opened is for, until they press its button */
+  const [asked, setAsked] = useState<Action | null>(null);
   const [state, setState] = useState<State>('loading');
   const [view, setView] = useState<ManageView | null>(null);
   const [busy, setBusy] = useState(false);
@@ -40,8 +43,8 @@ export default function ManageEmails({ canAdd }: { canAdd: boolean }) {
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(false);
 
-  /** What they get after the change; undefined when it didn't go through. */
-  const run = useCallback(async (change: Action): Promise<ManageView | null | undefined> => {
+  /** Whether it went through, and if Postmark still refuses the address. */
+  const run = useCallback(async (change: Action): Promise<'ok' | 'blocked' | 'failed'> => {
     setBusy(true);
     setError('');
     try {
@@ -50,17 +53,17 @@ export default function ManageEmails({ canAdd }: { canAdd: boolean }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token: token.current, ...change }),
       });
-      const body = (await response.json()) as { view?: ManageView | null };
-      if (!response.ok || body.view === undefined) return undefined;
+      const body = (await response.json()) as { view?: ManageView | null; blocked?: boolean };
+      if (!response.ok || body.view === undefined) return 'failed';
       setView(body.view);
       if (body.view?.status === 'confirmed' && token.current) {
         saveIdentity({ email: body.view.email, token: token.current });
       }
       if (!body.view) saveIdentity(null);
       setState(change.action === 'delete' ? 'deleted' : body.view ? 'ready' : 'no-link');
-      return body.view;
+      return body.blocked ? 'blocked' : 'ok';
     } catch {
-      return undefined;
+      return 'failed';
     } finally {
       setBusy(false);
     }
@@ -68,12 +71,7 @@ export default function ManageEmails({ canAdd }: { canAdd: boolean }) {
 
   const open = useCallback(async () => {
     setState('loading');
-    const { action } = opened.current;
-    const now = await run(opened.current);
-    if (now === undefined) setState('failed');
-    // An old link may have had nothing left to turn on
-    else if (action === 'confirm' && now?.status === 'confirmed') setNote(STARTED);
-    else if (action === 'stop') setNote(STOPPED);
+    if ((await run({ action: 'view' })) === 'failed') setState('failed');
   }, [run]);
 
   useEffect(() => {
@@ -82,20 +80,30 @@ export default function ManageEmails({ canAdd }: { canAdd: boolean }) {
     const params = new URLSearchParams(window.location.search);
     const linked = params.get('t');
     token.current = linked ?? readIdentity()?.token ?? null;
-    // Only a whole link from one of their emails acts by itself, never a remembered address
     if (linked && params.has('confirm')) {
-      opened.current = { action: 'confirm', until: Number(params.get('confirm')) };
-    } else if (linked && params.has('stop')) opened.current = { action: 'stop' };
+      setAsked({ action: 'confirm', until: Number(params.get('confirm')) });
+    } else if (linked && params.has('stop')) setAsked({ action: 'stop' });
     if (window.location.search) window.history.replaceState(null, '', window.location.pathname);
-    startAnalytics();
     if (token.current) void open();
     else setState('no-link');
   }, [open]);
 
   const change = async (next: Action, done: string) => {
     setNote('');
-    if ((await run(next)) !== undefined) setNote(done);
-    else setError('That didn’t go through. Please try again.');
+    const outcome = await run(next);
+    if (outcome === 'failed') {
+      setError('That didn’t go through. Please try again.');
+      return;
+    }
+    setAsked(null);
+    setNote(outcome === 'blocked' ? BLOCKED : done);
+  };
+
+  const forget = () => {
+    saveIdentity(null);
+    token.current = null;
+    setView(null);
+    setState('forgotten');
   };
 
   if (state === 'loading') {
@@ -107,16 +115,11 @@ export default function ManageEmails({ canAdd }: { canAdd: boolean }) {
     );
   }
   if (state === 'failed') {
-    const { action } = opened.current;
     return (
       <div role="alert" className="space-y-4">
         <p className="text-gray-900 dark:text-gray-100">That didn’t go through.</p>
         <button type="button" onClick={() => void open()} className={primary}>
-          {action === 'confirm'
-            ? 'Start my emails'
-            : action === 'stop'
-              ? 'Unsubscribe'
-              : 'Try again'}
+          Try again
         </button>
       </div>
     );
@@ -124,7 +127,15 @@ export default function ManageEmails({ canAdd }: { canAdd: boolean }) {
   if (state === 'deleted') {
     return (
       <p role="status" className="text-gray-900 dark:text-gray-100">
-        Your address and your alerts are deleted. Nothing is left to unsubscribe from.
+        Your address and your alerts are deleted. Emails set up in an AVL GO profile are separate.
+      </p>
+    );
+  }
+  if (state === 'forgotten') {
+    return (
+      <p role="status" className="text-gray-900 dark:text-gray-100">
+        This device has forgotten your address. Your emails still come, and the link at the bottom
+        of any of them opens this page again.
       </p>
     );
   }
@@ -156,12 +167,58 @@ export default function ManageEmails({ canAdd }: { canAdd: boolean }) {
   const stopped = view.status === 'unsubscribed' || view.status === 'bounced';
   const waiting = view.alerts.filter((alert) => alert.waiting);
   const on = view.alerts.filter((alert) => !alert.waiting);
+  const forWhom = (
+    <p className={muted}>
+      For <span className="font-medium break-all">{view.email}</span>
+    </p>
+  );
+  const problem = error && (
+    <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+      {error}
+    </p>
+  );
+
+  // What the link's button would start or stop. Nothing when that has been done already
+  const listed =
+    asked?.action === 'confirm'
+      ? waiting.filter((alert) => alert.askedAt <= asked.until)
+      : asked?.action === 'stop' && !stopped
+        ? on
+        : [];
+  if (asked && listed.length > 0) {
+    const starting = asked.action === 'confirm';
+    return (
+      <div className="space-y-4">
+        {forWhom}
+        <h2 className="font-semibold text-gray-900 dark:text-gray-100">
+          {starting ? 'Start these emails?' : 'Stop these emails?'}
+        </h2>
+        <ul className="list-disc space-y-1 pl-5 text-gray-800 dark:text-gray-200">
+          {listed.map((alert) => (
+            <li key={alert.id} className="break-words">
+              {alert.label}
+            </li>
+          ))}
+        </ul>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void change(asked, starting ? STARTED : STOPPED)}
+          className={primary}
+        >
+          {starting ? 'Confirm' : 'Stop these emails'}
+        </button>
+        {problem}
+        {starting && (
+          <p className={muted}>Didn’t ask for this? Close this page and they won’t start.</p>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
-      <p className={muted}>
-        For <span className="font-medium break-all">{view.email}</span>
-      </p>
+      {forWhom}
 
       <div role="status" className="empty:hidden">
         {note && (
@@ -170,19 +227,24 @@ export default function ManageEmails({ canAdd }: { canAdd: boolean }) {
           </p>
         )}
       </div>
-      {error && (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-          {error}
-        </p>
-      )}
+      {problem}
 
       {waiting.length > 0 && (
         <section className="rounded-xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/30">
           <h2 className="font-semibold text-gray-900 dark:text-gray-100">Not on yet</h2>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-gray-800 dark:text-gray-200">
+          <ul className="mt-2 space-y-2 text-gray-800 dark:text-gray-200">
             {waiting.map((alert) => (
-              <li key={alert.id} className="break-words">
-                {alert.label}
+              <li key={alert.id} className="flex items-start justify-between gap-3">
+                <span className="min-w-0 pt-2 break-words">{alert.label}</span>
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-label={`Remove: ${alert.label}`}
+                  onClick={() => void change({ action: 'remove', alertId: alert.id }, 'Removed.')}
+                  className={`${plain} shrink-0`}
+                >
+                  Remove
+                </button>
               </li>
             ))}
           </ul>
@@ -299,6 +361,9 @@ export default function ManageEmails({ canAdd }: { canAdd: boolean }) {
               Delete my address
             </button>
           )}
+          <button type="button" disabled={busy} onClick={forget} className={plain}>
+            Forget this device
+          </button>
         </div>
         {deleting && (
           <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">

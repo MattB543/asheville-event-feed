@@ -8,7 +8,7 @@ import {
   newEventsForAlert,
   type AlertEvent,
 } from './match';
-import { followFilters } from './place';
+import { eventVenueKey, followFilters } from './place';
 
 // The feed's day filter leaves out days gone by, so "today" stays before the events below
 vi.setSystemTime(new Date('2027-01-05T15:00:00Z'));
@@ -86,6 +86,20 @@ describe('matchesAlert', () => {
     expect(matches({ organizer: 'Quiz' })).toBe(false);
   });
 
+  it('holds an event with no tags yet back from an alert that leaves some out', () => {
+    const filters = { search: 'quiz', tagsExclude: ['Karaoke'] };
+    expect(matches(filters, { tags: [] })).toBe(false);
+    expect(matches(filters, { tags: null })).toBe(false);
+    expect(matches(filters)).toBe(true);
+    expect(matches({ search: 'quiz' }, { tags: [] })).toBe(true);
+  });
+
+  it('never matches on a name with no letters in it', () => {
+    const nameless = { organizer: '♪♪', location: '***, Asheville, NC' };
+    expect(matches({ organizer: '★★★' }, nameless)).toBe(false);
+    expect(matches({ venue: '★★★' }, nameless)).toBe(false);
+  });
+
   it('leaves camps out unless the alert is for camps', () => {
     const camp = { source: 'CAMPS', tags: ['Summer Camp'] };
     expect(matches({ search: 'quiz' }, camp)).toBe(false);
@@ -141,6 +155,21 @@ describe('newEventsForAlert', () => {
     expect(run([thisYear], { listed: [lastYear, thisYear] })).toHaveLength(1);
   });
 
+  it('needs more than a title and a town in common for two dates of one series', () => {
+    const inTown = { location: 'Asheville, NC', organizer: 'Unknown' };
+    const listed = event({ ...inTown, createdAt: BEFORE });
+    for (const organizer of ['Unknown', 'N/A', null]) {
+      const other = event({ ...inTown, organizer });
+      expect(run([other], { listed: [listed, other] }), String(organizer)).toHaveLength(1);
+    }
+    // One street address is enough
+    const [before, after] = [
+      { location: '12 Nowhere Lane Road, Marshall, NC 28753', createdAt: BEFORE },
+      { location: '12 Nowhere Lane Road, Marshall' },
+    ].map((place) => event({ ...place, organizer: null }));
+    expect(run([after], { listed: [before, after] })).toEqual([]);
+  });
+
   it('doesn’t call a second source’s copy new, even of a hidden or past row', () => {
     const first = event({ createdAt: BEFORE, organizer: null });
     const copy = event({ organizer: 'Someone Else', source: 'EVENTBRITE' });
@@ -180,5 +209,14 @@ describe('followFilters', () => {
     expect(
       followFilters(event({ location: null, organizer: null, tags: ['Something odd'] }))
     ).toBeNull();
+  });
+
+  it('doesn’t take a time or a number at the end of a title for a venue', () => {
+    for (const end of ['7pm', '7:30 PM', '7 pm', '11am', '2027']) {
+      const title = `Quiz Night @ ${end}`;
+      expect(eventVenueKey({ title, location: 'Asheville, NC' }), end).toBeNull();
+      expect(eventVenueKey(event({ title })), end).toBe('grey eagle');
+    }
+    expect(eventVenueKey({ title: 'Quiz Night @ Club 828' })).toBe('club 828');
   });
 });

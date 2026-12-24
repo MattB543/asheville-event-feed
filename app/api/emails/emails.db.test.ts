@@ -5,10 +5,8 @@ import { db } from '@/lib/db';
 import { emailAlerts, emailSubscribers } from '@/lib/db/schema';
 
 const sendOnStream = vi.fn();
-vi.mock('@/lib/notifications/postmark', () => ({
-  sendOnStream,
-  liftSuppression: () => Promise.resolve(),
-}));
+const liftSuppression = vi.fn();
+vi.mock('@/lib/notifications/postmark', () => ({ sendOnStream, liftSuppression }));
 
 const signup = await import('./signup/route');
 const manage = await import('./manage/route');
@@ -32,9 +30,11 @@ beforeEach(async () => {
   process.env.POSTMARK_API_KEY = 'test-key';
   process.env.POSTMARK_FROM_EMAIL = 'hello@example.com';
   process.env.POSTMARK_BROADCAST_STREAM = 'alerts';
+  process.env.EMAIL_POSTAL_ADDRESS = '1 Example St, Asheville, NC';
   process.env.THURSDAY_EMAIL_ENABLED = '';
   sendOnStream.mockReset().mockResolvedValue('sent');
-  await db.execute(sql`TRUNCATE email_subscribers CASCADE`);
+  liftSuppression.mockReset().mockResolvedValue(true);
+  await db.execute(sql`TRUNCATE email_subscribers, email_signups CASCADE`);
 });
 
 describe('POST /api/emails/signup', () => {
@@ -53,11 +53,14 @@ describe('POST /api/emails/signup', () => {
     });
   });
 
-  it('is closed without a Broadcast stream, and doesn’t take the Thursday email while it’s off', async () => {
+  it('is closed without a Broadcast stream or a postal address, and doesn’t take the Thursday email while it’s off', async () => {
     expect((await signUp({ alerts: [{ kind: 'thursday' }] })).status).toBe(400);
     process.env.THURSDAY_EMAIL_ENABLED = 'true';
     expect((await signUp({ alerts: [{ kind: 'thursday' }] })).status).toBe(200);
     process.env.POSTMARK_BROADCAST_STREAM = '';
+    expect((await signUp()).status).toBe(404);
+    process.env.POSTMARK_BROADCAST_STREAM = 'alerts';
+    process.env.EMAIL_POSTAL_ADDRESS = '';
     expect((await signUp()).status).toBe(404);
   });
 
@@ -101,6 +104,18 @@ describe('POST /api/emails/manage', () => {
     expect((await view(await act(token, 'remove', { alertId }))).alerts).toEqual([]);
     expect(await view(await act(token, 'delete'))).toBeNull();
     expect(await view(await act(token, 'view'))).toBeNull();
+  });
+
+  it('says when the emails are back on but Postmark still refuses the address', async () => {
+    await signUp();
+    const { token } = await subscriber();
+    expect(await (await confirm(token)).json()).toMatchObject({ blocked: false });
+    await act(token, 'stop');
+    liftSuppression.mockResolvedValue(false);
+    expect(await (await act(token, 'resume')).json()).toMatchObject({
+      blocked: true,
+      view: { status: 'confirmed' },
+    });
   });
 
   it('refuses a broken token or an unknown change', async () => {

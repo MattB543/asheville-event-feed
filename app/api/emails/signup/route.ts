@@ -1,7 +1,7 @@
 /**
  * Sign an address up for emails, no account: `{email, alerts: [{kind, filters, frequency}], place,
- * token?, website}`. Nothing is sent until the address's owner taps the link in the confirmation
- * email, and the answer is the same whether or not the address was already signed up.
+ * token?, website}`. No alert is sent until the address's owner confirms from the link we email
+ * them, and the answer is the same whether or not the address was already signed up.
  */
 
 import { NextResponse, type NextRequest } from 'next/server';

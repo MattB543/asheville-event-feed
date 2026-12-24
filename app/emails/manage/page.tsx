@@ -8,7 +8,8 @@ import { emailOffer } from '@/lib/config/env';
 export const metadata: Metadata = {
   title: 'Your emails',
   robots: { index: false, follow: false },
-  // The address of this page has a private token in it until the page has read it
+  // The address of this page has a private token in it until the page has read it. PostHog never
+  // starts here either (instrumentation-client.ts)
   referrer: 'no-referrer',
 };
 
@@ -28,7 +29,7 @@ export default async function ManageEmailsPage() {
             Unsubscribe button.
           </p>
         </noscript>
-        {/* Keeps the address and what they asked for out of what PostHog records */}
+        {/* PostHog can be running when they come from another page: it records none of this */}
         <div className="ph-no-capture">
           <ManageEmails canAdd={emailOffer().alerts} />
         </div>

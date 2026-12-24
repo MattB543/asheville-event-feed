@@ -46,6 +46,7 @@ describe('the next Thursday email', () => {
     process.env.POSTMARK_API_KEY = 'test-key';
     process.env.POSTMARK_FROM_EMAIL = 'hello@example.com';
     process.env.POSTMARK_BROADCAST_STREAM = 'alerts';
+    process.env.EMAIL_POSTAL_ADDRESS = '1 Example St, Asheville, NC';
     signedIn = ADMIN;
     sendOnStream.mockReset().mockResolvedValue('sent');
     await db.execute(sql`TRUNCATE events, season_picks, email_subscribers CASCADE`);
@@ -97,13 +98,21 @@ describe('the next Thursday email', () => {
     expect((await post({ action: 'drop', issue: past, eventId: ids.Alpha })).status).toBe(409);
   });
 
-  it('sends a test to the admin asking, and only with a Broadcast stream', async () => {
+  it('sends the admin asking a test like the real one, and only once emails are set up', async () => {
     expect((await post({ action: 'test' })).status).toBe(200);
     expect(sendOnStream).toHaveBeenCalledOnce();
-    const [sent] = sendOnStream.mock.calls[0] as [{ to: string; subject: string; stream: string }];
-    expect(sent).toMatchObject({ to: 'admin@example.com', stream: 'alerts' });
+    const [sent] = sendOnStream.mock.calls[0] as [{ subject: string }];
+    expect(sent).toMatchObject({
+      to: 'admin@example.com',
+      stream: 'alerts',
+      headers: {
+        // Nobody's token, so using it stops nobody's emails
+        'List-Unsubscribe': '<https://www.avlgo.com/api/emails/unsubscribe?t=test>',
+        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+      },
+    });
     expect(sent.subject).toMatch(/^\[Test\] This weekend: /);
-    process.env.POSTMARK_BROADCAST_STREAM = '';
+    process.env.EMAIL_POSTAL_ADDRESS = '';
     expect((await post({ action: 'test' })).status).toBe(409);
     expect(sendOnStream).toHaveBeenCalledOnce();
   });

@@ -111,8 +111,8 @@ export default function EmailSignup({
               </>
             ) : (
               <>
-                We sent a link to <span className="break-all">{email}</span>. Tap it and you’re
-                done. If it isn’t there in a few minutes, look in spam.
+                We sent a link to <span className="break-all">{email}</span>. Open it and tap
+                Confirm. If it isn’t there in a few minutes, look in spam.
               </>
             )}
           </p>
@@ -186,7 +186,7 @@ export default function EmailSignup({
         </p>
       ) : (
         <p id={`${id}-note`} className="text-xs text-gray-500 dark:text-gray-400">
-          No account needed. At most one email a day, and one tap stops it.
+          No account needed. At most one email a day, and easy to stop.
         </p>
       )}
     </form>

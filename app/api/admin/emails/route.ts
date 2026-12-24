@@ -4,11 +4,11 @@
  */
 
 import { NextResponse, type NextRequest } from 'next/server';
-import { emailOffer, env } from '@/lib/config/env';
+import { emailOffer } from '@/lib/config/env';
 import { nextIssueDate } from '@/lib/emails/picks';
-import { digestEmail } from '@/lib/emails/templates';
+import { sendBroadcast } from '@/lib/emails/send';
+import { thursdayEmail } from '@/lib/emails/templates';
 import { loadThursdayIssue, setDropped } from '@/lib/emails/thursday';
-import { sendOnStream } from '@/lib/notifications/postmark';
 import { withoutQueryValues } from '@/lib/posthog/server';
 import { createClient } from '@/lib/supabase/server';
 import { isAdmin } from '@/lib/utils/admin';
@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
     if (action === 'test') {
       if (!emailOffer().alerts) {
         return NextResponse.json(
-          { error: 'Set POSTMARK_BROADCAST_STREAM first. Nothing is sent without it.' },
+          { error: 'Set POSTMARK_BROADCAST_STREAM and EMAIL_POSTAL_ADDRESS first.' },
           { status: 409 }
         );
       }
@@ -53,14 +53,11 @@ export async function POST(request: NextRequest) {
       if (picks.length === 0) {
         return NextResponse.json({ error: 'There are no picks to send' }, { status: 409 });
       }
-      // The links that would change a real subscriber's emails lead nowhere in a test
-      const email = digestEmail({ thursday: picks, sections: [], top30: [] }, 'test');
-      const outcome = await sendOnStream({
-        to: user.email,
-        ...email,
-        subject: `[Test] ${email.subject}`,
-        stream: env.POSTMARK_BROADCAST_STREAM!,
-      });
+      // Sent as the real one is, unsubscribe headers and all, but 'test' is nobody's token, so its
+      // links change nothing
+      const email = thursdayEmail(picks, 'test');
+      const test = { ...email, subject: `[Test] ${email.subject}` };
+      const outcome = await sendBroadcast(user.email, test, 'test');
       if (outcome === 'sent') return NextResponse.json({ ok: true });
       return NextResponse.json(
         { error: 'Postmark didn’t take it. Check the stream’s name and your address.' },

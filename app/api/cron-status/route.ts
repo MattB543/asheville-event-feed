@@ -74,7 +74,11 @@ const JOB_METADATA: Record<CronJobName, { displayName: string; description: stri
 };
 
 // This page is public, and how many people get emails isn't
-const PRIVATE_RESULTS: ReadonlySet<CronJobName> = new Set(['email-alerts']);
+const PRIVATE_RESULTS: ReadonlySet<CronJobName> = new Set([
+  'email-alerts',
+  'email-digest',
+  'top30-weekly',
+]);
 
 // Type guard to check if a string is a valid CronJobName
 function isValidJobName(name: string): name is CronJobName {

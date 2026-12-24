@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { emailOffer, env } from '@/lib/config/env';
 import { startCronJob, completeCronJob, failCronJob } from '@/lib/cron/jobTracker';
 import { sendDueEmails } from '@/lib/emails/send';
+import { sendEmailAlertsFailedNotification } from '@/lib/notifications/slack';
 import { withoutQueryValues } from '@/lib/posthog/server';
 import { verifyAuthToken } from '@/lib/utils/auth';
 
@@ -9,9 +10,9 @@ export const maxDuration = 300;
 
 // Sends the email alerts people signed up for without an account (lib/emails/send.ts): what is
 // new for each daily alert, and on Thursdays the weekly alerts, the Thursday email and the Top 30.
-// Running it again the same day sends only to people the first run didn't get to.
+// The second run, an hour later, sends only to people the first one didn't get to.
 //
-// Schedule: daily at 11:30 UTC (cron: "30 11 * * *"), 6:30 or 7:30 AM Eastern
+// Schedule: daily at 11:30 and 12:30 UTC (cron: "30 11,12 * * *"), from 6:30 or 7:30 AM Eastern
 export async function GET(request: Request) {
   if (!verifyAuthToken(request.headers.get('authorization'), env.CRON_SECRET)) {
     return new NextResponse('Unauthorized', { status: 401 });
@@ -20,7 +21,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       success: true,
       skipped: true,
-      reason: 'POSTMARK_BROADCAST_STREAM is not set',
+      reason: 'POSTMARK_BROADCAST_STREAM and EMAIL_POSTAL_ADDRESS are not both set',
     });
   }
 
@@ -34,6 +35,7 @@ export async function GET(request: Request) {
     const { problem, ...run } = await sendDueEmails();
     if (problem) {
       await failCronJob(runId, new Error(problem), run);
+      await sendEmailAlertsFailedNotification(problem);
       return NextResponse.json({ success: false, error: problem, ...run }, { status: 500 });
     }
     await completeCronJob(runId, run);
@@ -43,6 +45,7 @@ export async function GET(request: Request) {
     const safe = withoutQueryValues(error);
     console.error('[EmailAlerts] Job failed:', safe);
     await failCronJob(runId, safe);
+    await sendEmailAlertsFailedNotification('The job broke before it finished');
     return NextResponse.json({ success: false, error: 'The job failed' }, { status: 500 });
   }
 }

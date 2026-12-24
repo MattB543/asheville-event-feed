@@ -13,7 +13,7 @@ import { SITE_OPEN_GRAPH, SITE_URL } from '@/lib/seo/site';
 const pageUrl = `${SITE_URL}/emails`;
 const title = 'Asheville Events by Email';
 const description =
-  'Get an email when a venue, a band or a kind of event you like is added in Asheville. No account, and one tap stops it.';
+  'Get an email when a venue, a band or a kind of event you like is added in Asheville. No account, and easy to stop.';
 
 export const metadata: Metadata = {
   title,

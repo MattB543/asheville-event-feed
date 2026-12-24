@@ -62,7 +62,16 @@ describe('canStandBehind', () => {
     expect(canStandBehind(event('Midnight', { startDate: new Date('2027-01-09T05:00:00Z') }))).toBe(
       false
     );
-    expect(canStandBehind(event('Nowhere', { location: null }))).toBe(false);
+    for (const location of [
+      null,
+      'Asheville, NC',
+      'West Asheville',
+      'Downtown, Asheville',
+      'TBA',
+    ]) {
+      expect(canStandBehind(event('Nowhere', { location })), String(location)).toBe(false);
+    }
+    expect(canStandBehind(event('Address', { location: '12 Main St, Asheville, NC' }))).toBe(true);
   });
 
   it('leaves out anything that looks called off', () => {
@@ -76,12 +85,16 @@ describe('canStandBehind', () => {
         })
       )
     ).toBe(false);
+    for (const said of ['description', 'aiSummary']) {
+      const calledOff = `CANCELLED due to the weather. ${'We hope to see you next year. '.repeat(4)}`;
+      expect(canStandBehind(event('Big Show', { [said]: calledOff })), said).toBe(false);
+    }
     // A refund policy isn't a cancellation
     expect(
       canStandBehind(
         event('Big Show', {
           description:
-            'Two bands and a late set. If you need to cancel, tickets are refunded up to a day before the show.',
+            'Two bands and a late set, with a bar and food from six. If you need to cancel, tickets are refunded up to a day before, and a cancelled show is refunded in full.',
         })
       )
     ).toBe(true);
@@ -117,6 +130,13 @@ describe('pickThursday', () => {
       titles: new Set(['event b']),
     });
     expect(picked).toEqual(['Event c', 'Event d', 'Event e', 'Event f', 'Event g']);
+  });
+
+  it('sticks to an issue’s own picks once it has started going out', () => {
+    const events = ['a', 'b', 'c', 'd'].map((name) => event(`Event ${name}`));
+    const chosen = new Set(events.slice(1).map(({ id }) => id));
+    const picked = pickThursday(rankings([event('Newer'), ...events]), ISSUE, NONE, chosen);
+    expect(picked.map((pick) => pick.event.title)).toEqual(['Event b', 'Event c', 'Event d']);
   });
 
   it('is nothing at all with fewer than three', () => {

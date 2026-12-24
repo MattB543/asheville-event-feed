@@ -9,7 +9,7 @@ import NextIssue from '@/components/emails/admin/NextIssue';
 import Header from '@/components/Header';
 import { emailOffer } from '@/lib/config/env';
 import { nextIssueDate } from '@/lib/emails/picks';
-import { digestEmail } from '@/lib/emails/templates';
+import { thursdayEmail } from '@/lib/emails/templates';
 import { loadThursdayIssue } from '@/lib/emails/thursday';
 import { createClient } from '@/lib/supabase/server';
 import { isAdmin } from '@/lib/utils/admin';
@@ -28,9 +28,10 @@ export default async function AdminEmailsPage() {
   } = await supabase.auth.getUser();
   if (!isAdmin(user?.id)) redirect('/');
 
-  const issue = nextIssueDate();
-  const { picks, dropped } = await loadThursdayIssue(issue);
   const offer = emailOffer();
+  const issue = nextIssueDate();
+  // Not before they are set up: the tables may not be there yet
+  const next = offer.alerts ? await loadThursdayIssue(issue) : null;
 
   return (
     <main className="min-h-screen flex flex-col bg-gray-50 dark:bg-gray-950">
@@ -42,19 +43,16 @@ export default async function AdminEmailsPage() {
             ? 'The Thursday email goes out by itself at 11:30 UTC (early morning in Asheville). The picks can still change until then, as events and rankings do.'
             : offer.alerts
               ? 'The Thursday email is off and nobody is offered it. Set THURSDAY_EMAIL_ENABLED=true to turn it on. This is what the next one would be.'
-              : 'All alert emails are off until POSTMARK_BROADCAST_STREAM is set. This is what the next Thursday email would be.'}
+              : 'All alert emails are off until POSTMARK_BROADCAST_STREAM and EMAIL_POSTAL_ADDRESS are set. The next Thursday email shows here after that.'}
         </p>
-        <NextIssue
-          issue={issue}
-          picks={picks.map(({ event }) => ({ id: event.id, title: event.title }))}
-          dropped={dropped}
-          canTest={offer.alerts}
-          preview={
-            picks.length > 0
-              ? digestEmail({ thursday: picks, sections: [], top30: [] }, 'preview').htmlBody
-              : null
-          }
-        />
+        {next && (
+          <NextIssue
+            issue={issue}
+            picks={next.picks.map(({ event }) => ({ id: event.id, title: event.title }))}
+            dropped={next.dropped}
+            preview={next.picks.length > 0 ? thursdayEmail(next.picks, 'preview').htmlBody : null}
+          />
+        )}
       </div>
     </main>
   );

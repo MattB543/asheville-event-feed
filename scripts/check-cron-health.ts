@@ -23,7 +23,7 @@ const hr = (c = '-') => console.log(c.repeat(74));
 const fmtAge = (h: number) => (h < 48 ? `${h.toFixed(1)}h` : `${(h / 24).toFixed(1)}d`);
 
 // Jobs whose schedule isn't evenly spaced: their longest normal gap, in hours
-const LONGEST_NORMAL_GAP: Record<string, number> = { 'food-trucks': 12 };
+const LONGEST_NORMAL_GAP: Record<string, number> = { 'food-trucks': 12, 'email-alerts': 23 };
 
 async function jobSummary() {
   console.log(`\nJOB RUNS — last ${DAYS} days`);

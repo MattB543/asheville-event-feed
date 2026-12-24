@@ -8,7 +8,8 @@ create one.
 
 ## What someone can do
 
-Type an email address, tap once in the confirmation email, done. No account, no password.
+Type an email address, open the link in the confirmation email, tap Confirm, done. No account, no
+password.
 
 | They pick                                                                                                   | They get                                                  |
 | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
@@ -36,22 +37,28 @@ The account digest on `/profile` stays exactly as it is.
 
 ## Rules
 
-- **Nothing is sent until they confirm.** The confirm link opens a page that confirms by POST when it
-  loads, with a button as the fallback, so mail scanners that only fetch links don't confirm anyone.
+- **Nothing is sent until they confirm.** The confirm link opens a page that shows what was asked for and one
+  button. Opening it changes nothing, so a mail scanner can't confirm anyone, even one that runs the page.
+- **The confirmation email repeats nothing the person typed**, only how many alerts were asked for: anyone
+  can type in a stranger's address.
 - **No sign-in to change or stop.** Every email has "Change what I get" (a private link to
-  `/emails/manage`) and one-tap unsubscribe (`List-Unsubscribe` + `List-Unsubscribe-Post`). A plain
-  GET never unsubscribes. The manage page also deletes the address for good.
+  `/emails/manage`) and one-tap unsubscribe in the mail app (`List-Unsubscribe` + `List-Unsubscribe-Post`).
+  The unsubscribe link in the email itself opens a page with one button. A plain GET never unsubscribes. The
+  manage page also deletes the address for good.
 - **New means new.** An event is sent for an alert once, only if we first listed it after the alert was
-  made, and not when it's another date of something already listed (same title and organizer or
-  venue). Match on a "not sent yet" list, never on "created since the last run": tags are written by
+  made, and not when it's another date of something already listed (same title and the same named
+  organizer, venue or street address). Match on a "not sent yet" list, never on "created since the last run": tags are written by
   the AI hours after an event is saved, so a time window would lose tag matches.
-- At most 10 events per alert in one email, then "and 14 more" linking to the feed with that filter on.
+- At most 10 events per alert and 20 in one email, then "and 14 more" linking to the feed with that filter on.
+  Gmail cuts off a message past 102 KB, and with it the unsubscribe link.
 - No email when there's nothing new.
 - **How often:** two choices, "When something new is added (at most once a day)" or "Once a week, on
   Thursday". Default to the first for words, venues and organizers, the second for a tag on its own.
 - Same answer whether or not the address is already signed up, so nobody can test who is on the list.
-- Limits stored in the database, not memory: 3 confirmation emails per address a day, 10 sign-ups per
-  IP an hour (store a hash of the IP, not the IP), 20 alerts per address. A hidden field catches bots.
+- Limits stored in the database, not memory: 3 confirmation emails a day per mailbox (+tags, and dots at Gmail,
+  are one mailbox), 10 sign-ups per IP an hour whoever the address belongs to (store hashes, not the IP or the
+  address), 20 alerts per address. Past the daily limit the answer is the usual one and nothing changes, so the
+  links already sent keep working. A hidden field catches bots.
 - Addresses are never logged, never sent to PostHog (`ph-no-capture` on the form), and never in a URL.
 
 ## The Thursday email
@@ -59,10 +66,12 @@ The account digest on `/profile` stays exactly as it is.
 - Thursday morning, Eastern. Five events from Thursday night to Sunday, picked by code from the saved
   Top 30 rankings: a mix, not five concerts. Say plainly when one suits going alone or is free.
 - Only events we can stand behind: they have a real description from the listing, a known start time and
-  a place, and nothing looks cancelled. "Free" only when the listing itself says so
+  a venue or street address, and nothing looks cancelled. "Free" only when the listing itself says so
   (`parsePublicOfferPrice`).
 - Goes out by itself. Admins can see the next issue at `/admin/emails`, drop a pick (the next one takes its
   place), and send a test to themselves.
+- Its picks end with a line pointing to Nathan's Newsletter (nathansnewsletter.com), a free, hand-picked weekend
+  guide.
 - **Off until `THURSDAY_EMAIL_ENABLED=true`**, when Matt decides. While it's off, the option isn't offered.
 
 ## Sending
@@ -70,10 +79,12 @@ The account digest on `/profile` stays exactly as it is.
 - Postmark requires a **Broadcast** stream for this kind of mail; the transactional `outbound` stream
   the site uses now is for account mail. New env var `POSTMARK_BROADCAST_STREAM`. Confirmation emails
   stay on `outbound`.
-- **While that variable is empty, nothing is offered and nothing is sent**: every sign-up box is hidden and
+- **While that variable or `EMAIL_POSTAL_ADDRESS` is empty, nothing is offered and nothing is sent**: every sign-up box is hidden and
   the job does nothing. So the code can go live before Matt sets Postmark up.
-- One job, `/api/cron/email-alerts`, once a day at 11:30 UTC. It sends daily alerts, and on Thursdays the
-  weekly ones and the Thursday email as one message per person. Recorded in `cron_job_runs`.
+- One job, `/api/cron/email-alerts`, daily at 11:30 UTC, and again at 12:30 for anyone the first run didn't get
+  to. It sends daily alerts, and on Thursdays the
+  weekly ones and the Thursday email as one message per person. Recorded in
+  `cron_job_runs`, and a run that ends with a problem posts to Slack.
 - Safe to run twice: claim a person's send in the database before sending, and record what went out per
   alert. A crash may skip one person's email for a day; it must never send it twice.
 - A bounced or suppressed address (Postmark's inactive-recipient error) is marked and not tried again.
@@ -84,11 +95,12 @@ Migration `drizzle/0034_email_alerts.sql`, additive, RLS on with no policies (de
 database by hand by Matt before deploying.
 
 - `email_subscribers`: id, email (unique, lower-cased), status (`pending` | `confirmed` | `unsubscribed`
-  | `bounced`), manage token, confirmation send count and date, created/confirmed/unsubscribed times, the page they
-  signed up on, last send claim.
+  | `bounced`), manage token, created/confirmed/unsubscribed times, the page they signed up on, last send claim.
 - `email_alerts`: id, subscriber, kind (`search` | `thursday` | `top30`), filters (jsonb), label,
   frequency (`daily` | `weekly`), created time. One row per distinct filter set per person.
 - `email_alert_events`: alert, event, title key, sent time. Primary key on alert + event.
+- `email_signups`: one row per sign-up attempt, for the limits: hash of the IP, hash of the mailbox, time. Cleared
+  after a day.
 
 ## Not in this version
 
@@ -101,8 +113,8 @@ Where the code differs from the plan above, and why.
 
 - **Each alert is confirmed, not just the address.** Otherwise anyone could add alerts to a confirmed
   stranger's address. The browser that confirmed remembers it, so its owner's next alert goes on at once;
-  from anywhere else a new alert waits for a tap in a new email. A link turns on only what its own email
-  listed. Signing out makes the browser forget.
+  from anywhere else a new alert waits for a tap from a new email. A link turns on only what was asked for when
+  its own email was sent. Signing out, or "Forget this device", makes the browser forget.
 - **Unsubscribing keeps the alerts**, switched off, so "Turn them back on" works. "Delete my address"
   removes everything. Signing up again after stopping starts with only what was just asked for.
 - **No title key column.** Whether an event is another date of a known series is worked out by comparing it
@@ -118,8 +130,12 @@ Where the code differs from the plan above, and why.
 - **An event is shown once per message**: a Thursday pick that also fits an alert counts as sent for both.
 - **Extra settings**: `EMAIL_POSTAL_ADDRESS` (US law wants a postal address in commercial email) and
   `EMAIL_OUTBOX_DIR` (local and tests only: emails become files).
-- **PostHog doesn't start on a page whose URL has a token** until the page has removed it.
-- **Forgetting**: sign-ups nobody confirmed go after 14 days, IP hashes after a day.
+- **PostHog never starts on `/emails/manage`**, whose URL has a token when it's opened from an email.
+- **Forgetting**: sign-ups nobody confirmed go after 14 days, the sign-up attempts after a day.
+- **An issue of the Thursday email is stored once**, its picks and the dropped ones, in `season_picks`, not per
+  person.
+- **An alert that leaves tags out waits for the AI to tag an event**, since until then it could be what they don't
+  want.
 
 Known limits:
 
@@ -127,7 +143,7 @@ Known limits:
   the price of never sending twice.
 - Sources that reuse a URL for a new event (Mountain Xpress, shared AVL Today links) update the old row, so the
   new event isn't seen as new.
-- A mail scanner that runs a page's JavaScript could confirm for someone. Fetching the link can't.
+- Someone with 20 stopped alerts who asks for 20 others and then turns both sets on has 40.
 - A visitor's own blocked hosts and keywords don't apply: they live on their device.
 - The feed's URL has no zip filter, so "And 14 more" under an alert with a zip opens a wider list.
 
@@ -144,13 +160,13 @@ What the code relies on, from Postmark's documentation (read 2026-12-23):
   [managing your own unsubscribe process](https://postmarkapp.com/support/article/managing-your-own-unsubscribe-process),
   [the List-Unsubscribe header](https://postmarkapp.com/support/article/1299-how-to-include-a-list-unsubscribe-header),
   [`UnsubscribeHandlingType`](https://postmarkapp.com/developer/api/message-streams-api).
-  Before that is approved, someone who uses Postmark's link is refused by Postmark on the next send and
-  marked `bounced` here, so they still get nothing more.
+  **This has to be approved before `POSTMARK_BROADCAST_STREAM` is set**: until then every email would carry two
+  unsubscribe links, and someone who used Postmark's would be marked `bounced` here on the next send.
 - An inactive recipient is error 406 on HTTP 422:
   [error codes](https://postmarkapp.com/developer/api/overview). Such an address is marked `bounced`.
 - When someone confirms again, or turns their emails back on, after that, the block is lifted through the
   [suppressions API](https://postmarkapp.com/developer/api/suppressions-api). Postmark doesn't allow
-  that for spam complaints.
+  that for spam complaints, and then the page says their emails may not arrive.
 - Each person's email is its own request, five at a time, so the
   [batch limit](https://postmarkapp.com/developer/api/email-api) of 500 doesn't come up.
 
@@ -158,6 +174,8 @@ What the code relies on, from Postmark's documentation (read 2026-12-23):
 
 1. Run `drizzle/0034_email_alerts.sql` on the live database (the file, not `drizzle-kit push`, which turns RLS
    off), then deploy. Nothing shows yet.
-2. In Postmark, add a Broadcast stream to the same server and ask support for Custom unsubscribe handling.
+2. In Postmark, add a Broadcast stream to the same server and ask support for Custom unsubscribe handling. **Wait
+   until they have approved it and the stream is set to Custom.**
 3. In Vercel, set `POSTMARK_BROADCAST_STREAM` (the stream's ID) and `EMAIL_POSTAL_ADDRESS`, and redeploy.
+   Both are needed: with either one empty everything stays off.
 4. Later, set `THURSDAY_EMAIL_ENABLED=true` and redeploy. Look at `/admin/emails` first and send yourself a test.

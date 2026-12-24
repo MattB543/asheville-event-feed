@@ -1,6 +1,7 @@
 -- Email alerts anyone can sign up for with just an address (docs/email-alerts/01-plan.md): who
--- signed up, what each person asked for, and which events were already sent for it. Written by
--- the sign-up and manage routes under /api/emails and by /api/cron/email-alerts.
+-- signed up, what each person asked for, which events were already sent for it, and the day's
+-- sign-up attempts. Written by the sign-up and manage routes under /api/emails and by
+-- /api/cron/email-alerts.
 --
 -- Additive only, and idempotent. Run it before deploying the code that uses it.
 
@@ -10,8 +11,6 @@ CREATE TABLE IF NOT EXISTS "email_subscribers" (
 	"status" text DEFAULT 'pending' NOT NULL,
 	"token" text NOT NULL,
 	"signed_up_on" text NOT NULL,
-	"confirm_sends" integer DEFAULT 0 NOT NULL,
-	"confirm_sent_on" date,
 	"last_sent_on" date,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"confirmed_at" timestamp with time zone,
@@ -30,16 +29,12 @@ CREATE TABLE IF NOT EXISTS "email_alerts" (
 	"filters" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"label" text NOT NULL,
 	"frequency" text NOT NULL,
-	"ip_hash" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"confirmed_at" timestamp with time zone
 );
 --> statement-breakpoint
 -- One row per distinct filter set per person
 CREATE UNIQUE INDEX IF NOT EXISTS "email_alerts_distinct_idx" ON "email_alerts" ("subscriber_id", "kind", "filters");
---> statement-breakpoint
--- The hourly sign-up limit per connection
-CREATE INDEX IF NOT EXISTS "email_alerts_ip_hash_idx" ON "email_alerts" ("ip_hash") WHERE "ip_hash" IS NOT NULL;
 --> statement-breakpoint
 
 CREATE TABLE IF NOT EXISTS "email_alert_events" (
@@ -53,6 +48,19 @@ CREATE TABLE IF NOT EXISTS "email_alert_events" (
 CREATE INDEX IF NOT EXISTS "email_alert_events_event_id_idx" ON "email_alert_events" ("event_id");
 --> statement-breakpoint
 
+-- One row per sign-up attempt, for the limits. Cleared after a day
+CREATE TABLE IF NOT EXISTS "email_signups" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"ip_hash" text NOT NULL,
+	"mailbox_hash" text,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "email_signups_ip_hash_idx" ON "email_signups" ("ip_hash");
+--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "email_signups_mailbox_hash_idx" ON "email_signups" ("mailbox_hash");
+--> statement-breakpoint
+
 -- Read and written only through Drizzle's postgres role, which bypasses RLS. No policies: the
 -- addresses are never readable through Supabase's public API.
 ALTER TABLE "email_subscribers" ENABLE ROW LEVEL SECURITY;
@@ -61,4 +69,6 @@ ALTER TABLE "email_alerts" ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE "email_alert_events" ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
-REVOKE ALL ON TABLE "email_subscribers", "email_alerts", "email_alert_events" FROM anon, authenticated;
+ALTER TABLE "email_signups" ENABLE ROW LEVEL SECURITY;
+--> statement-breakpoint
+REVOKE ALL ON TABLE "email_subscribers", "email_alerts", "email_alert_events", "email_signups" FROM anon, authenticated;

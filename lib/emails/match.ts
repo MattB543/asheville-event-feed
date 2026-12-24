@@ -5,9 +5,16 @@
 import type { DateFilterBounds } from '@/lib/utils/dateFilters';
 import { matchesEventFilters, type EventMatchFilters } from '@/lib/utils/eventFilterMatch';
 import { getDateStringEastern } from '@/lib/utils/timezone';
+import { streetAddress } from '@/lib/utils/deduplication';
 import { normalizeTop30KeyPart } from '@/lib/utils/top30Ranking';
 import type { AlertFilters } from './filters';
-import { eventVenueKey, isAtVenue, isFromOrganizer } from './place';
+import {
+  eventOrganizer,
+  eventVenueKey,
+  isAtVenue,
+  isFromOrganizer,
+  type PlacedEvent,
+} from './place';
 
 /** What the "already listed" check reads of every event, past ones included. */
 export interface ListedEvent {
@@ -49,6 +56,8 @@ export function matchesAlert(
 ): boolean {
   if (filters.venue && !isAtVenue(event, filters.venue)) return false;
   if (filters.organizer && !isFromOrganizer(event, filters.organizer)) return false;
+  // The AI tags an event hours after we list it, and until then it could be what they don't want
+  if (filters.tagsExclude && !event.tags?.length) return false;
   if (filters.dateStart || filters.dateEnd) {
     const day = getDateStringEastern(event.startDate);
     if (filters.dateStart && day < filters.dateStart) return false;
@@ -106,14 +115,23 @@ export function indexByTitle(listed: ListedEvent[]): Map<string, ListedEvent[]> 
   return index;
 }
 
-/** Two dates of one series, or two sources' copies of one event: same title, and same organizer or venue. */
+/** Where an event is: its venue, or else its street address. Null when all we know is the town. */
+export function eventPlaceKey(event: PlacedEvent): string | null {
+  const { number, name } = streetAddress(event.location);
+  return eventVenueKey(event) ?? (number && name ? `${number} ${name}` : null);
+}
+
+/**
+ * Two dates of one series, or two sources' copies of one event: same title, and the same organizer,
+ * venue or street address. A town in common isn't enough: many bars have an "Open Mic".
+ */
 export function isSameSeries(a: ListedEvent, b: ListedEvent): boolean {
   if (titleKey(a.title) !== titleKey(b.title)) return false;
   if (Math.abs(a.startDate.getTime() - b.startDate.getTime()) > SERIES_MS) return false;
-  if (a.organizer && b.organizer && isFromOrganizer(a, b.organizer)) return true;
-  const place = (event: ListedEvent) =>
-    eventVenueKey(event) ?? normalizeTop30KeyPart(event.location);
-  return !!place(a) && place(a) === place(b);
+  const organizer = eventOrganizer(a);
+  if (organizer && isFromOrganizer(b, organizer)) return true;
+  const place = eventPlaceKey(a);
+  return place !== null && place === eventPlaceKey(b);
 }
 
 /**

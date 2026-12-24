@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { emailAlerts, emailSubscribers } from '@/lib/db/schema';
+import { emailAlerts, emailSignups, emailSubscribers } from '@/lib/db/schema';
 import type { SendOutcome } from '@/lib/notifications/postmark';
 import type { AlertRequest } from './filters';
 import {
@@ -34,7 +34,7 @@ const word = (search: string): AlertRequest => ({
 });
 
 const send = vi.fn<(to: string, email: Email) => Promise<SendOutcome>>();
-const lift = vi.fn<(stream: string, email: string) => Promise<void>>();
+const lift = vi.fn<(stream: string, email: string) => Promise<boolean>>();
 
 const join = (
   requests: AlertRequest[],
@@ -63,9 +63,10 @@ beforeEach(async () => {
   process.env.POSTMARK_API_KEY = 'test-key';
   process.env.POSTMARK_FROM_EMAIL = 'hello@example.com';
   process.env.POSTMARK_BROADCAST_STREAM = 'alerts';
+  process.env.EMAIL_POSTAL_ADDRESS = '1 Example St, Asheville, NC';
   send.mockReset().mockResolvedValue('sent');
-  lift.mockReset().mockResolvedValue();
-  await db.execute(sql`TRUNCATE email_subscribers CASCADE`);
+  lift.mockReset().mockResolvedValue(true);
+  await db.execute(sql`TRUNCATE email_subscribers, email_signups CASCADE`);
 });
 
 describe('cleanEmail', () => {
@@ -100,9 +101,11 @@ describe('signing up', () => {
 
     const [to, email] = send.mock.calls[0];
     expect(to).toBe('pat@example.com');
-    expect(email.textBody).toContain('- Trivia');
     expect(email.textBody).toContain(`/emails/manage?t=${token}&confirm=${linkTime().getTime()}`);
-    expect(`${email.htmlBody}${email.textBody}`).not.toContain('pat@example.com');
+    // Someone else may have typed the address in, so it repeats nothing they wrote
+    const whole = `${email.subject}${email.htmlBody}${email.textBody}`;
+    expect(whole).toContain('You asked AVL GO for 2 email alerts');
+    expect(whole).not.toMatch(/Trivia|Grey Eagle|pat@example\.com/);
 
     await confirm(token);
     expect((await person()).status).toBe('confirmed');
@@ -110,7 +113,7 @@ describe('signing up', () => {
     expect(lift).not.toHaveBeenCalled();
   });
 
-  it('turns on only what the email with that link listed', async () => {
+  it('turns on only what was asked for when that email was sent', async () => {
     await join([TRIVIA, EAGLE]);
     const first = linkTime();
     await new Promise((resolve) => setTimeout(resolve, 5));
@@ -143,7 +146,7 @@ describe('signing up', () => {
     let joining: ReturnType<typeof join> | undefined;
     await db.transaction(async (tx) => {
       await tx.delete(emailSubscribers).where(eq(emailSubscribers.token, token));
-      // It still finds the person, then waits here for the deletion
+      // Waits for the deletion, then finds nobody it belongs to
       joining = join([EAGLE], { token });
       await vi.waitFor(async () => {
         const waiting = await tx.execute(sql`SELECT 1 FROM pg_locks WHERE NOT granted`);
@@ -204,15 +207,63 @@ describe('signing up', () => {
 });
 
 describe('limits', () => {
-  it('sends three confirmation emails per address a day', async () => {
-    for (let i = 0; i < 5; i++) {
-      expect(await join([word(`word ${i}`)], { ip: `10.0.1.${i}` })).toBe('check-email');
+  it('sends three confirmation emails a day per mailbox, however its address is written', async () => {
+    const written = [
+      'pat.lee@gmail.com',
+      'patlee+avl@gmail.com',
+      'p.a.t.lee+x@googlemail.com',
+      'patlee@gmail.com',
+      'patlee+more@gmail.com',
+    ];
+    for (const [i, email] of written.entries()) {
+      expect(await join([TRIVIA], { email, ip: `10.0.1.${i}` })).toBe('check-email');
     }
-    expect(send).toHaveBeenCalledTimes(3);
+    expect(send.mock.calls.map(([to]) => to)).toEqual(written.slice(0, 3));
     // Yesterday's don't count
-    await db.update(emailSubscribers).set({ confirmSentOn: '2026-01-01' });
-    await join([word('again')], { ip: '10.0.1.9' });
+    await db.update(emailSignups).set({ createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000) });
+    await join([TRIVIA], { email: 'patlee@gmail.com', ip: '10.0.1.9' });
     expect(send).toHaveBeenCalledTimes(4);
+  });
+
+  it('reads dots as part of the name everywhere but Gmail', async () => {
+    const names = ['pat.lee', 'patlee', 'p.atlee', 'pa.tlee'];
+    for (const name of names) await join([TRIVIA], { email: `${name}@example.com` });
+    expect(send).toHaveBeenCalledTimes(4);
+    // A +tag is the same mailbox there too
+    for (const tag of ['a', 'b', 'c']) await join([TRIVIA], { email: `patlee+${tag}@example.com` });
+    expect(send).toHaveBeenCalledTimes(6);
+  });
+
+  it('keeps the links already sent working once that limit is reached', async () => {
+    await join([TRIVIA]);
+    const first = linkTime();
+    await join([word('jazz')], { ip: '10.0.1.1' });
+    await join([word('banjo')], { ip: '10.0.1.2' });
+    // A fourth, for the same alert, would otherwise make it newer than the first link
+    await join([{ ...TRIVIA, frequency: 'daily' }, EAGLE], { ip: '10.0.1.3' });
+    expect(send).toHaveBeenCalledTimes(3);
+    await confirm((await person()).token, first);
+    expect(await alerts()).toEqual([
+      '*Trivia',
+      'Events matching “banjo”',
+      'Events matching “jazz”',
+    ]);
+  });
+
+  it('refuses at the same point whoever the address belongs to', async () => {
+    await join([TRIVIA]);
+    const { token } = await person();
+    await confirm(token);
+    const answers = async (ip: string, email: string, own?: string) => {
+      const given: string[] = [];
+      for (let i = 0; i < 12; i++) given.push(await join([TRIVIA], { ip, email, token: own }));
+      return given;
+    };
+    const known = await answers('10.0.4.1', 'pat@example.com');
+    expect(await answers('10.0.4.2', 'nobody@example.com')).toEqual(known);
+    expect(known.indexOf('too-many')).toBe(10);
+    // Their own browser is counted too
+    expect((await answers('10.0.4.3', 'pat@example.com', token)).indexOf('too-many')).toBe(10);
   });
 
   it('allows ten sign-ups an hour per connection, even all at once', async () => {
@@ -226,11 +277,12 @@ describe('limits', () => {
     expect(await join([TRIVIA], { email: 'other@example.com', ip: '10.0.2.2' })).toBe(
       'check-email'
     );
-    // The connection is stored as a keyed hash, never as it is
-    const [row] = await db.select().from(emailAlerts).limit(1);
+    // The connection and the mailbox are stored as keyed hashes, never as they are
+    const [row] = await db.select().from(emailSignups).limit(1);
     expect(row.ipHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(row.mailboxHash).toMatch(/^[0-9a-f]{64}$/);
 
-    await db.update(emailAlerts).set({ createdAt: new Date(Date.now() - 61 * 60 * 1000) });
+    await db.update(emailSignups).set({ createdAt: new Date(Date.now() - 61 * 60 * 1000) });
     expect(await join([TRIVIA], { email: 'later@example.com', ip: '10.0.2.1' })).toBe(
       'check-email'
     );
@@ -308,6 +360,19 @@ describe('managing', () => {
     expect(Date.now() - alert.createdAt.getTime()).toBeLessThan(60_000);
     // Postmark keeps its own list of people who stopped
     expect(lift).toHaveBeenCalledExactlyOnceWith('alerts', 'pat@example.com');
+  });
+
+  it('says when Postmark still refuses the address', async () => {
+    const token = await start(TRIVIA);
+    await stopAll(token);
+    lift.mockResolvedValueOnce(false);
+    expect(await resumeAlerts(token, lift)).toBe(false);
+    await stopAll(token);
+    expect(await resumeAlerts(token, lift)).toBe(true);
+    await stopAll(token);
+    await join([EAGLE]);
+    lift.mockResolvedValueOnce(false);
+    expect(await confirm(token)).toBe(false);
   });
 
   it('starts over with only the new alert when they sign up again after stopping', async () => {

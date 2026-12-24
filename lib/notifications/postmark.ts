@@ -51,8 +51,7 @@ export async function sendEmail(options: EmailOptions): Promise<boolean> {
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      console.error('[Postmark] Failed to send email:', response.status, errorText);
+      await logRefusal(response);
       return false;
     }
 
@@ -109,8 +108,7 @@ export async function sendBatchEmails(emails: EmailOptions[]): Promise<number> {
       });
 
       if (!response.ok) {
-        const errorText = await response.text();
-        console.error('[Postmark] Failed to send batch:', response.status, errorText);
+        await logRefusal(response);
         continue;
       }
 
@@ -143,6 +141,13 @@ interface StreamEmail extends EmailOptions {
 
 const INACTIVE_RECIPIENT = 406;
 
+/** Log why Postmark didn't take an email, by its code: its error text can quote the address. */
+async function logRefusal(response: Response): Promise<number | undefined> {
+  const body = (await response.json().catch(() => null)) as { ErrorCode?: number } | null;
+  console.error(`[Postmark] Not sent: HTTP ${response.status}, error code ${body?.ErrorCode}`);
+  return body?.ErrorCode;
+}
+
 /**
  * Send one email on a given message stream and say what happened, for callers that must not send
  * twice. Neither the address nor Postmark's error text, which can quote it, is ever logged.
@@ -171,9 +176,7 @@ export async function sendOnStream(email: StreamEmail): Promise<SendOutcome> {
       TrackLinks: 'None',
     });
     if (response.ok) return 'sent';
-    const body = (await response.json().catch(() => null)) as { ErrorCode?: number } | null;
-    if (body?.ErrorCode === INACTIVE_RECIPIENT) return 'inactive';
-    console.error(`[Postmark] Not sent: HTTP ${response.status}, error code ${body?.ErrorCode}`);
+    if ((await logRefusal(response)) === INACTIVE_RECIPIENT) return 'inactive';
     return response.status < 500 ? 'refused' : 'unknown';
   } catch (error) {
     console.error('[Postmark] Send failed:', error instanceof Error ? error.name : 'unknown error');
@@ -183,18 +186,24 @@ export async function sendOnStream(email: StreamEmail): Promise<SendOutcome> {
 
 /**
  * Lift Postmark's block on an address that unsubscribed or bounced on a stream, once its owner has
- * confirmed that they want the emails again. A spam complaint can't be lifted. Best effort: if it
- * fails, the next send comes back `inactive`.
+ * confirmed that they want the emails again. False when it stays: a spam complaint can't be lifted,
+ * and the next send then comes back `inactive`.
  */
-export async function liftSuppression(stream: string, email: string): Promise<void> {
-  if (process.env.EMAIL_OUTBOX_DIR || !isPostmarkEnabled()) return;
+export async function liftSuppression(stream: string, email: string): Promise<boolean> {
+  if ((process.env.EMAIL_OUTBOX_DIR && !process.env.VERCEL) || !isPostmarkEnabled()) return true;
   try {
-    await postmark(`/message-streams/${encodeURIComponent(stream)}/suppressions/delete`, {
-      Suppressions: [{ EmailAddress: email }],
-    });
+    const response = await postmark(
+      `/message-streams/${encodeURIComponent(stream)}/suppressions/delete`,
+      { Suppressions: [{ EmailAddress: email }] }
+    );
+    // Postmark answers 200 and says here whether it did it
+    const body = (await response.json()) as { Suppressions?: { Status?: string }[] };
+    if (response.ok && body.Suppressions?.[0]?.Status !== 'Failed') return true;
+    console.error(`[Postmark] Could not lift a suppression: HTTP ${response.status}`);
   } catch {
     console.error('[Postmark] Could not lift a suppression');
   }
+  return false;
 }
 
 function postmark(endpoint: string, body: unknown): Promise<Response> {

@@ -30,13 +30,14 @@ const confirmLink = (email: SentEmail) => /http\S+&confirm=\d+/.exec(email.textB
 /** As it is at the foot of every alert email. */
 const stopLink = (email: SentEmail) => confirmLink(email).replace(/confirm=\d+/, 'stop=1');
 
-/** Type the address into the open sign-up box, then tap the link in the email. */
+/** Type the address into the open sign-up box, then confirm from the link in the email. */
 async function signUp(page: Page, address: string): Promise<SentEmail> {
   await page.getByLabel('Your email address').fill(address);
   await page.getByRole('button', { name: 'Email me', exact: true }).click();
   await expect(page.getByText('Check your email')).toBeVisible();
   const email = await emailTo(address);
   await page.goto(confirmLink(email));
+  await page.getByRole('button', { name: 'Confirm', exact: true }).click();
   await expect(page.getByText('You’re all set')).toBeVisible();
   // The private token doesn't stay in the address bar
   await expect(page).toHaveURL(/\/emails\/manage$/);
@@ -72,10 +73,23 @@ test('a filtered feed becomes an alert, which can be changed, stopped and delete
   await page.goto('/emails/manage?stop=1');
   await expect(page.getByLabel('How often: Live Music, free')).toBeVisible();
 
+  // Opening the whole link in a browser changes nothing either, until its button is pressed
   await page.goto(stopLink(email));
-  await expect(page.getByText('You’re unsubscribed.')).toBeVisible();
+  await expect(page.getByText('Stop these emails?')).toBeVisible();
+  await page.goto('/emails/manage');
+  await expect(page.getByLabel('How often: Live Music, free')).toBeVisible();
+  await page.goto(stopLink(email));
+  await page.getByRole('button', { name: 'Stop these emails' }).click();
+  await expect(page.getByText('These emails have stopped.')).toBeVisible();
   await page.getByRole('button', { name: 'Turn them back on' }).click();
   await expect(page.getByText('Your emails are back on.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Forget this device' }).click();
+  await expect(page.getByText('This device has forgotten your address.')).toBeVisible();
+  await page.goto('/emails/manage');
+  await expect(page.getByText('We can’t tell which emails are yours from here.')).toBeVisible();
+  // The link in any email still opens it
+  await page.goto(stopLink(email).replace('&stop=1', ''));
 
   await page.getByRole('button', { name: 'Delete my address' }).click();
   await page.getByRole('button', { name: 'Delete it' }).click();
@@ -100,6 +114,26 @@ test('an event page offers its venue, and a second alert needs no second email',
   await page.getByRole('link', { name: 'See everything you get' }).click();
   await expect(page.getByText('Anything at Pack Square Park')).toBeVisible();
   await expect(page.getByText('Events matching “pottery”')).toBeVisible();
+});
+
+test('opening a confirmation link starts nothing, and what wasn’t asked for can be removed', async ({
+  page,
+}) => {
+  await page.goto('/events?search=pottery');
+  await page.getByRole('button', { name: 'Email me new events like these' }).click();
+  await page.getByLabel('Your email address').fill('unsure@example.com');
+  await page.getByRole('button', { name: 'Email me', exact: true }).click();
+  const email = await emailTo('unsure@example.com');
+  // The page says what it is; the email, which could go to a stranger, only that something was asked
+  expect(email.textBody).not.toContain('pottery');
+  await page.goto(confirmLink(email));
+  await expect(page.getByText('Events matching “pottery”')).toBeVisible();
+
+  await page.goto(confirmLink(email).replace(/&confirm=\d+/, ''));
+  await expect(page.getByText('Not on yet')).toBeVisible();
+  await page.getByRole('button', { name: 'Remove: Events matching “pottery”' }).click();
+  await expect(page.getByText('Removed.')).toBeVisible();
+  await expect(page.getByText('Not on yet')).toHaveCount(0);
 });
 
 test('/emails sets up several at once', async ({ page }) => {

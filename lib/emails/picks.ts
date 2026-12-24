@@ -8,7 +8,7 @@ import type { DbEvent } from '@/lib/db/queries/events';
 import { addDaysToDateString } from '@/lib/utils/dateFilters';
 import { parsePublicOfferPrice } from '@/lib/utils/publicEventPrice';
 import { formatDateEastern, getDateStringEastern, parseAsEastern } from '@/lib/utils/timezone';
-import { titleKey } from './match';
+import { eventPlaceKey, titleKey } from './match';
 import { eventVenueKey } from './place';
 
 export const PICK_COUNT = 5;
@@ -48,10 +48,14 @@ export function issueWindow(issueDate: string): { start: Date; end: Date } {
 }
 
 const LOOKS_OFF = /cancel|postpone|reschedul|sold[\s-]?out|\btba\b|\btbd\b/i;
+// Said outright, or in the first words ("CANCELLED due to weather"). A refund policy further down isn't
+const CALLED_OFF =
+  /^[\s\S]{0,60}\b(?:cancell?ed|postponed)\b|\b(?:has been|is|was) (?:cancell?ed|postponed)\b/i;
 
 /**
- * Events we can stand behind: the listing itself says what it is, when it starts and where, and
- * nothing about it looks called off. The AI's summary doesn't count as a description.
+ * Events we can stand behind: the listing itself says what it is, when it starts and where (a town
+ * isn't enough), and nothing about it looks called off. The AI's summary doesn't count as a
+ * description.
  */
 export function canStandBehind(event: DbEvent): boolean {
   const description = event.description?.trim() ?? '';
@@ -61,10 +65,12 @@ export function canStandBehind(event: DbEvent): boolean {
     description.length >= 80 &&
     !event.timeUnknown &&
     !midnight &&
-    !!event.location?.trim() &&
     event.source !== 'POSTER' &&
     !LOOKS_OFF.test(event.title) &&
-    !/\b(?:has been|is|was) (?:cancell?ed|postponed)\b/i.test(description)
+    !CALLED_OFF.test(description) &&
+    !CALLED_OFF.test(event.aiSummary?.trim() ?? '') &&
+    // By its location alone, since that is what the email shows
+    eventPlaceKey({ title: '', location: event.location }) !== null
   );
 }
 
@@ -79,17 +85,20 @@ function mainTag(event: DbEvent): string | undefined {
 /**
  * Up to five picks, taking turns between the three rankings so it isn't five concerts: at most two
  * with live music, one per venue, and one per kind of event while there is a choice. Shown in date order. None
- * at all when fewer than three qualify.
+ * at all when fewer than three qualify. `chosen` is this issue's picks once it has started going
+ * out: then nothing else gets in.
  */
 export function pickThursday(
   rankings: Rankings,
   issueDate: string,
-  skip: { ids: ReadonlySet<string>; titles: ReadonlySet<string> }
+  skip: { ids: ReadonlySet<string>; titles: ReadonlySet<string> },
+  chosen?: ReadonlySet<string>
 ): ThursdayPick[] {
   const { start, end } = issueWindow(issueDate);
   const usable = (event: DbEvent) =>
     event.startDate >= start &&
     event.startDate <= end &&
+    (!chosen || chosen.has(event.id)) &&
     !skip.ids.has(event.id) &&
     !skip.titles.has(titleKey(event.title)) &&
     canStandBehind(event);

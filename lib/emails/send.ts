@@ -27,7 +27,13 @@ import { emailOffer, env } from '@/lib/config/env';
 import { SUMMER_CAMP_TAG } from '@/lib/config/tagCategories';
 import { db } from '@/lib/db';
 import { listedEventConditions, queryTop30CategoryEvents } from '@/lib/db/queries/events';
-import { emailAlertEvents, emailAlerts, emailSubscribers, events } from '@/lib/db/schema';
+import {
+  emailAlertEvents,
+  emailAlerts,
+  emailSignups,
+  emailSubscribers,
+  events,
+} from '@/lib/db/schema';
 import { sendOnStream, type SendOutcome } from '@/lib/notifications/postmark';
 import { withoutQueryValues } from '@/lib/posthog/server';
 import { computeDateFilterBounds } from '@/lib/utils/dateFilters';
@@ -41,10 +47,12 @@ import { feedPath } from './filters';
 import { eventMatcher, indexByTitle, newEventsForAlert, SERIES_DAYS, type NewEvent } from './match';
 import type { ThursdayPick } from './picks';
 import { digestEmail, type AlertSection, type Email, type EmailEvent } from './templates';
-import { loadThursdayIssue } from './thursday';
+import { loadThursdayIssue, recordPicks } from './thursday';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_EVENTS_PER_ALERT = 10;
+// Across all their alerts. Gmail cuts off a message past 102 KB, and with it the unsubscribe link
+const MAX_EVENTS_PER_EMAIL = 20;
 const TOP30_SIZE = 30;
 const AT_ONCE = 5;
 // This many in a row is a wrong key or an outage, not five bad addresses. Everyone after them
@@ -165,16 +173,16 @@ export async function sendDueEmails({
   }
   const unsent = run.refused + run.unknown + run.failed;
   if (unsentInARow >= MAX_UNSENT_IN_A_ROW) {
-    run.problem = `Postmark failed ${unsentInARow} times in a row`;
+    run.problem = 'Postmark refused several emails in a row, or didn’t answer';
   } else if (run.leftOver > 0) {
     run.problem = 'Ran out of time';
   } else if (unsent > run.sent) {
-    run.problem = `${unsent} of ${unsent + run.sent} emails failed`;
+    run.problem = 'Most emails failed';
   }
   return run;
 }
 
-/** Forget addresses nobody confirmed, and the connection each sign-up came from after a day. */
+/** Forget addresses nobody confirmed, and sign-up attempts after a day. */
 async function tidy(now: Date): Promise<void> {
   const unconfirmed = new Date(now.getTime() - UNCONFIRMED_DAYS * DAY_MS);
   await db
@@ -189,15 +197,7 @@ async function tidy(now: Date): Promise<void> {
         sql`NOT EXISTS (SELECT 1 FROM ${emailAlerts} WHERE ${emailAlerts.subscriberId} = ${emailSubscribers.id})`
       )
     );
-  await db
-    .update(emailAlerts)
-    .set({ ipHash: null })
-    .where(
-      and(
-        isNotNull(emailAlerts.ipHash),
-        lt(emailAlerts.createdAt, new Date(now.getTime() - DAY_MS))
-      )
-    );
+  await db.delete(emailSignups).where(lt(emailSignups.createdAt, new Date(now.getTime() - DAY_MS)));
 }
 
 /**
@@ -295,7 +295,7 @@ async function loadShared(
       .innerJoin(emailAlerts, eq(emailAlerts.id, emailAlertEvents.alertId))
       .innerJoin(emailSubscribers, eq(emailSubscribers.id, emailAlerts.subscriberId))
       .innerJoin(events, eq(events.id, emailAlertEvents.eventId))
-      .where(and(isDue, eq(emailAlerts.kind, 'search'), recent));
+      .where(and(isDue, recent));
     for (const { alertId, eventId } of sentRows) {
       const sent = shared.sent.get(alertId) ?? new Set();
       sent.add(eventId);
@@ -304,6 +304,7 @@ async function loadShared(
   }
   if (alerts.some((alert) => alert.kind === 'thursday')) {
     shared.thursday = (await loadThursdayIssue(today)).picks;
+    await recordPicks(today, shared.thursday);
   }
   if (alerts.some((alert) => alert.kind === 'top30')) {
     const candidates = await queryTop30CategoryEvents('overall', TOP30_SIZE * 2);
@@ -325,29 +326,31 @@ export function composeFor(
   let top30: EmailEvent[] = [];
   // An event is shown once in a message: as a Thursday pick, or under the first alert it fits
   const shown = new Set(thursday.map(({ event }) => event.id));
+  const found = new Set<string>(); // For the alerts, behind a link or not
+  let room = MAX_EVENTS_PER_EMAIL;
 
   for (const alert of person.alerts) {
-    if (alert.kind === 'thursday') {
-      records.push(...thursday.map(({ event }) => ({ alertId: alert.id, eventId: event.id })));
-    } else if (alert.kind === 'top30') {
+    if (alert.kind === 'top30') {
       top30 = shared.top30;
-    } else {
-      const found = newEventsForAlert(
+    } else if (alert.kind === 'search') {
+      const fresh = newEventsForAlert(
         alert,
         shared.sent.get(alert.id) ?? new Set(),
         shared.matching(alert.filters),
         shared.listedByTitle
       );
-      // The ones past the first ten are behind the "and 14 more" link, so they count as sent too
+      // The ones there's no room for are behind the "and 14 more" link, so they count as sent too
       records.push(
-        ...found
+        ...fresh
           .flatMap(({ event, otherDates }) => [event, ...otherDates])
           .map((event) => ({ alertId: alert.id, eventId: event.id }))
       );
-      const rest = found.filter(({ event }) => !shown.has(event.id));
+      const rest = fresh.filter(({ event }) => !shown.has(event.id));
       if (rest.length === 0) continue;
-      const top = rest.slice(0, MAX_EVENTS_PER_ALERT);
+      const top = rest.slice(0, Math.min(MAX_EVENTS_PER_ALERT, room));
+      room -= top.length;
       top.forEach(({ event }) => shown.add(event.id));
+      rest.forEach(({ event }) => found.add(event.id));
       sections.push({
         label: alert.label,
         events: top.sort(byDate),
@@ -357,7 +360,8 @@ export function composeFor(
     }
   }
   if (thursday.length === 0 && sections.length === 0 && top30.length === 0) return null;
-  return { email: digestEmail({ thursday, sections, top30 }, person.token), records };
+  const contents = { thursday, sections, total: found.size, top30 };
+  return { email: digestEmail(contents, person.token), records };
 }
 
 const byDate = (a: NewEvent, b: NewEvent) =>

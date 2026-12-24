@@ -4,8 +4,10 @@ import { db } from '@/lib/db';
 import {
   emailAlertEvents,
   emailAlerts,
+  emailSignups,
   emailSubscribers,
   events,
+  seasonPicks,
   top30Ranks,
 } from '@/lib/db/schema';
 import { addDaysToDateString } from '@/lib/utils/dateFilters';
@@ -92,13 +94,16 @@ beforeEach(async () => {
   process.env.POSTMARK_API_KEY = 'test-key';
   process.env.POSTMARK_FROM_EMAIL = 'hello@example.com';
   process.env.POSTMARK_BROADCAST_STREAM = 'alerts';
+  process.env.EMAIL_POSTAL_ADDRESS = '1 Example St, Asheville, NC';
   process.env.THURSDAY_EMAIL_ENABLED = 'true';
   outbox.length = 0;
   post.mockReset().mockImplementation((to, { subject, htmlBody, textBody }, token) => {
     outbox.push({ to, subject, html: htmlBody, text: textBody, token });
     return Promise.resolve('sent');
   });
-  await db.execute(sql`TRUNCATE email_subscribers, events, season_picks, top30_ranks CASCADE`);
+  await db.execute(
+    sql`TRUNCATE email_subscribers, email_signups, events, season_picks, top30_ranks CASCADE`
+  );
 });
 
 describe('the daily run', () => {
@@ -111,7 +116,7 @@ describe('the daily run', () => {
     expect(await run(WEDNESDAY)).toMatchObject({ due: 1, sent: 1 });
     expect(last()).toMatchObject({ to: 'pat@example.com', subject: 'New: Quiz One' });
     expect(last().html).not.toMatch(/Pottery|Old Quiz|pat@example\.com/);
-    expect(last().html).toContain(`/emails/manage?t=${person.token}&stop=1`);
+    expect(last().text).toContain(`/emails/manage?t=${person.token}&stop=1`);
 
     expect(await run(WEDNESDAY)).toMatchObject({ due: 0 });
     expect(await run(THURSDAY)).toMatchObject({ due: 1, sent: 0, nothingNew: 1 });
@@ -157,6 +162,56 @@ describe('the daily run', () => {
     expect(last().text.match(/^Quiz number \d+$/gm)).toHaveLength(10);
     expect(last().subject).toBe('New: Trivia (14)');
     expect(await run(THURSDAY)).toMatchObject({ sent: 0 });
+  });
+
+  it('counts an event once in the subject, however many alerts it fits', async () => {
+    await subscribe('pat@example.com', [
+      TRIVIA,
+      { filters: { search: 'quiz' }, label: 'Events matching “quiz”' },
+    ]);
+    for (let i = 0; i < 14; i++) await list(`Quiz number ${i}`);
+    await run(WEDNESDAY);
+    expect(last().subject).toBe('14 new events for your alerts');
+  });
+
+  it('stays well under what Gmail cuts off, with links in place of the events left out', async () => {
+    const wordy = 'Something long to say about it, with more words than anyone needs. '.repeat(6);
+    const long = {
+      aiSummary: wordy,
+      description: wordy,
+      organizer: 'The Greater Asheville Association of Quiz and Trivia Organizers',
+      price: 'From $12 in advance to $40 at the door',
+      imageUrl: `https://images.example.com/${'a'.repeat(400)}.jpg?w=800&h=600`,
+    };
+    const tags = Array.from({ length: 20 }, (_, i) => `Kind of event number ${i}`);
+    await subscribe('pat@example.com', [
+      { kind: 'thursday', frequency: 'weekly' },
+      ...tags.map((tag) => ({ filters: { tagsInclude: [tag] }, label: tag })),
+    ]);
+    // A Top 30 of its own is the 21st, one more than we allow
+    await db
+      .update(emailAlerts)
+      .set({ kind: 'top30', filters: {} })
+      .where(eq(emailAlerts.label, tags[19]));
+    const name = 'A long evening of questions, answers, prizes and music with friends';
+    for (const [i, tag] of tags.entries()) {
+      for (let j = 0; j < 12; j++) await list(`${name} ${i} ${j}`, { ...long, tags: [tag] });
+    }
+    for (let i = 0; i < 30; i++) {
+      await list(`${name}, weekend ${i}`, {
+        ...long,
+        tags: [],
+        score: 25,
+        startDate: parseAsEastern(addDaysToDateString(issue, 1), '19:00:00'),
+      });
+    }
+    await run(THURSDAY);
+    expect(last().text).toContain('THIS WEEK’S TOP 30');
+    expect(last().text.match(/^And 2 more: /gm)).toHaveLength(2);
+    expect(last().text.match(/^See 12 new events: /gm)).toHaveLength(17);
+    expect(Buffer.byteLength(last().html)).toBeLessThan(85_000);
+    // What only the links lead to counts as sent
+    expect(await db.$count(emailAlertEvents)).toBe(19 * 12);
   });
 
   it('leaves out hidden, removed, dead and spam events, and repeat dates of a known series', async () => {
@@ -239,29 +294,32 @@ describe('the daily run', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it('does nothing at all without a Broadcast stream', async () => {
+  it('does nothing at all without a Broadcast stream or a postal address', async () => {
     await subscribe('pat@example.com', [TRIVIA]);
     await list('Quiz One');
     process.env.POSTMARK_BROADCAST_STREAM = ' ';
     expect(await run(WEDNESDAY)).toMatchObject({ due: 0 });
+    process.env.POSTMARK_BROADCAST_STREAM = 'alerts';
+    process.env.EMAIL_POSTAL_ADDRESS = '';
+    expect(await run(WEDNESDAY)).toMatchObject({ due: 0 });
     expect(post).not.toHaveBeenCalled();
   });
 
-  it('forgets who never confirmed, and where sign-ups came from', async () => {
+  it('forgets who never confirmed, and sign-up attempts after a day', async () => {
     const old = new Date(WEDNESDAY.getTime() - 15 * DAY);
     const never = await subscribe('never@example.com', [TRIVIA]);
     await db.update(emailSubscribers).set({ status: 'pending', createdAt: old });
     await db.update(emailAlerts).set({ confirmedAt: null, createdAt: old });
-    const active = await subscribe('active@example.com', [TRIVIA]);
-    await db
-      .update(emailAlerts)
-      .set({ ipHash: 'abc' })
-      .where(eq(emailAlerts.subscriberId, active.id));
+    await subscribe('active@example.com', [TRIVIA]);
+    await db.insert(emailSignups).values([
+      { ipHash: 'old', createdAt: new Date(WEDNESDAY.getTime() - 25 * 60 * 60 * 1000) },
+      { ipHash: 'recent', createdAt: new Date(WEDNESDAY.getTime() - 23 * 60 * 60 * 1000) },
+    ]);
     await run(WEDNESDAY);
     const left = await db.select().from(emailSubscribers);
     expect(left.map(({ email }) => email)).toEqual(['active@example.com']);
     expect(left.map(({ id }) => id)).not.toContain(never.id);
-    expect((await db.select().from(emailAlerts)).map(({ ipHash }) => ipHash)).toEqual([null]);
+    expect((await db.select().from(emailSignups)).map(({ ipHash }) => ipHash)).toEqual(['recent']);
   });
 });
 
@@ -327,7 +385,7 @@ describe('never twice', () => {
     expect(await run(WEDNESDAY)).toMatchObject({
       refused: 5,
       leftOver: 7,
-      problem: 'Postmark failed 5 times in a row',
+      problem: 'Postmark refused several emails in a row, or didn’t answer',
     });
     expect(await db.select().from(emailAlertEvents)).toHaveLength(0);
     post.mockResolvedValue('sent');
@@ -359,7 +417,7 @@ describe('never twice', () => {
       expect(await run(WEDNESDAY)).toMatchObject({
         failed: 3,
         skipped: 0,
-        problem: '3 of 3 emails failed',
+        problem: 'Most emails failed',
       });
     } finally {
       logged.mockRestore();
@@ -436,6 +494,15 @@ describe('Thursday', () => {
     expect(last().text).toContain('FIVE THINGS FOR THIS WEEKEND');
     expect(last().text).toContain('NEW: TRIVIA');
     expect(last().text).toContain('THIS WEEK’S TOP 7');
+    const guide = 'https://nathansnewsletter.com/';
+    expect(last().text).toContain(guide);
+    expect(last().html).toContain(`href="${guide}"`);
+    // Right after the picks, which are all it goes with
+    expect(last().text.indexOf(guide)).toBeLessThan(last().text.indexOf('NEW: TRIVIA'));
+    await subscribe('sam@example.com', [TOP30]);
+    await run(THURSDAY);
+    expect(last().to).toBe('sam@example.com');
+    expect(last().text).not.toContain(guide);
   });
 
   it('shows a pick that also fits an alert once, and not under that alert a day later', async () => {
@@ -464,14 +531,37 @@ describe('Thursday', () => {
     expect(last().text).not.toMatch(/Alpha|Bravo|Charlie/);
   });
 
-  it('gives a second run the same day the same picks', async () => {
-    await subscribe('first@example.com', [THURSDAY_EMAIL]);
-    for (const name of ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel'])
-      await weekend(name);
+  it('gives a second run the same picks, for only the people the first one missed', async () => {
+    const weekly = [THURSDAY_EMAIL, TOP30, { ...TRIVIA, frequency: 'weekly' as const }];
+    await subscribe('first@example.com', weekly);
+    const names = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel'];
+    const day = addDaysToDateString(issue, 1);
+    for (const [i, name] of names.entries()) {
+      await weekend(name, { score: 20 - i, startDate: parseAsEastern(day, `${12 + i}:00:00`) });
+    }
+    await list('Quiz One');
     await run(THURSDAY);
-    await subscribe('second@example.com', [THURSDAY_EMAIL]);
-    await run(THURSDAY);
-    expect(outbox[1].subject).toBe(outbox[0].subject);
+    // One row per pick, whoever gets them
+    expect(await db.$count(seasonPicks)).toBe(5);
+    expect(await db.$count(emailAlertEvents)).toBe(1);
+
+    // By the second run the rankings are the other way round
+    for (const [i, title] of names.entries()) {
+      await db
+        .update(events)
+        .set({ score: 13 + i })
+        .where(eq(events.title, title));
+    }
+    await subscribe('second@example.com', weekly);
+    expect(await run(new Date(THURSDAY.getTime() + 60 * 60 * 1000))).toMatchObject({
+      due: 1,
+      sent: 1,
+    });
+    expect(outbox.map(({ to }) => to)).toEqual(['first@example.com', 'second@example.com']);
+    const picks = outbox.map(({ text }) => text.slice(0, text.indexOf('Want more?')));
+    expect(picks[0]).toContain('FIVE THINGS');
+    expect(picks[1]).toBe(picks[0]);
+    expect(await db.$count(seasonPicks)).toBe(5);
   });
 
   it('leaves out what an admin dropped, and says when one is good alone', async () => {

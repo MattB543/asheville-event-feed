@@ -16,13 +16,11 @@ export default function NextIssue({
   issue,
   picks,
   dropped,
-  canTest,
   preview,
 }: {
   issue: string; // YYYY-MM-DD
   picks: Pick[];
   dropped: Pick[];
-  canTest: boolean;
   preview: string | null;
 }) {
   const router = useRouter();
@@ -89,7 +87,7 @@ export default function NextIssue({
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <button
             type="button"
-            disabled={busy || !canTest || picks.length === 0}
+            disabled={busy || picks.length === 0}
             onClick={() => void post({ action: 'test' }, 'Sent to your address.')}
             className={button}
           >

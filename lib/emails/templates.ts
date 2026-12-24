@@ -5,6 +5,7 @@
 
 import { env } from '@/lib/config/env';
 import { escapeHtml, formatEasternDate, formatEasternTime } from '@/lib/notifications/emailHtml';
+import { DEFAULT_EVENT_IMAGE, nextImageSrc } from '@/lib/utils/eventImages';
 import { formatDateEastern } from '@/lib/utils/timezone';
 import { generateEventUrl } from '@/lib/utils/slugify';
 import { venueLine } from '@/lib/utils/venueName';
@@ -31,6 +32,7 @@ export interface EmailEvent {
 
 export interface AlertSection {
   label: string;
+  /** Empty when the email had no room left for any */
   events: { event: EmailEvent; otherDates: { startDate: Date }[] }[];
   /** New events past the ones shown */
   more: number;
@@ -41,6 +43,8 @@ export interface AlertSection {
 export interface EmailContents {
   thursday: ThursdayPick[];
   sections: AlertSection[];
+  /** Different new events across the sections. One can be behind the links of two */
+  total: number;
   /** Best first */
   top30: EmailEvent[];
 }
@@ -84,18 +88,24 @@ function alsoOn(otherDates: { startDate: Date }[]): string {
     .slice(0, 3)
     .map(({ startDate }) => formatDateEastern(startDate, { month: 'short', day: 'numeric' }));
   const more = otherDates.length - dates.length;
-  return `Also ${dates.join(', ')}${more > 0 ? ` and ${more} more dates` : ''}`;
+  return `Also ${dates.join(', ')}${more > 0 ? ` and ${more} more ${more === 1 ? 'date' : 'dates'}` : ''}`;
 }
 
 function imageOf(event: EmailEvent): string {
-  const image = event.imageUrl || '/asheville-default.jpg';
-  return /^https?:/.test(image) ? image : `${env.NEXT_PUBLIC_APP_URL}${image}`;
+  const image = nextImageSrc(event.imageUrl) ?? DEFAULT_EVENT_IMAGE;
+  return image.startsWith('/') ? `${env.NEXT_PUBLIC_APP_URL}${image}` : image;
 }
 
 const heading = (text: string) =>
   `<tr><td style="padding: 24px 24px 8px;"><h2 style="margin: 0; color: #111827; font-size: 18px; line-height: 1.35;">${escapeHtml(text)}</h2></td></tr>`;
 
 const paragraphRow = (html: string) => `<tr><td style="padding: 0 24px;">${html}</td></tr>`;
+
+const linkRow = (html: string) =>
+  paragraphRow(`<p style="margin: 8px 0 0; color: #4b5563; font-size: 15px;">${html}</p>`);
+
+const link = (label: string, url: string) =>
+  `<a href="${escapeHtml(url)}" style="${LINK}">${escapeHtml(label)}</a>`;
 
 function eventCard(event: EmailEvent, details: string, extra: string[], about: string): string {
   const url = eventUrl(event);
@@ -112,7 +122,7 @@ ${about ? `<p style="${small}">${escapeHtml(about)}</p>` : ''}
 }
 
 const button = (label: string, url: string) =>
-  `<a href="${url}" style="display: inline-block; background-color: #0871aa; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 16px; padding: 13px 28px; border-radius: 8px;">${escapeHtml(label)}</a>`;
+  `<a href="${escapeHtml(url)}" style="display: inline-block; background-color: #0871aa; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 16px; padding: 13px 28px; border-radius: 8px;">${escapeHtml(label)}</a>`;
 
 /** The page around every email. `preview` is the line inboxes show after the subject. */
 function layout(title: string, preview: string, rows: string, footer: string): string {
@@ -136,13 +146,17 @@ ${rows}
 </html>`;
 }
 
-/** Sent when an address is signed up. Until its link is tapped, nothing else is. */
+/**
+ * Sent when an address is signed up, and nothing else is until its owner confirms. Anyone can type
+ * in any address, so it says how many emails were asked for and never repeats what they typed; the
+ * page behind the link shows that.
+ */
 export function confirmationEmail(options: {
   token: string;
   /** When this was asked for. The link turns on nothing newer */
   at: Date;
-  /** What the link turns on. Empty when everything asked for is on already */
-  waiting: string[];
+  /** How many the link can turn on. None when everything asked for is on already */
+  waiting: number;
   /** They have as many alerts as we allow, so what they just asked for wasn't added */
   full: boolean;
 }): Email {
@@ -152,7 +166,7 @@ export function confirmationEmail(options: {
     ? 'You already have 20 alerts, the most one address can have, so not everything you just asked for was added. Remove one to make room.'
     : '';
 
-  if (waiting.length === 0) {
+  if (waiting === 0) {
     const text = fullNote || 'You already get this one, so there’s nothing more to do.';
     return {
       subject: full ? 'Your AVL GO alerts are full' : 'You’re already signed up',
@@ -167,22 +181,24 @@ export function confirmationEmail(options: {
   }
 
   const confirmUrl = `${url}&confirm=${at.getTime()}`;
-  const ignore =
-    'Didn’t ask for this? Ignore it. Nothing else will be sent unless you tap the link.';
+  const asked =
+    waiting === 1
+      ? 'You asked AVL GO for an email alert. See what it is, then confirm to start it.'
+      : `You asked AVL GO for ${waiting} email alerts. See what they are, then confirm to start them.`;
+  const ignore = 'Didn’t ask for this? Ignore it. Nothing else will be sent unless you confirm.';
   return {
-    subject: 'Tap to start your AVL GO emails',
+    subject: 'Confirm your AVL GO emails',
     htmlBody: layout(
       'Confirm your AVL GO emails',
-      'One tap and you’re done.',
+      asked,
       `<tr><td style="padding: 28px 24px 0;">
-<p style="${TEXT}">Tap the button to start getting:</p>
-<ul style="margin: 0 0 20px; padding-left: 22px; color: #111827; font-size: 16px; line-height: 1.6;">${waiting.map((label) => `<li>${escapeHtml(label)}</li>`).join('')}</ul>
+<p style="${TEXT}">${asked}</p>
 ${fullNote ? `<p style="${TEXT}">${escapeHtml(fullNote)}</p>` : ''}
-${button('Start my emails', confirmUrl)}
+${button('See and confirm', confirmUrl)}
 </td></tr>`,
       ignore
     ),
-    textBody: `Open this link to start getting:\n\n${waiting.map((label) => `- ${label}`).join('\n')}\n\n${confirmUrl}\n\n${fullNote ? `${fullNote}\n\n` : ''}${ignore}\n`,
+    textBody: `${asked}\n\n${confirmUrl}\n\n${fullNote ? `${fullNote}\n\n` : ''}${ignore}\n`,
   };
 }
 
@@ -193,11 +209,10 @@ function newLine(label: string): string {
   return `New: ${label}`;
 }
 
-function subjectFor({ thursday, sections, top30 }: EmailContents): string {
+function subjectFor({ thursday, sections, total, top30 }: EmailContents): string {
   if (thursday.length > 0) {
     return `This weekend: ${shorten(thursday[0].event.title)} and ${thursday.length - 1} more`;
   }
-  const total = sections.reduce((sum, section) => sum + section.events.length + section.more, 0);
   if (total === 1) return `New: ${shorten(sections[0].events[0].event.title)}`;
   if (total > 1) {
     return sections.length === 1
@@ -231,6 +246,11 @@ export function digestEmail(contents: EmailContents, token: string): Email {
       rows.push(eventCard(event, details, extra, about));
       text.push([event.title, details, ...extra, about, eventUrl(event)].join('\n'));
     }
+    const newsletter = 'Nathan’s Newsletter';
+    const newsletterUrl = 'https://nathansnewsletter.com/';
+    const more = 'has a longer, hand-picked weekend guide';
+    rows.push(linkRow(`Want more? ${link(newsletter, newsletterUrl)} ${more}.`));
+    text.push(`Want more? ${newsletter} ${more}: ${newsletterUrl}`);
   }
 
   for (const { label, events, more, path } of sections) {
@@ -245,12 +265,12 @@ export function digestEmail(contents: EmailContents, token: string): Email {
     }
     if (more > 0) {
       const url = `${appUrl}${path}`;
-      rows.push(
-        paragraphRow(
-          `<p style="margin: 8px 0 0; font-size: 15px;"><a href="${escapeHtml(url)}" style="${LINK}">And ${more} more</a></p>`
-        )
-      );
-      text.push(`And ${more} more: ${url}`);
+      const rest =
+        events.length > 0
+          ? `And ${more} more`
+          : `See ${more} new ${more === 1 ? 'event' : 'events'}`;
+      rows.push(linkRow(link(rest, url)));
+      text.push(`${rest}: ${url}`);
     }
   }
 
@@ -277,13 +297,17 @@ export function digestEmail(contents: EmailContents, token: string): Email {
   const subject = subjectFor(contents);
   const url = manageUrl(token);
   const stopUrl = `${url}&stop=1`;
-  const address = env.EMAIL_POSTAL_ADDRESS;
-  const footer = `You asked for these at avlgo.com.<br /><a href="${url}" style="${LINK}">Change what I get</a> &nbsp;·&nbsp; <a href="${stopUrl}" style="${LINK}">Unsubscribe</a>${address ? `<br />AVL GO, ${escapeHtml(address)}` : ''}`;
-  const titles = [...thursday, ...sections.flatMap((section) => section.events)]
-    .map(({ event }) => event.title)
-    .slice(0, 3);
+  // Never empty: without it none of this is offered or sent (emailOffer)
+  const address = `AVL GO, ${env.EMAIL_POSTAL_ADDRESS}`;
+  const footer = `You asked for these at avlgo.com.<br />${link('Change what I get', url)} &nbsp;·&nbsp; ${link('Unsubscribe', stopUrl)}<br />${escapeHtml(address)}`;
+  const titles = [
+    ...[...thursday, ...sections.flatMap((section) => section.events)].map(({ event }) => event),
+    ...top30,
+  ]
+    .slice(0, 3)
+    .map((event) => event.title);
   text.push(
-    `You asked for these at avlgo.com.\nChange what you get: ${url}\nUnsubscribe: ${stopUrl}${address ? `\nAVL GO, ${address}` : ''}`
+    `You asked for these at avlgo.com.\nChange what you get: ${url}\nUnsubscribe: ${stopUrl}\n${address}`
   );
   return {
     subject,
@@ -291,5 +315,9 @@ export function digestEmail(contents: EmailContents, token: string): Email {
     textBody: `${text.join('\n\n')}\n`,
   };
 }
+
+/** The Thursday picks on their own, for the admins. */
+export const thursdayEmail = (thursday: ThursdayPick[], token: string): Email =>
+  digestEmail({ thursday, sections: [], total: 0, top30: [] }, token);
 
 const numberWord = (n: number) => ['Zero', 'One', 'Two', 'Three', 'Four', 'Five'][n] ?? String(n);

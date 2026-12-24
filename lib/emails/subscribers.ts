@@ -10,7 +10,6 @@ import {
   and,
   asc,
   count,
-  countDistinct,
   eq,
   gt,
   inArray,
@@ -18,12 +17,12 @@ import {
   isNull,
   lte,
   sql,
+  type SQL,
 } from 'drizzle-orm';
 import { emailOffer, env } from '@/lib/config/env';
 import { db } from '@/lib/db';
-import { emailAlerts, emailSubscribers } from '@/lib/db/schema';
+import { emailAlerts, emailSignups, emailSubscribers } from '@/lib/db/schema';
 import { liftSuppression, sendOnStream, type SendOutcome } from '@/lib/notifications/postmark';
-import { getDateStringEastern } from '@/lib/utils/timezone';
 import {
   describeRequest,
   MAX_ALERTS,
@@ -36,6 +35,7 @@ import { confirmationEmail, type Email } from './templates';
 
 const MAX_CONFIRMATIONS_A_DAY = 3;
 const MAX_SIGNUPS_AN_HOUR = 10;
+const HOUR_MS = 60 * 60 * 1000;
 
 type SendConfirmation = (to: string, email: Email) => Promise<SendOutcome>;
 
@@ -57,14 +57,22 @@ export function isToken(raw: unknown): raw is string {
   return typeof raw === 'string' && /^[\w-]{43}$/.test(raw);
 }
 
-function hashIp(ip: string): string {
+/** One name for the mailbox an address reaches: without a +tag, and for Gmail without dots. */
+function mailboxOf(email: string): string {
+  const [name, domain] = email.replace(/^([^@]+?)\+[^@]*@/, '$1@').split('@');
+  return domain === 'gmail.com' || domain === 'googlemail.com'
+    ? `${name.replaceAll('.', '')}@gmail.com`
+    : `${name}@${domain}`;
+}
+
+function keyedHash(value: string): string {
   return createHmac('sha256', env.CRON_SECRET ?? 'local')
-    .update(ip)
+    .update(value)
     .digest('hex');
 }
 
 /**
- * `check-email`: a confirmation is on its way, or this address has had its three today. The answer
+ * `check-email`: a confirmation is on its way, or this mailbox has had its three today. The answer
  * is the same whether or not the address was already signed up. `added`: this browser had already
  * confirmed the address, so nothing needs confirming.
  */
@@ -84,15 +92,32 @@ export async function signUp(
   },
   send: SendConfirmation = sendConfirmation
 ): Promise<SignupResult> {
-  const ipHash = hashIp(input.ip);
+  const ipHash = keyedHash(input.ip);
+  const mailboxHash = keyedHash(mailboxOf(input.email));
   const requests = input.requests.filter(
     (request, i, all) => all.findIndex((other) => isSame(other, request)) === i
   );
 
   const saved = await db.transaction(async (tx) => {
-    // One sign-up at a time per connection, so a burst can't slip past the count
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${ipHash}, 0))`);
-    const [known] = input.token
+    // One sign-up at a time per connection and per mailbox, so a burst can't slip past the counts
+    const lock = (key: string) =>
+      tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
+    const attempts = async (which: SQL, hours: number) => {
+      const since = new Date(Date.now() - hours * HOUR_MS);
+      const [recent] = await tx
+        .select({ attempts: count() })
+        .from(emailSignups)
+        .where(and(which, gt(emailSignups.createdAt, since)));
+      return recent.attempts;
+    };
+    // Counted before anything is looked up, so being refused says nothing about the address
+    await lock(ipHash);
+    if ((await attempts(eq(emailSignups.ipHash, ipHash), 1)) >= MAX_SIGNUPS_AN_HOUR) {
+      return 'too-many' as const;
+    }
+
+    // Locked, so it can't be deleted or stopped before we're done
+    const [owner] = input.token
       ? await tx
           .select({ id: emailSubscribers.id })
           .from(emailSubscribers)
@@ -103,20 +128,19 @@ export async function signUp(
               eq(emailSubscribers.status, 'confirmed')
             )
           )
+          .for('update')
       : [];
-    if (!known) {
-      const [recent] = await tx
-        // One sign-up can add several alerts, all with one time
-        .select({ signups: countDistinct(emailAlerts.createdAt) })
-        .from(emailAlerts)
-        .where(
-          and(
-            eq(emailAlerts.ipHash, ipHash),
-            gt(emailAlerts.createdAt, new Date(Date.now() - 60 * 60 * 1000))
-          )
-        );
-      if (recent.signups >= MAX_SIGNUPS_AN_HOUR) return 'too-many' as const;
+    const isOwner = owner !== undefined;
+    if (!isOwner) {
+      await lock(mailboxHash);
+      const sent = await attempts(eq(emailSignups.mailboxHash, mailboxHash), 24);
+      if (sent >= MAX_CONFIRMATIONS_A_DAY) {
+        // Nothing is touched, so the links already sent keep working
+        await tx.insert(emailSignups).values({ ipHash });
+        return 'check-email' as const;
+      }
     }
+    await tx.insert(emailSignups).values({ ipHash, mailboxHash: isOwner ? null : mailboxHash });
 
     const [person] = await tx
       .insert(emailSubscribers)
@@ -131,11 +155,8 @@ export async function signUp(
         set: { email: sql`excluded.email` },
       })
       .returning();
-    // Read with the row locked, so everything the email below lists was asked for by then
+    // Read with the row locked, so everything waiting was asked for by then
     const now = new Date();
-    const today = getDateStringEastern(now);
-    // Not when the address was deleted or stopped since the look-up above
-    const isOwner = known?.id === person.id && person.status === 'confirmed';
 
     // Someone else may have typed this address in, so what its owner has turned on stays as it is
     // and only takes up room; alerts nobody confirmed give way to newer ones. While the person is
@@ -170,7 +191,6 @@ export async function signUp(
             filters: request.filters,
             label: describeRequest(request),
             frequency: request.frequency,
-            ipHash,
             createdAt: now,
             confirmedAt: isOwner ? now : null,
           }))
@@ -180,7 +200,6 @@ export async function signUp(
           target: [emailAlerts.subscriberId, emailAlerts.kind, emailAlerts.filters],
           set: {
             frequency: sql`excluded.frequency`,
-            ipHash: sql`excluded.ip_hash`,
             createdAt: sql`excluded.created_at`,
             confirmedAt: sql`excluded.confirmed_at`,
           },
@@ -188,7 +207,7 @@ export async function signUp(
     }
 
     const waiting = await tx
-      .select({ id: emailAlerts.id, label: emailAlerts.label })
+      .select({ id: emailAlerts.id })
       .from(emailAlerts)
       .where(and(eq(emailAlerts.subscriberId, person.id), isNull(emailAlerts.confirmedAt)))
       .orderBy(asc(emailAlerts.createdAt));
@@ -204,14 +223,7 @@ export async function signUp(
 
     const full = added.length < wanted.length;
     if (isOwner) return full ? ('full' as const) : ('added' as const);
-
-    const sentToday = person.confirmSentOn === today ? person.confirmSends : 0;
-    if (sentToday >= MAX_CONFIRMATIONS_A_DAY) return 'check-email' as const;
-    await tx
-      .update(emailSubscribers)
-      .set({ confirmSentOn: today, confirmSends: sentToday + 1 })
-      .where(eq(emailSubscribers.id, person.id));
-    return { token: person.token, at: now, waiting: waiting.map((alert) => alert.label), full };
+    return { token: person.token, at: now, waiting: waiting.length, full };
   });
 
   if (typeof saved === 'string') return saved;
@@ -261,14 +273,14 @@ export async function loadManageView(token: string): Promise<ManageView | null> 
 
 /**
  * Turn on what was asked for up to `until`: when the confirmation email was written, so its link
- * never turns on something it didn't list. Does nothing when none of that is waiting, so an old
- * link can't restart emails someone stopped.
+ * never turns on something asked for later. Does nothing when none of that is waiting, so an old
+ * link can't restart emails someone stopped. False when Postmark still won't deliver to them.
  */
 export async function confirmAlerts(
   token: string,
   until: Date,
   lift = liftSuppression
-): Promise<void> {
+): Promise<boolean> {
   const restarted = await db.transaction(async (tx) => {
     const [person] = await tx
       .select()
@@ -294,11 +306,11 @@ export async function confirmAlerts(
       .where(eq(emailSubscribers.id, person.id));
     return stopped ? person.email : null;
   });
-  await liftFor(restarted, lift);
+  return liftFor(restarted, lift);
 }
 
-/** Start again from the manage page, with the same alerts. */
-export async function resumeAlerts(token: string, lift = liftSuppression): Promise<void> {
+/** Start again from the manage page, with the same alerts. Answers as `confirmAlerts` does. */
+export async function resumeAlerts(token: string, lift = liftSuppression): Promise<boolean> {
   const restarted = await db.transaction(async (tx) => {
     const [person] = await tx
       .update(emailSubscribers)
@@ -318,11 +330,11 @@ export async function resumeAlerts(token: string, lift = liftSuppression): Promi
       .where(and(eq(emailAlerts.subscriberId, person.id), isNotNull(emailAlerts.confirmedAt)));
     return person.email;
   });
-  await liftFor(restarted, lift);
+  return liftFor(restarted, lift);
 }
 
-async function liftFor(email: string | null, lift: typeof liftSuppression) {
-  if (email && emailOffer().alerts) await lift(env.POSTMARK_BROADCAST_STREAM!, email);
+async function liftFor(email: string | null, lift: typeof liftSuppression): Promise<boolean> {
+  return !email || !emailOffer().alerts || lift(env.POSTMARK_BROADCAST_STREAM!, email);
 }
 
 /**

@@ -1,8 +1,9 @@
 /**
  * Someone's own emails, by the private token in every email we send them: `{token, action}`, and
  * for one alert `{alertId, frequency?}`. `confirm` takes `until`, the time in the confirmation
- * link, and turns on only what was asked for by then. Answers with what they get now. Everything is a POST, so
- * a mail scanner that fetches links changes nothing.
+ * link, and turns on only what was asked for by then. Answers with what they get now, and `blocked`
+ * when their emails were turned back on but Postmark still refuses the address. Everything is a
+ * POST, so a mail scanner that fetches links changes nothing.
  */
 
 import { NextResponse, type NextRequest } from 'next/server';
@@ -30,10 +31,11 @@ export async function POST(request: NextRequest) {
   const until = Number.isSafeInteger(body.until) ? new Date(body.until as number) : null;
   const alertId = typeof body.alertId === 'string' && UUID.test(body.alertId) ? body.alertId : null;
 
+  let blocked = false;
   try {
-    if (action === 'confirm' && until) await confirmAlerts(token, until);
+    if (action === 'confirm' && until) blocked = !(await confirmAlerts(token, until));
     else if (action === 'stop') await stopAll(token);
-    else if (action === 'resume') await resumeAlerts(token);
+    else if (action === 'resume') blocked = !(await resumeAlerts(token));
     else if (action === 'delete') await deleteAddress(token);
     else if (action === 'remove' && alertId) await removeAlert(token, alertId);
     else if (action === 'frequency' && alertId && (frequency === 'daily' || frequency === 'weekly'))
@@ -42,7 +44,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unknown change' }, { status: 400 });
     }
     // Null once the address is deleted, or when the link is from before that
-    return NextResponse.json({ view: await loadManageView(token) });
+    return NextResponse.json({ view: await loadManageView(token), blocked });
   } catch (error) {
     console.error('[Emails] Change failed:', withoutQueryValues(error));
     return NextResponse.json({ error: 'Something went wrong. Please try again.' }, { status: 500 });

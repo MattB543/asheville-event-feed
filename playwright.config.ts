@@ -26,6 +26,7 @@ export default defineConfig({
       POSTMARK_API_KEY: 'browser-tests',
       POSTMARK_FROM_EMAIL: 'hello@example.com',
       POSTMARK_BROADCAST_STREAM: 'browser-tests',
+      EMAIL_POSTAL_ADDRESS: '1 Example St, Asheville, NC',
       THURSDAY_EMAIL_ENABLED: 'true',
       // The links in the emails lead back to the test server
       NEXT_PUBLIC_APP_URL: `http://localhost:${PORT}`,

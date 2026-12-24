@@ -349,15 +349,15 @@ function weekStatus(row: ActivityRow, readOn: string): AvailabilityStatus | null
 }
 
 /**
- * Each week's own status, rolled up; one week we can't read leaves the card's status unknown. The
- * roll-up covers every row of the card, so it has no scope: a program with every week full reads
- * as full.
+ * Each week's own status, rolled up. A week we can't read leaves the card's status unknown, unless
+ * another is open: the city opens some camps' weeks one at a time. The roll-up covers every row of
+ * the card, so it has no scope: a program with every week full reads as full.
  */
 function availabilityOf(rows: ActivityRow[], readOn: string): CampCard['availability'] {
   const weeks = rows
     .map((row) => weekStatus(row, readOn))
     .filter((week): week is AvailabilityStatus => !!week);
-  if (weeks.length < rows.length) return null;
+  if (weeks.length < rows.length && !weeks.includes('available')) return null;
   return {
     status: rollUp(weeks),
     scope: null,

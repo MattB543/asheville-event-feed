@@ -519,11 +519,13 @@ const saysTargetOpen = (text: string) =>
 /**
  * What the camp says about 2027's places. A card still on 2026 describes 2026's, which says nothing
  * about 2027, unless it says 2027 is open: "Now enrolling for summer 2027" often comes before the
- * new dates do. Only open: "All camps are full, but check back for Summer 2027 dates" is 2026's.
+ * new dates do. "All camps are full, but check back for Summer 2027 dates" is 2026's.
  */
 export function currentAvailability(card: Pick<CampListCard, 'season' | 'availability'>) {
   const { season, availability } = card;
-  const openEarly = availability?.status === 'available' && saysTargetOpen(availability.text);
+  const openEarly =
+    (availability?.status === 'available' || availability?.status === 'mixed') &&
+    saysTargetOpen(availability.text);
   return season.year === TARGET_SEASON || openEarly ? availability : null;
 }
 

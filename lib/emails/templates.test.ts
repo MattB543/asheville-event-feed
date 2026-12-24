@@ -32,6 +32,7 @@ const alertFor = (shown: AlertEvent, otherDates: AlertEvent[] = []) =>
       ],
       total: 1,
       top30: [],
+      wholeTop30: false,
     },
     TOKEN
   );
@@ -80,11 +81,28 @@ describe('an alert email', () => {
     expect(htmlBody).not.toMatch(/href="[^"]*&(?!amp;)/);
   });
 
-  it('previews the Top 30 when that is all there is', () => {
-    const titles = ['One', 'Two', 'Three', 'Four'];
-    const top30 = titles.map((title) => event({ title }));
-    const { htmlBody } = digestEmail({ thursday: [], sections: [], total: 0, top30 }, TOKEN);
-    expect(htmlBody).toContain('overflow: hidden;">One, Two, Three</div>');
+  const top30Email = (places: Record<string, number>, wholeTop30: boolean) => {
+    const top30 = Object.entries(places).map(([title, rank]) => ({
+      event: event({ title }),
+      rank,
+    }));
+    return digestEmail({ thursday: [], sections: [], total: 0, top30, wholeTop30 }, TOKEN);
+  };
+
+  it('shows the whole Top 30 the first time', () => {
+    const email = top30Email({ One: 1, Two: 2, Three: 3, Four: 4 }, true);
+    expect(email.subject).toBe('This week’s Top 4 in Asheville');
+    expect(email.htmlBody).toContain('overflow: hidden;">One, Two, Three</div>');
+    expect(email.textBody).toMatch(/^THIS WEEK’S TOP 4\n\n1\. One\n/);
+    expect(email.textBody).not.toContain('See the whole Top 30');
+  });
+
+  it('shows what is new in the Top 30 after that, by its place in the list', () => {
+    const email = top30Email({ Two: 2, Nine: 9 }, false);
+    expect(email.subject).toBe('2 new events in the Top 30');
+    expect(email.textBody).toMatch(/^NEW IN THE TOP 30\n\n#2 Two\n[^]*\n#9 Nine\n/);
+    expect(email.textBody).toContain('See the whole Top 30: https://www.avlgo.com/events/top30');
+    expect(top30Email({ Nine: 9 }, false).subject).toBe('New in the Top 30: Nine');
   });
 });
 
@@ -102,7 +120,7 @@ describe('the Thursday email', () => {
       }))
     );
   const email = (thursday: ThursdayPick[]) =>
-    digestEmail({ thursday, sections: [], total: 0, top30: [] }, TOKEN);
+    digestEmail({ thursday, sections: [], total: 0, top30: [], wholeTop30: false }, TOKEN);
 
   it('goes by day, and says six only when every day has six', () => {
     const { subject, textBody } = email(picks([8, 9, 10], 6));

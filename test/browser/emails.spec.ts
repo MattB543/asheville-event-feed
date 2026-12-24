@@ -160,5 +160,5 @@ test('the Top 30 bell takes an address, not an account', async ({ page }) => {
   await page.getByRole('button', { name: 'Email Alerts' }).click();
   await expect(page.getByRole('button', { name: 'Create Account' })).toHaveCount(0);
   await signUp(page, 'top30@example.com');
-  await expect(page.getByText('The weekly Top 30')).toBeVisible();
+  await expect(page.getByText('New in the Top 30')).toBeVisible();
 });

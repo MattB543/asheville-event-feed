@@ -212,7 +212,7 @@ describe('the daily run', () => {
     expect(last().text.match(/^See 12 new events: /gm)).toHaveLength(17);
     expect(Buffer.byteLength(last().html)).toBeLessThan(85_000);
     // What only the links lead to counts as sent
-    expect(await db.$count(emailAlertEvents)).toBe(19 * 12);
+    expect(await db.$count(emailAlertEvents)).toBe(19 * 12 + 30);
   });
 
   it('leaves out hidden, removed, dead and spam events, and repeat dates of a known series', async () => {
@@ -474,7 +474,7 @@ describe('never twice', () => {
 
 describe('Thursday', () => {
   const THURSDAY_EMAIL: Wanted = { kind: 'thursday', frequency: 'weekly', label: 'Thursday' };
-  const TOP30: Wanted = { kind: 'top30', frequency: 'weekly', label: 'The weekly Top 30' };
+  const TOP30: Wanted = { kind: 'top30', frequency: 'weekly', label: 'New in the Top 30' };
   const weekend = (title: string, overrides: Partial<typeof events.$inferInsert> = {}) =>
     list(title, {
       startDate: parseAsEastern(addDaysToDateString(issue, 1), '19:00:00'),
@@ -501,6 +501,33 @@ describe('Thursday', () => {
     await run(THURSDAY);
     expect(last().to).toBe('sam@example.com');
     expect(last().text).not.toContain(guide);
+  });
+
+  it('sends the whole Top 30 once, then only what joined it since', async () => {
+    await subscribe('pat@example.com', [TOP30]);
+    const weekly = { organizer: 'Alpha Club' };
+    await weekend('Alpha', { ...weekly, score: 26 });
+    await weekend('Bravo', { score: 25 });
+    post.mockResolvedValueOnce('refused');
+    expect(await run(THURSDAY)).toMatchObject({ refused: 1 });
+    // Not a first one if it never went out
+    expect(await run(THURSDAY)).toMatchObject({ sent: 1 });
+    expect(last().text).toMatch(/^THIS WEEK’S TOP 2\n\n1\. Alpha\n[^]*\n2\. Bravo\n/);
+
+    const later = { startDate: parseAsEastern(addDaysToDateString(issue, 8), '19:00:00') };
+    await weekend('Alpha', { ...weekly, ...later, score: 28 });
+    await weekend('Charlie', { ...later, score: 27 });
+    expect(await run(NEXT_THURSDAY)).toMatchObject({ sent: 1 });
+    expect(last().subject).toBe('New in the Top 30: Charlie');
+    expect(last().text).toMatch(/^NEW IN THE TOP 30\n\n#2 Charlie\n/);
+    expect(last().text).not.toMatch(/Alpha|Bravo/);
+
+    expect(await run(morning(14))).toMatchObject({ due: 1, sent: 0, nothingNew: 1 });
+    // Someone who signs up now still starts with all of it
+    await subscribe('sam@example.com', [TOP30]);
+    expect(await run(morning(14))).toMatchObject({ sent: 1 });
+    expect(last().to).toBe('sam@example.com');
+    expect(last().text).toMatch(/^THIS WEEK’S TOP 4\n/);
   });
 
   it('shows a pick that also fits an alert once, and not under that alert a day later', async () => {
@@ -541,7 +568,8 @@ describe('Thursday', () => {
     await run(THURSDAY);
     // One row per pick, whoever gets them
     expect(await db.$count(seasonPicks)).toBe(6);
-    expect(await db.$count(emailAlertEvents)).toBe(1);
+    // Quiz One for the alert, and all nine as the Top 30
+    expect(await db.$count(emailAlertEvents)).toBe(10);
 
     // By the second run the rankings are the other way round
     for (const [i, title] of names.entries()) {

@@ -4,7 +4,6 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import InfoBanner from '@/components/InfoBanner';
 import Header from '@/components/Header';
 import FooterCredit from '@/components/FooterCredit';
-import IntentLink from '@/components/IntentLink';
 import type { FirstEvent } from '@/components/FirstEvents';
 import {
   type DbEvent,
@@ -44,16 +43,10 @@ export default function EventPageLayout({
       <div className="flex-grow">
         {/* Top 30 has its heading in the feed, above its own buttons */}
         {activeTab === 'all' && (
-          <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-6 flex items-baseline justify-between gap-4">
+          <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-6">
             <h1 className="text-lg sm:text-2xl font-bold text-gray-900 dark:text-gray-100">
               Asheville events
             </h1>
-            <IntentLink
-              href="/events/this-weekend"
-              className="text-sm font-medium text-brand-600 dark:text-brand-400 hover:text-brand-700 dark:hover:text-brand-300"
-            >
-              This weekend
-            </IntentLink>
           </div>
         )}
         <ErrorBoundary>

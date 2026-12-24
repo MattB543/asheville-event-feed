@@ -95,8 +95,9 @@ export default function EmailPicker({ venues }: { venues: string[] }) {
           6 things to do on Fri, Sat, and Sun.
         </Choice>
       )}
-      <Choice checked={top30} onChange={setTop30} title="The weekly Top 30">
-        The best 30 events of the next 30 days, every Thursday.
+      <Choice checked={top30} onChange={setTop30} title="New in the Top 30">
+        The best events of the next 30 days. You get the full list once, then only what’s new on it
+        each Thursday.
       </Choice>
 
       <section className={card} aria-labelledby="emails-tags">

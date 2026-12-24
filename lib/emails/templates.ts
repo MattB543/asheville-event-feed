@@ -1,6 +1,6 @@
 /**
  * The emails people sign up for without an account: the confirmation, and the one message that
- * carries a person's alerts, the Thursday picks and the Top 30 together.
+ * carries a person's alerts, the Thursday picks and what's new in the Top 30 together.
  */
 
 import { env } from '@/lib/config/env';
@@ -45,8 +45,10 @@ export interface EmailContents {
   sections: AlertSection[];
   /** Different new events across the sections. One can be behind the links of two */
   total: number;
-  /** Best first */
-  top30: EmailEvent[];
+  /** New to the list since their last one, best first, with each one's place in it */
+  top30: { event: EmailEvent; rank: number }[];
+  /** Nothing left out: their first one */
+  wholeTop30: boolean;
 }
 
 const LINK = 'color: #0871aa; text-decoration: underline;';
@@ -222,7 +224,7 @@ function newLine(label: string): string {
   return `New: ${label}`;
 }
 
-function subjectFor({ thursday, sections, total, top30 }: EmailContents): string {
+function subjectFor({ thursday, sections, total, top30, wholeTop30 }: EmailContents): string {
   if (thursday.length > 0) {
     const [first, last] = [thursday[0], thursday[thursday.length - 1]].map(({ event }) => event);
     return `${thursdayTitle(thursday)} (${dateSpan(first.startDate, last.startDate)})`;
@@ -233,7 +235,10 @@ function subjectFor({ thursday, sections, total, top30 }: EmailContents): string
       ? `${shorten(newLine(sections[0].label))} (${total})`
       : `${total} new events for your alerts`;
   }
-  return `This week’s Top ${top30.length} in Asheville`;
+  if (wholeTop30) return `This week’s Top ${top30.length} in Asheville`;
+  return top30.length === 1
+    ? `New in the Top 30: ${shorten(top30[0].event.title)}`
+    : `${top30.length} new events in the Top 30`;
 }
 
 /** What the email calls each ranking, over the picks from it. */
@@ -280,7 +285,7 @@ function shorten(text: string): string {
 
 /** Everything one person gets that day, in one message. */
 export function digestEmail(contents: EmailContents, token: string): Email {
-  const { thursday, sections, top30 } = contents;
+  const { thursday, sections, top30, wholeTop30 } = contents;
   const appUrl = env.NEXT_PUBLIC_APP_URL;
   const rows: string[] = [];
   const text: string[] = [];
@@ -338,23 +343,33 @@ export function digestEmail(contents: EmailContents, token: string): Email {
   }
 
   if (top30.length > 0) {
-    rows.push(heading(`This week’s Top ${top30.length}`));
-    text.push(`THIS WEEK’S TOP ${top30.length}`);
+    const title = wholeTop30 ? `This week’s Top ${top30.length}` : 'New in the Top 30';
+    const place = (rank: number) => (wholeTop30 ? `${rank}.` : `#${rank}`);
+    rows.push(heading(title));
+    text.push(title.toUpperCase());
     rows.push(
       paragraphRow(
         `<table role="presentation" width="100%" cellspacing="0" cellpadding="0">${top30
           .map(
-            (event, i) =>
-              `<tr><td valign="top" width="30" style="padding: 7px 0; color: #6b7280; font-size: 15px;">${i + 1}.</td><td style="padding: 7px 0; color: #4b5563; font-size: 14px; line-height: 1.4;"><a href="${eventUrl(event)}" style="color: #111827; font-size: 15px; font-weight: 600; text-decoration: none;">${escapeHtml(event.title)}</a><br />${detailHtml(detailLine(event))}</td></tr>`
+            ({ event, rank }) =>
+              `<tr><td valign="top" width="38" style="padding: 7px 0; color: #6b7280; font-size: 15px;">${place(rank)}</td><td style="padding: 7px 0; color: #4b5563; font-size: 14px; line-height: 1.4;"><a href="${eventUrl(event)}" style="color: #111827; font-size: 15px; font-weight: 600; text-decoration: none;">${escapeHtml(event.title)}</a><br />${detailHtml(detailLine(event))}</td></tr>`
           )
           .join('')}</table>`
       )
     );
     text.push(
       top30
-        .map((event, i) => `${i + 1}. ${event.title}\n${detailLine(event)}\n${eventUrl(event)}`)
+        .map(
+          ({ event, rank }) =>
+            `${place(rank)} ${event.title}\n${detailLine(event)}\n${eventUrl(event)}`
+        )
         .join('\n\n')
     );
+    if (!wholeTop30) {
+      const url = `${appUrl}/events/top30`;
+      rows.push(linkRow(link('See the whole Top 30', url)));
+      text.push(`See the whole Top 30: ${url}`);
+    }
   }
 
   const subject = subjectFor(contents);
@@ -363,12 +378,9 @@ export function digestEmail(contents: EmailContents, token: string): Email {
   // Never empty: without it none of this is offered or sent (emailOffer)
   const address = `AVL GO, ${env.EMAIL_POSTAL_ADDRESS}`;
   const footer = `You asked for these at avlgo.com.<br />${link('Change what I get', url)} &nbsp;·&nbsp; ${link('Unsubscribe', stopUrl)}<br />${escapeHtml(address)}`;
-  const titles = [
-    ...[...thursday, ...sections.flatMap((section) => section.events)].map(({ event }) => event),
-    ...top30,
-  ]
+  const titles = [...thursday, ...sections.flatMap((section) => section.events), ...top30]
     .slice(0, 3)
-    .map((event) => event.title);
+    .map(({ event }) => event.title);
   text.push(
     `You asked for these at avlgo.com.\nChange what you get: ${url}\nUnsubscribe: ${stopUrl}\n${address}`
   );
@@ -381,4 +393,4 @@ export function digestEmail(contents: EmailContents, token: string): Email {
 
 /** The Thursday picks on their own, for the admins. */
 export const thursdayEmail = (thursday: ThursdayPick[], token: string): Email =>
-  digestEmail({ thursday, sections: [], total: 0, top30: [] }, token);
+  digestEmail({ thursday, sections: [], total: 0, top30: [], wholeTop30: false }, token);

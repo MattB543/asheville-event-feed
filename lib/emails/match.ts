@@ -6,7 +6,11 @@ import type { DateFilterBounds } from '@/lib/utils/dateFilters';
 import { matchesEventFilters, type EventMatchFilters } from '@/lib/utils/eventFilterMatch';
 import { getDateStringEastern } from '@/lib/utils/timezone';
 import { streetAddress } from '@/lib/utils/deduplication';
-import { normalizeTop30KeyPart } from '@/lib/utils/top30Ranking';
+import {
+  getEventOccurrences,
+  normalizeTop30KeyPart,
+  type DatedTop30Occurrence,
+} from '@/lib/utils/top30Ranking';
 import type { AlertFilters } from './filters';
 import {
   eventOrganizer,
@@ -25,6 +29,8 @@ export interface ListedEvent {
   startDate: Date;
   createdAt: Date | null; // When we first listed it
 }
+
+type DatedEvent = Pick<ListedEvent, 'title' | 'organizer' | 'location' | 'startDate'>;
 
 export interface AlertEvent extends ListedEvent {
   description: string | null;
@@ -125,7 +131,7 @@ export function eventPlaceKey(event: PlacedEvent): string | null {
  * Two dates of one series, or two sources' copies of one event: same title, and the same organizer,
  * venue or street address. A town in common isn't enough: many bars have an "Open Mic".
  */
-export function isSameSeries(a: ListedEvent, b: ListedEvent): boolean {
+export function isSameSeries(a: DatedEvent, b: DatedEvent): boolean {
   if (titleKey(a.title) !== titleKey(b.title)) return false;
   if (Math.abs(a.startDate.getTime() - b.startDate.getTime()) > SERIES_MS) return false;
   const organizer = eventOrganizer(a);
@@ -163,4 +169,24 @@ export function newEventsForAlert(
   }
   // Sorting is stable, so events with the same score stay in date order
   return [...groups.values()].flat().sort((a, b) => (b.event.score ?? -1) - (a.event.score ?? -1));
+}
+
+/**
+ * What's in the Top 30 and wasn't sent for this alert yet, with each one's place in the list. The
+ * first time that is all of it. Another date of one they had isn't new, nor is one that dropped off
+ * the list and came back.
+ */
+export function newInTop30<
+  T extends DatedEvent & { id: string; top30Occurrences?: DatedTop30Occurrence[] | null },
+>(
+  top30: T[],
+  sent: ReadonlySet<string>,
+  listedByTitle: Map<string, ListedEvent[]>
+): { event: T; rank: number }[] {
+  const wasSent = (event: T) =>
+    getEventOccurrences(event).some(({ id }) => sent.has(id)) ||
+    (listedByTitle.get(titleKey(event.title)) ?? []).some(
+      (other) => sent.has(other.id) && isSameSeries(other, event)
+    );
+  return top30.map((event, i) => ({ event, rank: i + 1 })).filter(({ event }) => !wasSent(event));
 }

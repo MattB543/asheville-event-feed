@@ -631,10 +631,10 @@ export function mergeFields(
   const updates: MergedFields = {};
   const losers = [...remove].sort((a, b) => a.id.localeCompare(b.id));
 
-  // Longest description in the group wins.
+  // Longest description in the group wins (spaces and line breaks alone are no description).
   let bestDescription = keep.description;
   for (const loser of losers) {
-    if ((loser.description?.length || 0) > (bestDescription?.length || 0)) {
+    if ((loser.description?.trim().length || 0) > (bestDescription?.trim().length || 0)) {
       bestDescription = loser.description;
     }
   }

@@ -1,0 +1,96 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { eq, sql } from 'drizzle-orm';
+import { db } from '@/lib/db';
+import { events } from '@/lib/db/schema';
+
+// Runs while the AI "writes" a summary
+let meanwhile: () => Promise<unknown> = () => Promise.resolve();
+const embed = vi.fn((): Promise<number[] | null> => Promise.resolve(null));
+
+vi.mock('@/lib/ai/provider-clients', async (original) => ({
+  ...(await original<object>()),
+  isClaudeEnabled: () => true,
+}));
+vi.mock('@/lib/ai/tagAndSummarize', async (original) => ({
+  ...(await original<object>()),
+  generateTagsAndSummary: async () => {
+    await meanwhile();
+    return { ok: true, tags: ['Live Music', 'Bluegrass'], summary: 'New.', onlineOnly: false };
+  },
+}));
+vi.mock('@/lib/ai/embedding', async (original) => ({
+  ...(await original<object>()),
+  generateEmbedding: embed,
+}));
+vi.mock('@/lib/cache/invalidation', () => ({ invalidateEventsCache: () => {} }));
+
+process.env.CRON_SECRET = 'a-secret-for-the-test';
+delete process.env.POSTMARK_API_KEY;
+const { GET } = await import('./route');
+const runCron = () =>
+  GET(
+    new Request('http://localhost/api/cron/ai', {
+      headers: { authorization: `Bearer ${process.env.CRON_SECRET}` },
+    })
+  );
+
+describe('the AI job writing tags and summaries', () => {
+  beforeEach(async () => {
+    meanwhile = () => Promise.resolve();
+    await db.execute(sql`TRUNCATE events CASCADE`);
+  });
+
+  async function insert(values: Partial<typeof events.$inferInsert>): Promise<string> {
+    const [row] = await db
+      .insert(events)
+      .values({
+        sourceId: 'x',
+        source: 'AVL_TODAY',
+        title: 'Breakfast for Dinner',
+        description: 'A five-piece bluegrass band.',
+        startDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        url: `https://example.com/${Math.random()}`,
+        ...values,
+      })
+      .returning({ id: events.id });
+    return row.id;
+  }
+  const read = async (id: string) => (await db.select().from(events).where(eq(events.id, id)))[0];
+
+  it('tags an event again when its summary is written again, keeping holiday tags', async () => {
+    const id = await insert({ score: 12, tags: ['Dining', 'Christmas'] });
+    expect((await runCron()).status).toBe(200);
+    expect(await read(id)).toMatchObject({
+      aiSummary: 'New.',
+      tags: ['Live Music', 'Bluegrass', 'Christmas'],
+    });
+  });
+
+  it('leaves the tags an event came with', async () => {
+    const byHand = await insert({ tags: ['Dining'] });
+    const camp = await insert({ source: 'CAMPS', score: 12, tags: ['Summer Camp', 'Family'] });
+    await runCron();
+    expect(await read(byHand)).toMatchObject({ aiSummary: 'New.', tags: ['Dining'] });
+    expect(await read(camp)).toMatchObject({ aiSummary: 'New.', tags: ['Summer Camp', 'Family'] });
+  });
+
+  it('writes nothing onto an event whose title or description changed meanwhile', async () => {
+    const id = await insert({});
+    for (const change of [{ title: 'Open Mic' }, { description: 'New text.' }]) {
+      meanwhile = () => db.update(events).set(change).where(eq(events.id, id));
+      await runCron();
+      expect(await read(id)).toMatchObject({ aiSummary: null, tags: null });
+    }
+  });
+
+  it('writes no embedding onto an event whose title changed meanwhile', async () => {
+    const id = await insert({ aiSummary: 'Old.', tags: ['Live Music'] });
+    embed.mockImplementationOnce(async () => {
+      await db.update(events).set({ title: 'Open Mic' }).where(eq(events.id, id));
+      return Array.from({ length: 1536 }, () => 0.5);
+    });
+    await runCron();
+    expect(embed).toHaveBeenCalled();
+    expect((await read(id)).embedding).toBeNull();
+  });
+});

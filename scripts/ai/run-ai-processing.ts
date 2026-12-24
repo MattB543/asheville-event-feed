@@ -61,6 +61,7 @@ async function processCombinedPass(stats: Stats): Promise<number> {
       location: events.location,
       organizer: events.organizer,
       startDate: events.startDate,
+      source: events.source,
       tags: events.tags,
       aiSummary: events.aiSummary,
     })
@@ -90,6 +91,7 @@ async function processCombinedPass(stats: Stats): Promise<number> {
             location: event.location,
             organizer: event.organizer,
             startDate: event.startDate,
+            source: event.source,
           });
 
           const updateData: { tags?: string[]; aiSummary?: string } = {};

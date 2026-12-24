@@ -281,6 +281,13 @@ describe('mergeFields', () => {
     });
   });
 
+  it('counts a description of only spaces and line breaks as none', () => {
+    const blank = ' \n                              \n';
+    const jazz = (id: string, description: string) => event({ id, description });
+    expect(mergeFields(jazz('k', 'Jazz.'), [jazz('l', blank)])).toBeUndefined();
+    expect(mergeFields(jazz('k', blank), [jazz('l', 'Jazz.')])).toEqual({ description: 'Jazz.' });
+  });
+
   it('returns nothing when the winner already has everything', () => {
     expect(
       mergeFields(event({ id: 'k' }), [event({ id: 'l', description: 'Tiny' })])

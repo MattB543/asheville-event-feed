@@ -45,6 +45,32 @@ describe('merging a duplicate into the row that stays', () => {
     expect(row.location).toBe('Jack of the Wood');
   });
 
+  it('has the summary written again when the keeper takes its first description', async () => {
+    const merge = async (hoursAway: number) => {
+      const startDate = new Date(Date.now() + hoursAway * 60 * 60 * 1000);
+      const keep = await insert(`https://example.com/a${hoursAway}`, {
+        startDate,
+        aiSummary: 'Live music.',
+      });
+      const remove = await insert(`https://example.com/b${hoursAway}`, {
+        startDate,
+        description: 'Pickers trade tunes.',
+      });
+      await applyDuplicateGroup({ keep, remove: [remove], method: 'test' }, new Date());
+      return (await db.select().from(events).where(eq(events.id, keep.id)))[0];
+    };
+
+    expect(await merge(48)).toMatchObject({
+      description: 'Pickers trade tunes.',
+      aiSummary: null,
+    });
+    // Too soon for the AI cron to write another
+    expect(await merge(2)).toMatchObject({
+      description: 'Pickers trade tunes.',
+      aiSummary: 'Live music.',
+    });
+  });
+
   it('never removes a row an admin edited, and takes nothing from it', async () => {
     const keep = await insert('https://example.com/a', { price: null });
     const edited = await insert('https://example.com/b', {

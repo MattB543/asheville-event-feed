@@ -352,14 +352,14 @@ applied by hand; plan and decisions in `docs/camps/04-v2-plan.md`, build log in 
 change). `camps` is one card per program: `card` is the `CampCard` the model extracted
 (`lib/camps/contract.ts`), `override` holds Matt's fixes (top-level card keys that replace the
 extracted ones), and the effective card is `{...card, ...override}`. Nothing checks the AI's facts
-in code: the model rates `confidence` per card and per registration date, and anything short of `high`
+in code, except that a registration opening after camp starts is dropped (a date read into the wrong year): the model rates `confidence` per card and per registration date, and anything short of `high`
 goes to Matt's queue at `/admin/camps`. `reviewed_hash` is `cardHash` of the card he confirmed
 (description, confidence, notes and sources excluded: the AI rewords descriptions on most
 re-extractions), so only a change of facts puts a camp back in the queue.
 `camp_sites` are drop-off sites (Census geocoder; ORS only with a street address; `geocode_source
 = 'hand'` is a pin Matt pasted, which imports never overwrite). The D3 radius (55 min day, 75
 overnight from Pack Square) is applied in `queryCamps`; unplaced sites stay in unless their state is
-far away. A site without a point takes its town's drive time from `data/camps/town-points.json` (`scripts/camps/town-points.ts`; shown as "~N min", `driveFromTown`), and a camp with no sites takes its provider's area town. Imports (`scripts/camps/import.ts` → `lib/camps/importCamps.ts`) never delete a camp, never change a slug, and skip extraction files older than the stored one. A camp is live only while its `last_extracted_at` equals its provider's `extracted_at`: a card the newest extraction no longer contains is retired (kept, not shown), never deleted. Since 2026-11-19 that takes two misses in a row (`missed_at` marks the first, and the camp stays live for that round), unless the extraction lists the program as excluded; and a new card whose name is a typo away from a program the extraction otherwise lacks takes that program's name and key (a model typo, "Brevvard Distance Runners Camp", had retired the real camp). Cross-provider duplicates (the same camp listed by two providers) are dropped by `data/camps/duplicates.json`, reviewed decisions from `scripts/camps/find-duplicates.ts` candidates (fuzzy score >= 4, each pair reviewed by an Opus agent); `queryCamps` excludes them and a dropped camp's page redirects to the kept one.
+far away. A site without a point takes its town's drive time from `data/camps/town-points.json` (`scripts/camps/town-points.ts`; shown as "~N min", `driveFromTown`), and a camp with no sites takes its provider's area town. Imports (`scripts/camps/import.ts` → `lib/camps/importCamps.ts`) never delete a camp, never change a slug, and skip extraction files older than the stored one. A camp is live only while its `last_extracted_at` equals its provider's `extracted_at`: a card the newest extraction no longer contains is retired (kept, not shown), never deleted. Since 2026-11-19 that takes two misses in a row (`missed_at` marks the first, and the camp stays live for that round), and since 2026-12-21 the second must be confirmed: Claude sometimes stops early and leaves out most of a provider's programs (109 camps of 41 providers in one night), or excludes one it merely didn't find, so the refresh asks it once more by name about every live camp it has no card for (`askAboutMissing`, `effort: 'medium'`). Only a camp that second reply excludes with a reason beginning "Gone:" is recorded as `dropped` and can be retired; one it can't account for stays listed, is named in the run's `outcomes[].unexplained`, and gets one second look, then is asked about again only when the provider's pages change (`missed_at` stays at the first miss). Also, a new card whose name is a typo away from a program the extraction otherwise lacks takes that program's name and key (a model typo, "Brevvard Distance Runners Camp", had retired the real camp). Cross-provider duplicates (the same camp listed by two providers) are dropped by `data/camps/duplicates.json`, reviewed decisions from `scripts/camps/find-duplicates.ts` candidates (fuzzy score >= 4, each pair reviewed by an Opus agent); `queryCamps` excludes them and a dropped camp's page redirects to the kept one.
 
 ### `food_truck_stops` Table
 
@@ -633,6 +633,7 @@ missing data. Policy, as of 2026-10-14:
 | `/api/camps/[id]/reminder`   | GET      | Registration reminder .ics (`?audience=`, public default)                  |
 | `/api/camps/[id]/view`       | POST     | Camp view beacon (popularity, 14 days)                                     |
 | `/api/camps/feedback`        | POST     | Camp feedback to Slack (stores nothing)                                    |
+| `/api/camps/dates`           | GET      | Camp sign-up dates as an iCalendar feed (`?id=` for one date)              |
 | `/api/camps/calendar`        | POST/GET | Saved-camps calendar: create/update token, `.ics` feed                     |
 | `/api/camps/export/markdown` | GET      | Every listed camp as compact Markdown for a parent's own AI (~106k tokens) |
 | `/api/camps/export/json`     | GET      | Every listed camp as minified JSON (full detail)                           |
@@ -759,8 +760,8 @@ calls Azure any more.
   call the client themselves because they use tools.
 - **Thinking can't be turned off** on Sonnet 5.5, and `temperature` isn't
   accepted. `effort` is the only control: the helper's default is `low`
-  (tagging, scoring, news, playlist, the chats, camps extraction); verify, AI
-  dedup and `tag-holiday` use `medium`; the Top 30 ranking uses `high`. At
+  (tagging, scoring, news, playlist, the chats); verify, AI dedup, `tag-holiday`
+  and the camps extraction use `medium`; the Top 30 ranking uses `high`. At
   `low` and `medium` the model usually skips thinking on these prompts.
   Thinking counts toward `max_tokens`, so the caps are generous.
 - **JSON**: Claude has no JSON mode. `jsonMode` adds an instruction, callers
@@ -792,7 +793,7 @@ calls Azure any more.
   per million output. Measured 2026-12-13: tagging about $0.002 an event and
   scoring about $0.005, a news article about $0.005, a verify about $0.006, a
   Top 30 run (both lists) about $0.10, the daily AI dedup run about $0.25, a
-  camps extraction about $0.07 a provider.
+  camps extraction about $0.07 a provider at `low` (it is `medium` since 2026-12-23, about half as much again).
 
 Gemini handles poster vision (`gemini-3.7-flash`, `GEMINI_VISION_MODEL`),
 embeddings, and the matching résumé parser (`gemini-2.5-flash`, the only
@@ -868,7 +869,7 @@ static `/asheville-default.jpg` placeholder to events with no image.
 - **Endpoint**: `POST /api/camps/chat` with `{messages, directory, lastSearch}`: 1-40 user/assistant messages (the last one the user's), 4,000 chars each and 32,000 in all, in a body of at most 128 KiB counted as it is read (413). `directory` is the directory's URL filters (CampDirectory's `listKey`), read by `lib/camps/chat/context.ts` (client-safe; the modal shows the same lines). The reply is the events chat's SSE format plus one `campResults` frame (`CampTurnEvidence`) right before the answer tokens, so a provider that failed first never shows its cards. Providers as in the events chat: Claude, then OpenRouter, switching only before any token. `maxDuration` 300 with a 240s abort; Stop or a disconnect ends the model work.
 - **Tools** (`lib/camps/chat/tools.ts`, strict schemas, which only OpenRouter gets as strict): `search_camps`, complete and stateless (null clears a filter and never inherits; 20 a page with exact candidate totals), and `get_camp_details` (1-3 slugs or `/camps/<slug>` links). The loop (`lib/camps/chat/runner.ts`) allows 4 planning rounds and 6 executed calls a turn, answers every tool call (budget errors past 6) and streams one tools-free answer. The model reads each result without ids, slugs, display-only fields or empty values (`forModel`; a 20-camp page is about 6-9k tokens), while the browser's cards get it whole. The first successful search of a turn is the follow-up state the browser sends back as `lastSearch`; later searches are alternatives, and a details-only turn keeps the previous one.
 - **Data**: every camp `queryCamps()` lists, indexed in memory per server instance (a 10-minute memo keyed by the Eastern date; `camps` tag invalidation doesn't clear it, so an admin edit can take 10 minutes to reach the chat). The rate limits are per instance too, 1 per 2s and 60 an hour per IP: a brake, not a spending cap.
-- **Registration**: answers and cards use the public registration line (`registrationLine`'s default); the `registration` filter is the directory's status (the earliest opening for any audience; "open" includes "opened", which is history). Opening dates keep their audience, summer, precision, wording and "unconfirmed".
+- **Registration**: answers and cards use the public registration line (`registrationLine`'s default); the `registration` filter is the directory's status (the earliest opening for the public, members, returning campers, residents or early birds; "open" includes "opened", which is history). Opening dates keep their audience, summer, precision, wording and "unconfirmed".
 - **Historical and unknown facts**: a 2026 schedule matches a 2027 week through `inTargetSeason` and says so ("based on its 2026 schedule"); registration, prices and availability are never projected. A camp missing dates, hours, price or location fails that filter unless `includeUnknown` names it (flagged; it never rescues a known failure). A missing price is never free; may-fit eligibility, conditional prices and case-by-case support keep their caveats, and every answer ends by telling parents to confirm with the camp.
 - **Tests**: `npm run test:camps-chat` runs the search suite, then the runtime's offline checks (fake models and sessions, no database or model); `npm run test:camps-chat -- --live` adds read-only database and Claude smoke tests through the route, and `-- --live --openrouter` tests the fallback alone.
 
@@ -1035,8 +1036,8 @@ A directory of kids' summer camps within the D3 radius, for summer 2027 (plan:
 `docs/camps/01-context-and-plan.md`, as changed by `04-v2-plan.md`). Pipeline: discovery
 (`scripts/camps/discover.ts` → `data/camps/providers.json`) → extraction (`scripts/camps/extract.ts`:
 the model + web search over our own fetched page text, one card per program, rows inside; Parks & Rec from
-its WebTrac catalog) → import → pages. Since 2026-12-13 the model is Claude with its own web search and web fetch tools (`lib/camps/responses.ts`; it was Azure's `gpt-6.1-sol`, "Sol" in the code's comments and the docs). The extraction schema has 49 nullable fields and Claude's structured outputs allow 16, so the schema goes in the prompt and the reply is checked against it in code (`conformToSchema`, which all 742 stored extractions pass unchanged); a reply that doesn't fit is a failed attempt and is asked for again, and so is one written while Claude's web search or fetch was down or throttled with nothing coming back (`incomplete:web_tools`). The limits of 15 searches and 10 page reads cover a whole attempt, continuations after `pause_turn` included. The prompt and schema are unchanged, so no stored extraction is redone because of the move. The refresh (`lib/camps/refresh.ts`) re-reads due providers
-and re-extracts only when their pages or the prompt changed. **Only the nightly local task
+its WebTrac catalog) → import → pages. Since 2026-12-13 the model is Claude with its own web search and web fetch tools (`lib/camps/responses.ts`; it was Azure's `gpt-6.1-sol`, "Sol" in the code's comments and the docs). The extraction schema has 49 nullable fields and Claude's structured outputs allow 16, so the schema goes in the prompt and the reply is checked against it in code (`conformToSchema`, which all 742 stored extractions pass unchanged); a reply that doesn't fit is a failed attempt and is asked for again, and so is one written while Claude's web search or fetch was down or throttled with nothing coming back (`incomplete:web_tools`). The limits of 15 searches and 10 page reads cover a whole attempt, continuations after `pause_turn` included. The prompt and schema didn't change with the move. They did on 2026-12-23 (what counts as open now, whose date is the public opening, when a program may be `excluded`). The effort went to `medium` that day: in side-by-side runs on nine providers (made before the `excluded` rule) `low` lost 16 of 57 live camps to 10 at `medium`, and missed registration dates `medium` read. The refresh (`lib/camps/refresh.ts`) re-reads due providers
+and re-extracts only when their pages changed. A new prompt or schema re-extracts nobody by itself (Matt, 2026-12-23: every provider once is about $60): each gets it when its pages next change, except, once, a provider whose cards the old prompt got wrong in a way code can see (`outdatedReason`: a page says sign-up is open and a card doesn't, or a card opens after its camp starts). **Only the nightly local task
 re-extracts** (Matt, 2026-11-19: updates stay on his PC; it has the browser). The
 daily Vercel `camps-refresh` cron is kept from extracting: it reads and compares, marks unchanged providers
 checked, and leaves the changed ones due (`deferred`). "Changed" means the pages' fact lines
@@ -1046,7 +1047,7 @@ in a row; each run's outcome quotes the new lines. Before that it hashed whole p
 five "changes" were noise (login tokens in URLs, captchas, today's date). A provider's check fails
 only when none of its own pages can be read; any other unreadable link is skipped (one calendar or
 share link used to freeze the whole provider), a site with a broken certificate is read over plain
-http, and `npm run cron:health` lists providers unreadable for 14+ days. Providers whose live camps
+http, and `npm run cron:health` lists providers unreadable for 14+ days, and flags a last local run the model was out for, even partway (`extractionOutage`: for two weeks in December 2026 a rejected key failed every changed provider, and every run ended as a success). Providers whose live camps
 are all more than 10 minutes past the drive limit aren't refreshed. The refresh also watches each
 card's registration link (up to 6 per provider, beyond the pages its registration dates cite), where an opening date appears first. Lines that differ between two back-to-back reads (a rotating list) are remembered as unstable and never counted as a change. `/camps` filters client-side on rows (kid ages/grades, week,
 drive, price, town, hours, registration, support), keeps filters in the URL, and shows an AI notice;
@@ -1060,6 +1061,19 @@ hidden from All events, exports, digests and chat unless the "Summer Camp" tag i
 in Top 30, exempt from non-NC cleanup and dedup. **Run `npx tsx scripts/camps/sync-feed-events.ts
 --apply` only after this code is deployed**: older code doesn't hide camp events. The header's
 rotating tab or "More" menu (see Group Directory's header note) and the camps season banner (Jan 10 - Mar 31; held back from Nov 5 to leave December for a Christmas banner) link here.
+
+**`/camps/dates`** lists when camp registration opens, in date order (`lib/camps/dates.ts`). The dates
+parents set an alarm for are hand-kept in `data/camps/dates.json`, each read on the camp's own page
+(`url`, `read`); edit that file to fix or add one, and update it when a camp posts something new. Every
+other row comes from the directory: public or lottery 2027 dates announced to the day that the AI was
+sure of or Matt confirmed, one line per provider and day. Rows meet the directory through `provider`: a
+day both have is shown once, in the file's words; a guess (`unsure`, like the YMCA's January 1 from its
+2025-26 handbook) or a bare month goes once the refresh finds a date or the camp says it's open. "Already
+open" is passed openings plus camps whose card says they're open, and drops a provider once every program
+is full; a hand-checked "open" with no date and nothing behind it in the directory goes 90 days after its
+`read` date. A camp with no 2027 date is listed with last year's. `later` is what a row says once its day
+has passed and no opening is known. `/api/camps/dates` is the same list
+as a calendar to subscribe to (`?id=` for one date), and the share image draws the next five openings.
 
 ### Food trucks (`/food-trucks`)
 

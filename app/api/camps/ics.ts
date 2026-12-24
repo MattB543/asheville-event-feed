@@ -84,6 +84,67 @@ function alarm(trigger: string, text: string): string[] {
   ];
 }
 
+interface DateEvent {
+  uid: string;
+  summary: string;
+  description: string;
+  url: string;
+  /** YYYY-MM-DD, Eastern. */
+  date: string;
+  /** The last day, for an all-day event of more than one. */
+  end?: string;
+}
+
+/** One date as a VEVENT with its alarms: half an hour at its time, or all day when it has none. */
+export function dateEvent(event: DateEvent, time: string | null, now: Date): string[] {
+  const { uid, summary, description, url, date, end = date } = event;
+  const start = time ? parseAsEastern(date, `${time}:00`) : null;
+  return [
+    'BEGIN:VEVENT',
+    `UID:${uid}`,
+    `DTSTAMP:${utcStamp(now)}`,
+    ...(start
+      ? [
+          `DTSTART:${utcStamp(start)}`,
+          `DTEND:${utcStamp(new Date(start.getTime() + 30 * 60 * 1000))}`,
+        ]
+      : [`DTSTART;VALUE=DATE:${dayValue(date)}`, `DTEND;VALUE=DATE:${dayValue(end, 1)}`]),
+    `SUMMARY:${escapeText(summary)}`,
+    `DESCRIPTION:${escapeText(description)}`,
+    `URL:${url}`,
+    'TRANSP:TRANSPARENT',
+    ...(start
+      ? [...alarm('-P1D', `Tomorrow: ${summary}`), ...alarm('-PT15M', `In 15 minutes: ${summary}`)]
+      : // 9 a.m. the day before: 15 hours before the all-day event's midnight start
+        alarm('-PT15H', `Tomorrow: ${summary}`)),
+    'END:VEVENT',
+  ];
+}
+
+/** "Add to Google Calendar" for one date: the same event without the alarms, which a link can't carry. */
+export function googleDateUrl(
+  {
+    summary,
+    description,
+    date,
+    end = date,
+  }: Pick<DateEvent, 'summary' | 'description' | 'date' | 'end'>,
+  time: string | null
+): string {
+  const start = time ? parseAsEastern(date, `${time}:00`) : null;
+  const dates = start
+    ? `${utcStamp(start)}/${utcStamp(new Date(start.getTime() + 30 * 60 * 1000))}`
+    : `${dayValue(date)}/${dayValue(end, 1)}`;
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: summary,
+    dates,
+    details: description,
+    ctz: 'America/New_York',
+  });
+  return `https://calendar.google.com/calendar/render?${params}`;
+}
+
 function campUrl(camp: CampListing): string {
   return `${SITE_URL}/camps/${camp.slug}`;
 }
@@ -116,18 +177,10 @@ function milestoneText(camp: CampListing, milestone: Milestone) {
  */
 export function googleCalendarUrl(camp: CampListing, milestone: Milestone): string {
   const { summary, description, timed } = milestoneText(camp, milestone);
-  const start = timed ? parseAsEastern(milestone.date, `${milestone.time}:00`) : null;
-  const dates = start
-    ? `${utcStamp(start)}/${utcStamp(new Date(start.getTime() + 30 * 60 * 1000))}`
-    : `${dayValue(milestone.date)}/${dayValue(milestone.date, 1)}`;
-  const params = new URLSearchParams({
-    action: 'TEMPLATE',
-    text: summary,
-    dates,
-    details: description,
-    ctz: 'America/New_York',
-  });
-  return `https://calendar.google.com/calendar/render?${params}`;
+  return googleDateUrl(
+    { summary, description, date: milestone.date },
+    timed ? milestone.time : null
+  );
 }
 
 /**
@@ -153,36 +206,12 @@ export function milestoneEvents(camp: CampListing, milestones: Milestone[], now:
     emitted.add(uid);
     const { summary, description, timed } = milestoneText(camp, milestone);
 
-    const when = timed
-      ? (() => {
-          const start = parseAsEastern(milestone.date, `${milestone.time}:00`);
-          return [
-            `DTSTART:${utcStamp(start)}`,
-            `DTEND:${utcStamp(new Date(start.getTime() + 30 * 60 * 1000))}`,
-            ...alarm('-P1D', `Tomorrow: ${summary}`),
-            ...alarm('-PT15M', `In 15 minutes: ${summary}`),
-          ];
-        })()
-      : [
-          `DTSTART;VALUE=DATE:${dayValue(milestone.date)}`,
-          `DTEND;VALUE=DATE:${dayValue(milestone.date, 1)}`,
-          // 9 a.m. the day before: 15 hours before the all-day event's midnight start
-          ...alarm('-PT15H', `Tomorrow: ${summary}`),
-        ];
-
     return [
-      [
-        'BEGIN:VEVENT',
-        `UID:${uid}`,
-        `DTSTAMP:${utcStamp(now)}`,
-        ...when.slice(0, 2),
-        `SUMMARY:${escapeText(summary)}`,
-        `DESCRIPTION:${escapeText(description)}`,
-        `URL:${campUrl(camp)}`,
-        'TRANSP:TRANSPARENT',
-        ...when.slice(2),
-        'END:VEVENT',
-      ],
+      dateEvent(
+        { uid, summary, description, url: campUrl(camp), date: milestone.date },
+        timed ? milestone.time : null,
+        now
+      ),
     ];
   });
 }

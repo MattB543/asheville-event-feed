@@ -11,6 +11,7 @@
  */
 import '../lib/config/env';
 import postgres from 'postgres';
+import { extractionOutage, type RefreshOutcome } from '../lib/camps/refresh';
 import { NEWS_SOURCES } from '../lib/news/registry';
 
 const DAYS = Number(process.argv[2]) || 3;
@@ -23,7 +24,7 @@ const hr = (c = '-') => console.log(c.repeat(74));
 const fmtAge = (h: number) => (h < 48 ? `${h.toFixed(1)}h` : `${(h / 24).toFixed(1)}d`);
 
 // Jobs whose schedule isn't evenly spaced: their longest normal gap, in hours
-const LONGEST_NORMAL_GAP: Record<string, number> = { 'food-trucks': 12 };
+const LONGEST_NORMAL_GAP: Record<string, number> = { 'food-trucks': 12, 'camps-refresh': 22 };
 
 async function jobSummary() {
   console.log(`\nJOB RUNS — last ${DAYS} days`);
@@ -508,6 +509,16 @@ async function campsRefresh() {
     );
   }
 
+  // It ends as a success when the model answers nobody, or stops halfway
+  const outage = extractionOutage(
+    (lastLocal?.result?.outcomes as RefreshOutcome[] | undefined) ?? []
+  );
+  if (outage) {
+    problems.push(
+      `camps-refresh: ${outage.failed} providers failed in the last local run, most often with "${outage.reason.slice(0, 120)}".`
+    );
+  }
+
   // Newest-first streak of runs that had providers due but checked none. A run
   // with nothing due ends the streak.
   let idle = 0;
@@ -557,6 +568,18 @@ async function campsRefresh() {
     console.log(`Unreadable for ${CAMPS_STUCK_DAYS}+ days (find a new page for it, or hide it):`);
     for (const row of stuck)
       console.log(`  ${row.key} (${row.days}d): ${row.check_error.slice(0, 110)}`);
+  }
+  // Camps the model couldn't settle when asked about them: they stay listed until someone looks
+  const extracted = await sql<{ key: string; names: string[] | null }[]>`
+    select distinct on (o->>'key') o->>'key' as key, o->'unexplained' as names
+    from cron_job_runs, jsonb_array_elements(result->'outcomes') o
+    where job_name = 'camps-refresh' and started_at > now() - interval '30 days'
+      and jsonb_typeof(result->'outcomes') = 'array' and o->>'outcome' = 're-extracted'
+    order by 1, started_at desc`;
+  const unsettled = extracted.filter((row) => row.names?.length);
+  if (unsettled.length > 0) {
+    console.log("Camps still listed though their provider's newest extraction couldn't find them:");
+    for (const { key, names } of unsettled) console.log(`  ${key}: ${names?.join(', ')}`);
   }
   if (freshness.total > 0 && freshness.stale / freshness.total > CAMPS_STALE_MAX_SHARE) {
     problems.push(

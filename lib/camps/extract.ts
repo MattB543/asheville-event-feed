@@ -3,11 +3,19 @@
  * returns one card per program, with sites, weeks, age bands and price tiers as rows inside it.
  *
  * Nothing re-checks Sol's facts. It rates its own confidence per card and per registration date;
- * the light format check below only lowers a card's confidence, never drops data.
+ * the light format check below lowers a card's confidence, and drops only a registration that opens
+ * after camp starts.
  */
 
 import { createHash } from 'node:crypto';
-import type { CampCard, Provider, ProviderExtraction } from './contract';
+import {
+  nearlySameName,
+  slugPart,
+  type CampCard,
+  type Provider,
+  type ProviderExtraction,
+} from './contract';
+import { opensAfterStart } from './display';
 import { EXTRACTION_SCHEMA } from './extractionSchema';
 import { getTodayStringEastern } from '@/lib/utils/timezone';
 import { FetchPageError, isGone, isHttpUrl, type PageTextFetcher } from './fetchPageText';
@@ -49,6 +57,8 @@ export interface SourceBundle {
 
 export interface ExtractionRun {
   extraction: ProviderExtraction;
+  /** Live programs the model confirmed don't belong when asked about them (askAboutMissing). */
+  dropped?: string[];
   response: Omit<ResponsesResult, 'text' | 'citations'> & { attempts: number };
   bundle: BundleLogEntry[];
   /** The bundle's lines as a baseline (writeBaseline), for a first extraction to store. */
@@ -68,6 +78,10 @@ export interface SavedExtraction {
   response: ExtractionRun['response'] | null;
   bundle: BundleLogEntry[] | null;
   extraction: ProviderExtraction;
+  /** ExtractionRun's: the only missing programs importCamps retires. Absent when it wasn't asked. */
+  dropped?: string[];
+  /** Made only to look again for a program the last extraction left out: it earns no second look. */
+  secondLook?: boolean;
 }
 
 // YMCA's four program pages are its seeds; with three, Explorer Camp was seen only via search.
@@ -295,6 +309,7 @@ WHAT COUNTS AS A CAMP. Include finite, supervised youth programs in summer: day 
 - conferences and conventions (4-H Congress, a youth conference);
 - fairs, festivals and seasonal attractions;
 - job or employment programs, adult-only or family-only retreats, and programs outside the summer (spring break, winter break, teacher workdays).
+Exclude a program only when the pages show it is one of these. A program that fits but whose dates, price or sign-up you can't find or confirm is still a card, with those fields null.
 
 WHERE. AVLGO lists camps that meet within about 75 minutes' drive of Asheville, NC. An organization elsewhere with the same or a similar name (in another state, or in central or eastern NC) is not this provider: exclude its programs with that reason. A program held at several places keeps only the sites within that drive; leave out sites and rows plainly farther away (Charlotte, Knoxville, Atlanta, the coast), and when none is left, exclude the program with that reason. When unsure about a drive, keep the site: our own drive-time check decides.
 
@@ -310,11 +325,11 @@ YEARS. AVLGO wants summer 2027. Use 2027 facts wherever the provider has posted 
 
 SEASON. "season.year" is the summer the card's dates describe; "start" and "end" span its rows. "season.status" says whether this program's 2027 information is out: "posted" (2027 dates are on the official pages), "coming_soon" (the provider says 2027 information is coming; put its words in "season.text", e.g. "2027 dates will be posted in January"), "not_posted" (nothing about 2027 yet).
 
-REGISTRATION. Only when the provider's own website, its registration platform, or (for a church's Vacation Bible School only) the church's own Facebook or Instagram states the date; an official page you saw only through search results counts. Never from a third-party listing, and never inferred from last year, a recurring pattern or a copyright year. Separate audiences: public, member, returning families, lottery, residents, early bird. Give "time" only when the page states a time. Use precision "month" when only a month is stated (date = the 1st of that month). certainty is "expected" for a date the provider hasn't committed to ("registration expected mid-December", "tentatively January 10"), otherwise "announced". A loose time is never a day: "by Thanksgiving", "mid-December" or "early spring" is precision "month" and certainty "expected". A date for paying a deposit or a balance, or for turning in a form, is not a registration date: leave it out. "text" is the sentence as the page states it and "url" the page. Use audience "other" only for a group the list doesn't name (staff families, church members, scholarship applicants), and then its "text" must say who the date is for. A milestone's "year" is the summer (2027) while its "date" is the calendar date, which may fall in 2026. The 2026 season's opening (e.g. "registration opened January 12, 2026") goes in last_year_registration_opened, not in "registration".
+REGISTRATION. Only when the provider's own website, its registration platform, or (for a church's Vacation Bible School only) the church's own Facebook or Instagram states the date; an official page you saw only through search results counts. Never from a third-party listing, and never inferred from last year, a recurring pattern or a copyright year. Separate audiences: public, member, returning families, lottery, residents, early bird. Give "time" only when the page states a time. Use precision "month" when only a month is stated (date = the 1st of that month). certainty is "expected" for a date the provider hasn't committed to ("registration expected mid-December", "tentatively January 10"), otherwise "announced". A loose time is never a day: "by Thanksgiving", "mid-December" or "early spring" is precision "month" and certainty "expected". A date for paying a deposit or a balance, or for turning in a form, is not a registration date: leave it out, like one for staff or counselor job applications. "public" is only the date anyone can sign up for the program's own sessions. A date for something narrower (single days, aftercare or another add-on, scholarship applications) is audience "other". Registration opens before its summer: "2027 registration opens August 17" is August 2026. "text" is the sentence as the page states it and "url" the page. Use audience "other" only for those and for a group the list doesn't name (staff families, church members), and then its "text" must say who or what the date is for. A milestone's "year" is the summer (2027) while its "date" is the calendar date, which may fall in 2026. The 2026 season's opening (e.g. "registration opened January 12, 2026") goes in last_year_registration_opened, not in "registration".
 
 TIMES. Every time is Eastern. A time stated in another zone ("11:59pm CST", "noon Central") is converted to Eastern, and the date moves with it when that crosses midnight (11:59 p.m. Central on March 1 is 00:59 Eastern on March 2); say so in review_notes. A time before 05:00 is almost always a misreading: leave "time" null unless the page plainly states that time.
 
-AVAILABILITY. Only as the official site or registration platform states it now: available, mixed (some sessions full), waitlist, full, closed. Null when not stated. A row's "status" only when the page gives that row's own status.
+AVAILABILITY. Only as the official site or registration platform states it now: available, mixed (some sessions full), waitlist, full, closed. A page that says summer 2027 registration or enrollment is open now ("Registration is OPEN!", "Now enrolling for summer 2027") states "available" for every program it covers, with that sentence as the text, after "Summer 2027: " when it doesn't name the summer itself; a "Register" button by itself, or an opening date, doesn't. Null when not stated. A row's "status" only when the page gives that row's own status.
 
 UNKNOWN IS UNKNOWN. Do not guess, and don't fill a fact from another program or another year. Financial aid, special-needs support, lunch, transportation and extended care stay null unless a page addresses them; when one does, "value" is yes, case_by_case or no and "text" is the camp's own wording. Give ages and grades exactly as stated (both when both are stated); never convert grades to ages.
 
@@ -331,7 +346,8 @@ WHAT PARENTS READ. These fields are shown to parents as written: description, se
 FORMATS. Dates YYYY-MM-DD. Times 24-hour HH:MM, Eastern. Prices in dollars per the stated unit; a starting price ("from $798", "starting at $300") is still a price, labeled "from". Ages in years; grades as numbers (pre-K -1, kindergarten 0, 1st grade 1 ... 12th grade 12). Plain text in every field: no citation links or markdown. "sources" lists the official pages the card was read from.`;
 }
 
-/** Identifies the prompt and schema a file was made with; a change re-extracts on the next run. */
+/** Identifies the prompt and schema a file was made with. `scripts/camps/extract.ts` redoes files made
+ * with another; the refresh redoes only those a new prompt would help (`outdatedReason`). */
 export const EXTRACTION_FINGERPRINT = createHash('sha256')
   .update(extractionInstructions('{today}'))
   .update(JSON.stringify(EXTRACTION_SCHEMA))
@@ -341,7 +357,8 @@ export function extractionInput(
   provider: Provider,
   bundle: BundlePage[],
   existingPrograms: string[],
-  changed: string[] = []
+  changed: string[] = [],
+  missing: string[] = []
 ): string {
   const lines = [`Provider: ${provider.name}`];
   if (provider.urls.length > 0)
@@ -366,24 +383,38 @@ export function extractionInput(
       `NEW ON THESE PAGES since our last extraction (lower-cased lines; make sure the cards reflect them):\n${changed.map((line) => `- ${line}`).join('\n')}`
     );
   }
+  if (missing.length > 0) {
+    lines.push(
+      `ASKED AGAIN. An earlier reply to this request had no card for these existing programs:
+${missing.map((name) => `- ${name}`).join('\n')}
+Give the whole answer again: every program's card, not only these. Search the web for each program above by name, one search each when the pages don't show it, before deciding. Then account for every one of them, using exactly the name given here, in one of these ways:
+- It still belongs in the directory: return its card. Its 2026 facts are enough when nothing about 2027 is posted, and missing dates or prices are no reason to leave it out.
+- You know it doesn't belong: list it in "excluded" with a reason that begins "Gone:" and says what you know: the provider ended it or left it out of its 2027 list, it is the same program as another card (say which), or a rule for what counts as a camp rules it out.
+- You searched and still can't tell: list it in "excluded" with a reason that begins "Not found:".`
+    );
+  }
   return lines.join('\n');
+}
+
+interface ExtractOptions {
+  fetcher: PageTextFetcher;
+  existingPrograms?: string[];
+  /** Extra pages for the bundle (buildSourceBundle). */
+  evidence?: string[];
+  /** The bundle, when the caller has already read it (a refresh has, to compare it). */
+  bundle?: SourceBundle;
+  /** Lines new on the pages since the last extraction, pointed out to the model. */
+  changed?: string[];
+  /** Existing programs an earlier reply had no card for (askAboutMissing). */
+  missing?: string[];
+  /** Stops the model calls and their retries (the fetcher takes its own). */
+  signal?: AbortSignal;
 }
 
 export async function extractProvider(
   provider: Provider,
   today: string,
-  options: {
-    fetcher: PageTextFetcher;
-    existingPrograms?: string[];
-    /** Extra pages for the bundle (buildSourceBundle). */
-    evidence?: string[];
-    /** The bundle, when the caller has already read it (a refresh has, to compare it). */
-    bundle?: SourceBundle;
-    /** Lines new on the pages since the last extraction, pointed out to the model. */
-    changed?: string[];
-    /** Stops the model calls and their retries (the fetcher takes its own). */
-    signal?: AbortSignal;
-  }
+  options: ExtractOptions
 ): Promise<ExtractionRun> {
   const bundle =
     options.bundle ?? (await buildSourceBundle(provider, options.fetcher, options.evidence));
@@ -391,7 +422,8 @@ export async function extractProvider(
     provider,
     modelPages(bundle.pages),
     options.existingPrograms ?? [],
-    options.changed
+    options.changed,
+    options.missing
   );
 
   let lastError: unknown;
@@ -400,7 +432,7 @@ export async function extractProvider(
       instructions: extractionInstructions(today),
       input,
       webSearch: true,
-      effort: 'low',
+      effort: 'medium',
       jsonSchema: { name: 'camp_extraction', schema: EXTRACTION_SCHEMA },
       maxOutputTokens: 50000,
       signal: options.signal,
@@ -428,9 +460,129 @@ export async function extractProvider(
   throw lastError;
 }
 
+/** How the model is asked to say it knows a program is gone. Any other reason is no ground to drop it. */
+const GONE = /^\s*gone:\s*\S/i;
+
+/** The programs an extraction has no card for, whatever it says about them. */
+export function withoutCard(programs: string[], extraction: ProviderExtraction): string[] {
+  const carded = new Set(extraction.cards.map((card) => slugPart(card.name)));
+  return programs.filter((name) => !carded.has(slugPart(name)));
+}
+
+/**
+ * Settles the live programs `run` has no card for (`missing`) by asking once more about them by
+ * name. Claude sometimes stops early and returns a few of a provider's programs, or none, from
+ * the same pages that gave it all of them a minute before (2026-12-19: 109 live camps of 41
+ * providers left out in one night), or excludes one only because it didn't come across it. So a
+ * program counts as `dropped` only when the second reply excludes it as "Gone:". Medium effort:
+ * on 8 providers low brought back 37 of 84 missing programs, medium 66 (2026-12-21).
+ *
+ * A second call that fails or times out changes nothing: the first reply stands, nothing dropped.
+ */
+export async function askAboutMissing(
+  run: ExtractionRun,
+  missing: string[],
+  provider: Provider,
+  today: string,
+  options: Omit<ExtractOptions, 'missing'>
+): Promise<ExtractionRun> {
+  try {
+    const again = await extractProvider(provider, today, { ...options, missing });
+    const combined = combineRuns(run, again, [...missing, ...(options.existingPrograms ?? [])]);
+    const excluded = new Set(
+      again.extraction.excluded
+        .filter((entry) => GONE.test(entry.reason))
+        .map((entry) => slugPart(entry.name))
+    );
+    return {
+      ...combined,
+      dropped: withoutCard(missing, combined.extraction).filter((name) =>
+        excluded.has(slugPart(name))
+      ),
+    };
+  } catch (error) {
+    console.warn(
+      `[Camps] ${provider.key}: asking again about ${missing.length} programs failed: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+    return run;
+  }
+}
+
+/** One name is the other's words and more ("Summer Kayak Camp", "Kayak Camp"), or a typo of it. */
+function readsLike(a: string, b: string): boolean {
+  const [x, y] = [slugPart(a).split('-'), slugPart(b).split('-')];
+  const [fewer, more] = x.length <= y.length ? [x, y] : [y, x];
+  return nearlySameName(a, b) || fewer.every((word) => more.includes(word));
+}
+
+/**
+ * Two replies about the same pages as one: the first, plus the cards only the second has. A card of
+ * the first keeps its facts, since the second was asked about other programs and can be thinner on
+ * this one. A program either has a card for is kept, even when the other excludes it. The one card left
+ * out: a name not among `programs`, which one reply has, that reads like a card of the same type and
+ * page only the other has. It is that program misnamed, and would be listed twice.
+ */
+export function combineRuns(
+  first: ExtractionRun,
+  second: ExtractionRun,
+  programs: string[]
+): ExtractionRun {
+  const base = first.extraction.cards.length === 0 ? second : first;
+  const known = new Set(programs.map(slugPart));
+  const onlyIn = (run: ExtractionRun, other: ExtractionRun) => {
+    const others = new Set(other.extraction.cards.map((card) => slugPart(card.name)));
+    return run.extraction.cards.filter((card) => !others.has(slugPart(card.name)));
+  };
+  const misnamed = (card: CampCard, others: CampCard[]) =>
+    !known.has(slugPart(card.name)) &&
+    others.some(
+      (other) =>
+        other.type === card.type &&
+        !!card.camp_page_url &&
+        other.camp_page_url === card.camp_page_url &&
+        readsLike(card.name, other.name)
+    );
+  const onlyFirst = onlyIn(first, second);
+  const added = onlyIn(second, first).filter((card) => !misnamed(card, onlyFirst));
+  const cards = [
+    ...first.extraction.cards.filter(
+      (card) => !(onlyFirst.includes(card) && misnamed(card, added))
+    ),
+    ...added,
+  ];
+  const listed = new Set(cards.map((card) => slugPart(card.name)));
+  const excluded = [...second.extraction.excluded, ...first.extraction.excluded].filter((entry) => {
+    const name = slugPart(entry.name);
+    if (listed.has(name)) return false;
+    listed.add(name);
+    return true;
+  });
+  const [a, b] = [first.response, second.response];
+  return {
+    ...base,
+    extraction: { ...base.extraction, cards, excluded },
+    response: {
+      ...base.response,
+      searches: [...a.searches, ...b.searches],
+      usage: {
+        inputTokens: a.usage.inputTokens + b.usage.inputTokens,
+        cachedInputTokens: a.usage.cachedInputTokens + b.usage.cachedInputTokens,
+        outputTokens: a.usage.outputTokens + b.usage.outputTokens,
+        reasoningTokens: a.usage.reasoningTokens + b.usage.reasoningTokens,
+      },
+      ms: a.ms + b.ms,
+      attempts: a.attempts + b.attempts,
+    },
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Format check: a malformed date or time, a range upside down, an age outside 2-19 or a row at a
-// site the card doesn't list. Nothing is dropped; the card goes to review with a note.
+// site the card doesn't list. The card goes to review with a note. Only one thing is dropped: a
+// registration that opens after camp starts, which is a date read into the wrong year ("2027
+// registration opens August 17" is August 2026, before it).
 // ---------------------------------------------------------------------------
 
 const MAX_LISTED_PROBLEMS = 5;
@@ -441,12 +593,16 @@ export function checkExtraction(extraction: ProviderExtraction): ProviderExtract
 
 function checkCard(card: CampCard): CampCard {
   const problems = cardProblems(card);
+  const late = card.registration.filter((milestone) => opensAfterStart(milestone, card));
+  for (const { audience, date } of late)
+    problems.push(`${audience} opening ${date} is after camp starts, so it's left out`);
   if (problems.length === 0) return card;
   const listed = problems.slice(0, MAX_LISTED_PROBLEMS).join('; ');
   const more = problems.length - MAX_LISTED_PROBLEMS;
   const note = `Format check: ${listed}${more > 0 ? ` (and ${more} more)` : ''}.`;
   return {
     ...card,
+    registration: card.registration.filter((milestone) => !late.includes(milestone)),
     confidence: card.confidence === 'high' ? 'medium' : card.confidence,
     review_notes: card.review_notes ? `${card.review_notes} ${note}` : note,
   };

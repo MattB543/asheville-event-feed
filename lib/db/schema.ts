@@ -907,7 +907,7 @@ export const campProviders = pgTable('camp_providers', {
   // drizzle/0030): a refresh re-extracts when lines were added or removed. Null until the first
   // check that stores them.
   sourceLines: text('source_lines').array(),
-  // The extraction's fingerprint (prompt + schema, or 'webtrac:...'): a new prompt re-extracts on refresh
+  // The extraction's fingerprint: prompt + schema, or 'webtrac:...'
   extractionFingerprint: text('extraction_fingerprint'),
   // Refresh bookkeeping (lib/camps/refresh.ts, drizzle/0026); the import never writes these.
   // Last time the refresh read the pages and compared them; a failed read doesn't advance it

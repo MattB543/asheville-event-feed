@@ -1,6 +1,8 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { connection } from 'next/server';
+import Link from 'next/link';
+import { CalendarDays } from 'lucide-react';
 import Header from '@/components/Header';
 import FooterCredit from '@/components/FooterCredit';
 import AiNotice from '@/components/camps/AiNotice';
@@ -85,6 +87,15 @@ export default async function CampsPage() {
               Asheville.{' '}
             </span>
             2026 details shown where 2027 details are unknown.
+          </p>
+          <p className="mt-2 text-sm">
+            <Link
+              href="/camps/dates"
+              className="inline-flex items-center gap-1.5 font-medium text-brand-700 dark:text-brand-300 underline underline-offset-2 hover:text-brand-600 dark:hover:text-brand-400 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+            >
+              <CalendarDays size={15} aria-hidden="true" />
+              Sign-up dates, in order
+            </Link>
           </p>
 
           <AiNotice className="mt-4" />

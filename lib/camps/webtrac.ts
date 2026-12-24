@@ -20,6 +20,7 @@ import {
   type ActivityDetail,
   type ActivityRow,
 } from '@/lib/scrapers/ashevilleparksrec';
+import { getDateStringEastern } from '@/lib/utils/timezone';
 import type {
   AvailabilityStatus,
   CampCard,
@@ -173,6 +174,8 @@ export function webTracCards(catalog: WebTracCatalog, campPageUrl: string | null
     };
   };
 
+  const readOn = getDateStringEastern(new Date(catalog.readAt));
+
   return programRows(catalog.rows.filter(isSummerCampRow)).map((rows) => {
     const first = rows[0];
     const name = programName(first);
@@ -228,7 +231,7 @@ export function webTracCards(catalog: WebTracCatalog, campPageUrl: string | null
                 label: nonResident ? `resident (non-resident $${nonResident.amount})` : null,
               }
             : null,
-        status: WEEK_STATUS[row.status.trim().toLowerCase()] ?? null,
+        status: weekStatus(row, readOn),
       };
     });
 
@@ -257,7 +260,7 @@ export function webTracCards(catalog: WebTracCatalog, campPageUrl: string | null
       registration: milestonesFor(rows, year),
       last_year_registration_opened: null,
       // A past summer's Full / Unavailable says nothing about now; its rows keep their statuses.
-      availability: year >= TARGET_SUMMER ? availabilityOf(rows) : null,
+      availability: year >= TARGET_SUMMER ? availabilityOf(rows, readOn) : null,
       financial_aid: null,
       special_needs: therapeutic
         ? {
@@ -330,20 +333,31 @@ const WEEK_STATUS: Record<string, AvailabilityStatus> = {
   full: 'full',
   waitlist: 'waitlist',
   'wait list': 'waitlist',
-  unavailable: 'closed', // past weeks: registration over
   closed: 'closed',
   cancelled: 'closed',
   canceled: 'closed',
 };
 
 /**
- * Each week's own status, rolled up; one week we can't read leaves the card's status unknown. The
- * roll-up covers every row of the card, so it has no scope: a program with every week full reads
- * as full.
+ * A week's own status. "Unavailable" is a week whose registration is over, but also one whose
+ * registration hasn't opened yet: closed once the week has begun, unknown before.
  */
-function availabilityOf(rows: ActivityRow[]): CampCard['availability'] {
-  const weeks = rows.map((row) => WEEK_STATUS[row.status.trim().toLowerCase()]);
-  if (weeks.some((week) => !week)) return null;
+function weekStatus(row: ActivityRow, readOn: string): AvailabilityStatus | null {
+  const status = row.status.trim().toLowerCase();
+  if (status === 'unavailable') return row.beginDate <= readOn ? 'closed' : null;
+  return WEEK_STATUS[status] ?? null;
+}
+
+/**
+ * Each week's own status, rolled up. A week we can't read leaves the card's status unknown, unless
+ * another is open: the city opens some camps' weeks one at a time. The roll-up covers every row of
+ * the card, so it has no scope: a program with every week full reads as full.
+ */
+function availabilityOf(rows: ActivityRow[], readOn: string): CampCard['availability'] {
+  const weeks = rows
+    .map((row) => weekStatus(row, readOn))
+    .filter((week): week is AvailabilityStatus => !!week);
+  if (weeks.length < rows.length && !weeks.includes('available')) return null;
   return {
     status: rollUp(weeks),
     scope: null,

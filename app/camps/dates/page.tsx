@@ -136,7 +136,7 @@ function DateRow({ row }: { row: CampDate }) {
           {hasReminder(row) && (
             <>
               <a
-                href={googleDateUrl({ ...calendarText(row), date }, row.time)}
+                href={googleDateUrl({ ...calendarText(row), date, end: row.end }, row.time)}
                 target="_blank"
                 rel="noopener noreferrer nofollow"
                 className={linkClasses}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calendarFile, dateEvent } from '@/app/api/camps/ics';
+import { calendarFile, dateEvent, googleDateUrl } from '@/app/api/camps/ics';
 import listed from '@/data/camps/dates.json';
 import providerList from '@/data/camps/providers.json';
 import { calendarText, campDates, type ListedDate } from './dates';
@@ -240,6 +240,51 @@ describe('campDates', () => {
     expect(open('2027-04-15T12:00:00-04:00', still)).toEqual(['p']);
   });
 
+  it('drops a hand-checked opening once registration has closed again', () => {
+    const closed = [milestone('2027-01-07', { kind: 'closes' }), milestone('2027-01-13')];
+    const open = (rows: ListedDate[], time: string, camps = [camp('c', 'c', closed)]) =>
+      ids(campDates(camps, at(time), rows).open);
+    const undated = [row('c', { kind: 'open', date: null })];
+    const dated = [row('c', { date: '2027-01-01' })];
+    for (const rows of [undated, dated]) {
+      expect(open(rows, '2027-01-05T12:00:00-05:00')).toEqual(['c']);
+      expect(open(rows, '2027-01-10T12:00:00-05:00')).toEqual([]);
+    }
+  });
+
+  it('lists an open program whose sibling has a date but is closed or still ahead', () => {
+    const bike = camp('bike', 'p', [], null, 'available');
+    const closed = [milestone('2026-10-31'), milestone('2026-12-01', { kind: 'closes' })];
+    for (const sibling of [closed, [milestone('2027-02-01')]])
+      expect(ids(campDates([camp('road', 'p', sibling), bike], DEC, []).open)).toEqual(['p-open']);
+  });
+
+  it('needs more than an old, unsure opening to keep a hand-checked one past 90 days', () => {
+    const rows = [row('c', { kind: 'open', date: null })];
+    const unsure = [camp('c', 'c', [milestone('2026-09-01', { confidence: 'medium' })])];
+    expect(campDates(unsure, at('2027-04-15T12:00:00-04:00'), rows).open).toEqual([]);
+  });
+
+  it('takes the time from whichever program states one, midnight too', () => {
+    const at0 = milestone('2027-02-01', { time: '00:00', precision: 'datetime' });
+    const camps = [camp('one', 'p', [milestone('2027-02-01')]), camp('two', 'p', [at0])];
+    expect(campDates(camps, DEC, [row('p')]).ahead.map(({ time }) => time)).toEqual(['00:00']);
+  });
+
+  it('calls applications by their name', () => {
+    const says = (text: string) => camp('c', 'c', [milestone('2027-02-01', { text })]);
+    const what = (text: string, time: string) => {
+      const { ahead, open } = campDates([says(text)], at(time), []);
+      return [...ahead, ...open].map((date) => date.what);
+    };
+    const text = 'Camper applications will be available February 1. This is not a registration.';
+    expect(what(text, '2026-12-23T12:00:00-05:00')).toEqual(['Applications open']);
+    expect(what(text, '2027-02-02T12:00:00-05:00')).toEqual(['Applications opened Feb 1']);
+    expect(what('Registration and applications open', '2026-12-23T12:00:00-05:00')).toEqual([
+      'Registration opens',
+    ]);
+  });
+
   it('names a lottery, and lists a closing day the file has once', () => {
     const camps = [
       camp('l', 'l', [
@@ -286,6 +331,17 @@ describe('data/camps/dates.json', () => {
       if (kind === 'opens' && !month) expect(what, id).toContain(unsure ? 'open' : 'opens');
     }
   });
+});
+
+it('runs a calendar event of several days through its last', () => {
+  const [event] = campDates([], DEC, [row('a', { end: '2027-02-02' })]).ahead;
+  const text = calendarText(event);
+  const { date, end } = { date: event.date!, end: event.end };
+  const file = calendarFile('x', [
+    dateEvent({ uid: 'u', ...text, url: 'https://x', date, end }, null, DEC),
+  ]);
+  expect(file).toContain('DTSTART;VALUE=DATE:20270201\r\nDTEND;VALUE=DATE:20270203');
+  expect(googleDateUrl({ ...text, date, end }, null)).toContain('20270201%2F20270203');
 });
 
 it('makes a timed calendar event with two reminders', () => {

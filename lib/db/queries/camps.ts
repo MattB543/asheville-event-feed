@@ -18,7 +18,7 @@ import {
   type SupportFact,
   type SupportValue,
 } from '@/lib/camps/contract';
-import { cleanCard, validDate } from '@/lib/camps/display';
+import { cleanCard, isApplicationDate, validDate } from '@/lib/camps/display';
 import {
   DRIVE_LIMIT_MINUTES,
   NEAR_CUTOFF_MINUTES,
@@ -218,9 +218,10 @@ export type CampListSession = Pick<
 >;
 
 /**
- * A registration date without its link and, but for a date for 'other' families, the camp's
- * wording (the detail page shows those). An 'other' date keeps its wording: only it says who the
- * date is for (scholarship applicants, staff families ...), which the reminder menu names.
+ * A registration date without its link and, for most, the camp's wording (the detail page shows
+ * those). An 'other' date keeps its wording: only it says who the date is for (scholarship
+ * applicants, staff families ...), which the reminder menu names. So does one for applications,
+ * which /camps/dates doesn't call registration.
  */
 export type CampListMilestone = Omit<Milestone, 'text' | 'url'> & { text?: string };
 
@@ -311,7 +312,9 @@ export function toListCard(card: CampCard): CampListCard {
       certainty: milestone.certainty,
       year: milestone.year,
       confidence: milestone.confidence,
-      ...(milestone.audience === 'other' && { text: milestone.text }),
+      ...((milestone.audience === 'other' || isApplicationDate(milestone.text)) && {
+        text: milestone.text,
+      }),
     })),
     last_year_registration_opened: card.last_year_registration_opened && {
       date: card.last_year_registration_opened.date,

@@ -91,11 +91,13 @@ interface DateEvent {
   url: string;
   /** YYYY-MM-DD, Eastern. */
   date: string;
+  /** The last day, for an all-day event of more than one. */
+  end?: string;
 }
 
 /** One date as a VEVENT with its alarms: half an hour at its time, or all day when it has none. */
 export function dateEvent(event: DateEvent, time: string | null, now: Date): string[] {
-  const { uid, summary, description, url, date } = event;
+  const { uid, summary, description, url, date, end = date } = event;
   const start = time ? parseAsEastern(date, `${time}:00`) : null;
   return [
     'BEGIN:VEVENT',
@@ -106,7 +108,7 @@ export function dateEvent(event: DateEvent, time: string | null, now: Date): str
           `DTSTART:${utcStamp(start)}`,
           `DTEND:${utcStamp(new Date(start.getTime() + 30 * 60 * 1000))}`,
         ]
-      : [`DTSTART;VALUE=DATE:${dayValue(date)}`, `DTEND;VALUE=DATE:${dayValue(date, 1)}`]),
+      : [`DTSTART;VALUE=DATE:${dayValue(date)}`, `DTEND;VALUE=DATE:${dayValue(end, 1)}`]),
     `SUMMARY:${escapeText(summary)}`,
     `DESCRIPTION:${escapeText(description)}`,
     `URL:${url}`,
@@ -121,13 +123,18 @@ export function dateEvent(event: DateEvent, time: string | null, now: Date): str
 
 /** "Add to Google Calendar" for one date: the same event without the alarms, which a link can't carry. */
 export function googleDateUrl(
-  { summary, description, date }: Pick<DateEvent, 'summary' | 'description' | 'date'>,
+  {
+    summary,
+    description,
+    date,
+    end = date,
+  }: Pick<DateEvent, 'summary' | 'description' | 'date' | 'end'>,
   time: string | null
 ): string {
   const start = time ? parseAsEastern(date, `${time}:00`) : null;
   const dates = start
     ? `${utcStamp(start)}/${utcStamp(new Date(start.getTime() + 30 * 60 * 1000))}`
-    : `${dayValue(date)}/${dayValue(date, 1)}`;
+    : `${dayValue(date)}/${dayValue(end, 1)}`;
   const params = new URLSearchParams({
     action: 'TEMPLATE',
     text: summary,

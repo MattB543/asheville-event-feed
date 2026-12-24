@@ -28,6 +28,7 @@ export async function GET(request: Request) {
           ...calendarText(row),
           url: `${SITE_URL}/camps/dates`,
           date: row.date!,
+          end: row.end,
         },
         row.time,
         now

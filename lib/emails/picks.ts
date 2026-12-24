@@ -74,8 +74,8 @@ export function canStandBehind(event: DbEvent): boolean {
 
 /**
  * The best of each day, Friday to Sunday: two from each ranking, overall first. One that is in already,
- * under any ranking or day, gives its place to the next in that ranking. Shown by start time. None at all when
- * fewer than three qualify. `chosen` is this issue's picks once it has started going out: then it is
+ * under any ranking or day, gives its place to the next in that ranking. Shown by start time, then by
+ * title, so an issue's two runs show the same order. None at all when fewer than three qualify. `chosen` is this issue's picks once it has started going out: then it is
  * those, whatever the rankings say by now.
  */
 export function pickThursday(
@@ -109,7 +109,7 @@ export function pickThursday(
   if (picked.size < MIN_PICKS) return [];
 
   return [...picked.values()]
-    .sort((a, b) => a.startDate.getTime() - b.startDate.getTime())
+    .sort((a, b) => a.startDate.getTime() - b.startDate.getTime() || a.title.localeCompare(b.title))
     .map((event) => ({
       event,
       free: parsePublicOfferPrice(event.price) === '0',

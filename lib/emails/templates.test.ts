@@ -57,6 +57,15 @@ describe('an alert email', () => {
     }
   });
 
+  it('keeps the street address of an event listed without a venue', () => {
+    const shown = (location: string, organizer: string | null) =>
+      alertFor(event({ location, organizer })).textBody;
+    const address = '123 Main St, Asheville, NC';
+    expect(shown(address, 'Local Arts Club')).toContain('Local Arts Club (123 Main St)');
+    expect(shown(address, null)).toMatch(/· 123 Main St(?! \()/);
+    expect(shown('27 Club, 180 Patton Ave, Asheville, NC', 'Someone')).toContain('· 27 Club ·');
+  });
+
   it('counts the other dates of a series', () => {
     const dates = (count: number) => Array.from({ length: count }, () => event());
     expect(alertFor(event(), dates(3)).textBody).toContain('Also Jan 14, Jan 14, Jan 14\n');

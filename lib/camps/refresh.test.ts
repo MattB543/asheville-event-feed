@@ -68,6 +68,10 @@ describe('outdatedReason', () => {
     const quiet = lines(
       'registration for summer 2026 is now open',
       'registration is not yet open',
+      'registration is no longer open',
+      'registration is currently not open',
+      'registration is set to open january 1',
+      'join our list to hear when registration is open',
       '2027 registration opens january 12',
       'the pool is open daily'
     );
@@ -82,9 +86,9 @@ describe('outdatedReason', () => {
     const page = lines('registration is open!');
     expect(outdatedReason([says, opened], page, TODAY)).toBeNull();
     expect(outdatedReason([says, card()], page, TODAY)).not.toBeNull();
-    expect(
-      outdatedReason([card({ registration: [opens('2027-01-12')] })], page, TODAY)
-    ).not.toBeNull();
+    const scholarships = { ...opens('2026-11-01'), audience: 'other' } as Milestone;
+    for (const date of [opens('2027-01-12'), scholarships])
+      expect(outdatedReason([card({ registration: [date] })], page, TODAY)).not.toBeNull();
   });
 
   it('sees an opening after the camp starts', () => {

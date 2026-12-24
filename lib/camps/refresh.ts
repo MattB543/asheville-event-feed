@@ -597,9 +597,11 @@ async function storedCards(
  * only another year is about that summer.
  */
 const SAYS_OPEN =
-  /\b(?:registration|enrollment|sign[- ]?ups?)\b[^.!?]{0,40}?\b(?:is|are|now)(?! not\b)[^.!?]{0,20}?\bopen\b|\bnow (?:enrolling|registering|open for (?:registration|enrollment))\b/;
+  /\b(?:registration|enrollment|sign[- ]?ups?)\b[^.!?]{0,40}?\b(?:is|are|now)(?: (?:now|currently|officially|already))? open\b|\bnow (?:enrolling|registering|open for (?:registration|enrollment))\b/;
 const saysOpen = (line: string) =>
-  SAYS_OPEN.test(line) && (line.includes(String(TARGET_SEASON)) || !/\b20\d\d\b/.test(line));
+  SAYS_OPEN.test(line) &&
+  !/\b(?:when|once|if)\b/.test(line) &&
+  (line.includes(String(TARGET_SEASON)) || !/\b20\d\d\b/.test(line));
 
 /**
  * Why cards made with an older prompt are worth making again though their pages haven't changed: the
@@ -611,7 +613,10 @@ export function outdatedReason(cards: CampCard[], lines: FactLine[], today: stri
   const silent = cards.some(
     (card) =>
       !currentAvailability(card) &&
-      !card.registration.some(({ kind, date }) => kind === 'opens' && date <= today)
+      !card.registration.some(
+        ({ kind, year, audience, date }) =>
+          kind === 'opens' && year === TARGET_SEASON && audience !== 'other' && date <= today
+      )
   );
   const line = silent && lines.find(({ text }) => saysOpen(text));
   return line
@@ -677,7 +682,8 @@ async function checkProvider(
 
   try {
     const stored = await storedCards(row.key);
-    const watched = watchedUrls(shownCards(stored.camps.values()), today);
+    const shown = shownCards(stored.camps.values());
+    const watched = watchedUrls(shown, today);
     const first = await read('reading the pages', watched);
     const baseline = row.sourceLines;
     const firstChange = baseline ? lineChange(baseline, first.bundle) : null;
@@ -685,7 +691,7 @@ async function checkProvider(
     const standing = [
       !baseline && 'no page lines stored yet',
       row.extractionFingerprint !== EXTRACTION_FINGERPRINT &&
-        outdatedReason(shownCards(stored.camps.values()), first.bundle.lines, today),
+        outdatedReason(shown, first.bundle.lines, today),
       // The second look at a program left out once. One look that asked: a program it
       // couldn't settle waits for the pages to change, or its provider would be re-extracted at
       // every check

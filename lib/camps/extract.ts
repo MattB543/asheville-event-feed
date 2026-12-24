@@ -344,7 +344,8 @@ WHAT PARENTS READ. These fields are shown to parents as written: description, se
 FORMATS. Dates YYYY-MM-DD. Times 24-hour HH:MM, Eastern. Prices in dollars per the stated unit; a starting price ("from $798", "starting at $300") is still a price, labeled "from". Ages in years; grades as numbers (pre-K -1, kindergarten 0, 1st grade 1 ... 12th grade 12). Plain text in every field: no citation links or markdown. "sources" lists the official pages the card was read from.`;
 }
 
-/** Identifies the prompt and schema a file was made with; a change re-extracts on the next run. */
+/** Identifies the prompt and schema a file was made with. `scripts/camps/extract.ts` redoes files made
+ * with another; the refresh redoes only those a new prompt would help (`outdatedReason`). */
 export const EXTRACTION_FINGERPRINT = createHash('sha256')
   .update(extractionInstructions('{today}'))
   .update(JSON.stringify(EXTRACTION_SCHEMA))

@@ -18,6 +18,8 @@ const provider = { key: 'soar', name: 'SOAR', urls: [], area: null } as unknown 
 const card = (name: string, description = ''): CampCard =>
   ({
     name,
+    type: 'day',
+    camp_page_url: 'https://soar.example/camps',
     description,
     season: { start: null, end: null },
     sites: [],
@@ -97,7 +99,7 @@ describe('combineRuns', () => {
     expect(names(combined)).toEqual(['A', 'Kayak Camp', 'Brevard Camp', 'Pottery Camp']);
   });
 
-  it('keeps a new program of another type beside the known one it sounds like', () => {
+  it('keeps a new program of another type or page beside the known one it sounds like', () => {
     const [day, overnight] = [
       extraction(['Equestrian Day Camp']),
       extraction(['Equestrian']),
@@ -106,6 +108,9 @@ describe('combineRuns', () => {
     overnight.cards[0].type = 'overnight';
     const combined = combineRuns(run(day), run(overnight), ['Equestrian']);
     expect(names(combined)).toEqual(['Equestrian Day Camp', 'Equestrian']);
+    overnight.cards[0].type = 'day';
+    overnight.cards[0].camp_page_url = null;
+    expect(names(combineRuns(run(day), run(overnight), ['Equestrian']))).toHaveLength(2);
   });
 
   it('keeps a new program only the first reply has', () => {

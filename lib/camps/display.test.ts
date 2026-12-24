@@ -76,6 +76,7 @@ describe('currentAvailability', () => {
       'Registration for 2027 opens in January',
       'Summer 2027 registration will open soon',
       'Summer 2027 registration is not open yet',
+      '2026 registration is open. Summer 2027 registration open date coming soon.',
       'Summer 2026 registration is open. Summer 2027 registration dates to be announced.',
       'Summer 2026 registration is open, 2027 is next',
       'Registration is open',

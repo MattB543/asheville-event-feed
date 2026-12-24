@@ -521,8 +521,8 @@ function readsLike(a: string, b: string): boolean {
  * Two replies about the same pages as one: the first, plus the cards only the second has. A card of
  * the first keeps its facts, since the second was asked about other programs and can be thinner on
  * this one. A program either has a card for is kept, even when the other excludes it. The one card left
- * out: a name not among `programs`, which one reply has, that reads like a card of the same type (and
- * page, when both give one) only the other has. It is that program misnamed, and would be listed twice.
+ * out: a name not among `programs`, which one reply has, that reads like a card of the same type and
+ * page only the other has. It is that program misnamed, and would be listed twice.
  */
 export function combineRuns(
   first: ExtractionRun,
@@ -540,9 +540,8 @@ export function combineRuns(
     others.some(
       (other) =>
         other.type === card.type &&
-        (!other.camp_page_url ||
-          !card.camp_page_url ||
-          other.camp_page_url === card.camp_page_url) &&
+        !!card.camp_page_url &&
+        other.camp_page_url === card.camp_page_url &&
         readsLike(card.name, other.name)
     );
   const onlyFirst = onlyIn(first, second);

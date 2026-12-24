@@ -1065,11 +1065,14 @@ rotating tab or "More" menu (see Group Directory's header note) and the camps se
 **`/camps/dates`** lists when camp registration opens, in date order (`lib/camps/dates.ts`). The dates
 parents set an alarm for are hand-kept in `data/camps/dates.json`, each read on the camp's own page
 (`url`, `read`); edit that file to fix or add one, and update it when a camp posts something new. Every
-other row comes from the directory: public 2027 dates announced to the day that the AI was sure of or
-Matt confirmed, one line per provider and day. The file wins for a provider it has an opening for;
-`unsure` rows (the YMCA's January 1 is from its 2025-26 handbook) give way to a date the refresh finds.
-A passed opening moves to "Open now"; a camp with no 2027 date is listed with last year's. `later` is
-what a row says once its day has passed and no opening is known. `/api/camps/dates` is the same list
+other row comes from the directory: public or lottery 2027 dates announced to the day that the AI was
+sure of or Matt confirmed, one line per provider and day. Rows meet the directory through `provider`: a
+day both have is shown once, in the file's words; a guess (`unsure`, like the YMCA's January 1 from its
+2025-26 handbook) or a bare month goes once the refresh finds a date or the camp says it's open. "Already
+open" is passed openings plus camps whose card says they're open, and drops a provider once every program
+is full; a hand-checked "open" with no date and nothing behind it in the directory goes 90 days after its
+`read` date. A camp with no 2027 date is listed with last year's. `later` is what a row says once its day
+has passed and no opening is known. `/api/camps/dates` is the same list
 as a calendar to subscribe to (`?id=` for one date), and the share image draws the next five openings.
 
 ### Food trucks (`/food-trucks`)

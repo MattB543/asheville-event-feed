@@ -61,7 +61,7 @@ export async function holidayImage(look: {
     </div>,
     {
       ...HOLIDAY_IMAGE_SIZE,
-      fonts: font ? [{ name: family, data: font, weight, style: 'normal' }] : [],
+      fonts: font ? [{ name: family, data: font, weight, style: 'normal' }] : undefined,
     }
   );
 }

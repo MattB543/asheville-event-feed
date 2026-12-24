@@ -4,6 +4,10 @@ import { expect, test, type Page } from '@playwright/test';
 const eventLink = (page: Page, title: string) =>
   page.getByRole('link', { name: title }).filter({ visible: true }).first();
 
+// The feed itself, not the plain list that stands in for it until the app starts
+const feedReady = (page: Page) =>
+  expect(page.getByPlaceholder('Search events...').first()).toBeVisible();
+
 test('the events feed lists upcoming events', async ({ page }) => {
   await page.goto('/events');
   await expect(eventLink(page, 'Sample Bluegrass Jam')).toBeVisible();
@@ -22,6 +26,7 @@ test('searching narrows the feed', async ({ page }) => {
 
 test('an event opens in the preview, and its own page loads', async ({ page }) => {
   await page.goto('/events');
+  await feedReady(page);
   const link = eventLink(page, 'Sample Yoga in the Park');
   const href = await link.getAttribute('href');
   await link.click();
@@ -54,6 +59,7 @@ test('an upcoming event page leads to both lists, and its preview stays as it wa
   await expect(page.getByRole('heading', { name: 'More events around Asheville' })).toBeVisible();
   await page.getByRole('link', { name: 'All Asheville events', exact: true }).click();
   await expect(page).toHaveURL(/\/events$/);
+  await feedReady(page);
 
   await eventLink(page, 'Sample Yoga in the Park').click();
   await expect(page.getByRole('dialog').getByRole('button', { name: 'Calendar' })).toBeVisible();
@@ -68,4 +74,53 @@ test('a past event page says so and suggests what is coming up', async ({ page }
   await expect(page.getByRole('button', { name: 'Calendar' })).toHaveCount(0);
   await page.getByRole('link', { name: 'See the Top 30' }).click();
   await expect(page).toHaveURL(/\/events\/top30$/);
+});
+
+test('the lists are in the HTML, for readers that run no scripts', async ({ request }) => {
+  const all = ['bluegrass-jam', 'pottery-class', 'sunday-supper', 'yoga-in-the-park'];
+  for (const [path, events, heading] of [
+    ['/events', all, 'Asheville events'],
+    ['/events/top30', all, 'Top 30 events in the next 30 days'],
+    // Whether the others are in it depends on the day the tests run
+    ['/events/this-weekend', ['sunday-supper'], 'Things to do in Asheville this weekend'],
+  ] as const) {
+    const html = await (await request.get(path)).text();
+    const links = html.matchAll(
+      /<a[^>]* href="\/events\/sample-([a-z-]+)-\d{4}-\d\d-\d\d-[0-9a-f]{6}"/g
+    );
+    const listed = [...links].map(([, name]) => name).sort();
+    // Each once, and neither the hidden nor the past one
+    expect(listed).toEqual(all.filter((name) => listed.includes(name)));
+    expect(listed).toEqual(expect.arrayContaining([...events]));
+    expect(html).toMatch(new RegExp(`<h1[^>]*>${heading}`));
+    expect(html).toContain(`<link rel="canonical" href="https://www.avlgo.com${path}"/>`);
+  }
+});
+
+test("Top 30's old address leads to its page, with the link's other parameters", async ({ page }) => {
+  await page.goto('/events?tab=top30&search=bluegrass');
+  await expect(page).toHaveURL(/\/events\/top30\?.*search=bluegrass/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'Top 30 events in the next 30 days'
+  );
+  await expect(eventLink(page, 'Sample Bluegrass Jam')).toBeVisible();
+  await expect(eventLink(page, 'Sample Pottery Class')).toHaveCount(0);
+});
+
+test('a filtered link never shows the unfiltered list while the app loads', async ({ page }) => {
+  // Without the app's scripts, the page stays as it is before they start
+  await page.route('**/_next/static/**/*.js', (route) => route.abort());
+  await page.goto('/events');
+  await expect(eventLink(page, 'Sample Bluegrass Jam')).toBeVisible();
+  await page.goto('/events?search=pottery');
+  await expect(page.locator('.feed-skeleton')).toBeVisible();
+  await expect(eventLink(page, 'Sample Bluegrass Jam')).toBeHidden();
+
+  // Nor to someone with filters saved in the browser
+  await page.goto('/events/top30');
+  await expect(eventLink(page, 'Sample Bluegrass Jam')).toBeVisible();
+  await page.evaluate(() => localStorage.setItem('blockedKeywords', '["bluegrass"]'));
+  await page.reload();
+  await expect(page.locator('.feed-skeleton')).toBeVisible();
+  await expect(eventLink(page, 'Sample Bluegrass Jam')).toBeHidden();
 });

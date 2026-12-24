@@ -4,10 +4,12 @@
  */
 import { rmSync } from 'node:fs';
 import { sql } from 'drizzle-orm';
-import { assertTestDatabase, TEST_DATABASE_URL } from '../database';
+import { assertTestDatabase, TEST_DATABASE_URL, TEST_OUTBOX_DIR } from '../database';
 import setup from '../dbGlobalSetup';
 import { db, closeDb } from '../../lib/db';
 import { events, groups } from '../../lib/db/schema';
+import { getWeekendDays } from '../../lib/utils/dateFilters';
+import { parseAsEastern } from '../../lib/utils/timezone';
 
 // Evenings in the coming days: 23:00 UTC is 7 PM Eastern for most of the year
 const daysFromNow = (days: number) => {
@@ -58,6 +60,15 @@ const SAMPLE_EVENTS = [
     days: -10,
     id: 'c0c0c0c0-0000-4000-8000-000000000001',
   },
+  {
+    title: 'Sample Sunday Supper',
+    location: 'The Odd, 1045 Haywood Rd, Asheville, NC',
+    price: '$15',
+    tags: ['Dining'],
+    // Always in "this weekend", whatever day the tests run
+    startDate: parseAsEastern(getWeekendDays()[2], '19:00:00'),
+    score: 17,
+  },
 ];
 
 // The bluegrass group owns two of the events above; the others have none, like most of the directory
@@ -96,8 +107,9 @@ async function prepare() {
 
   // The last run's cached feed would outlive the reseed (its ids no longer exist)
   rmSync('.next/cache/fetch-cache', { recursive: true, force: true });
+  rmSync(TEST_OUTBOX_DIR, { recursive: true, force: true });
   await setup();
-  await db.execute(sql`TRUNCATE events, groups CASCADE`);
+  await db.execute(sql`TRUNCATE events, groups, email_subscribers, email_signups CASCADE`);
   await db.insert(events).values(
     SAMPLE_EVENTS.map((event, i) => ({
       id: event.id,
@@ -106,13 +118,13 @@ async function prepare() {
       source: 'AVL_TODAY',
       title: event.title,
       description: `${event.title}: a sample event for the browser tests.`,
-      startDate: daysFromNow(event.days),
+      startDate: event.startDate ?? daysFromNow(event.days),
       location: event.location,
       organizer: 'AVL GO tests',
       price: event.price,
       tags: event.tags,
       // The feed shows only top-rated events until a day is expanded
-      score: 18,
+      score: event.score ?? 18,
       url: `https://example.com/sample-${i}`,
       lastSeenAt: new Date(),
     }))

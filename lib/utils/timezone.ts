@@ -46,14 +46,20 @@ export function getDateStringEastern(date: Date): string {
   return EASTERN_DAY.format(date);
 }
 
+// Making a formatter is slow, and the email job asks for the same few hundreds of thousands of times
+const formatters = new Map<string | undefined, Intl.DateTimeFormat>();
+
 /**
  * Format a date for display in Eastern timezone
  */
 export function formatDateEastern(date: Date, options?: Intl.DateTimeFormatOptions): string {
-  return new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/New_York',
-    ...options,
-  }).format(date);
+  const key = JSON.stringify(options);
+  let formatter = formatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', ...options });
+    formatters.set(key, formatter);
+  }
+  return formatter.format(date);
 }
 
 /**
@@ -137,24 +143,6 @@ export function parseLocalDateInTimezone(localDateStr: string, timezone: string)
       parseInt(second, 10)
     )
   );
-}
-
-/**
- * Get start of tomorrow (midnight) in Eastern timezone
- * Returns a Date object that represents 00:00:00 Eastern time tomorrow
- */
-export function getStartOfTomorrowEastern(): Date {
-  const todayStr = getTodayStringEastern(); // "2024-12-19"
-
-  // Parse today and add 1 day
-  const [year, month, day] = todayStr.split('-').map(Number);
-  const tomorrowDate = new Date(year, month - 1, day + 1);
-  const tomorrowStr = `${tomorrowDate.getFullYear()}-${String(tomorrowDate.getMonth() + 1).padStart(
-    2,
-    '0'
-  )}-${String(tomorrowDate.getDate()).padStart(2, '0')}`;
-
-  return new Date(`${tomorrowStr}T00:00:00${getEasternOffsetAtMidnight(tomorrowStr)}`);
 }
 
 /**

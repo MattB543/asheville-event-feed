@@ -39,6 +39,7 @@ async function main() {
         location: event.location,
         organizer: event.organizer,
         startDate: event.startDate,
+        source: event.source,
       });
 
       console.log(`   -> Generated tags: ${JSON.stringify(tags)}`);

@@ -17,6 +17,7 @@ import { RegistrationDetails, UnconfirmedTag, YearTag } from '@/components/camps
 import { AUDIENCES, type Audience, type Milestone, type SupportFact } from '@/lib/camps/contract';
 import {
   AVAILABILITY_LABELS,
+  currentAvailability,
   CATEGORY_LABELS,
   REMINDER_LABELS,
   SUPPORT_VALUE_LABELS,
@@ -482,7 +483,7 @@ export default async function CampPage({ params }: PageProps) {
                 <p className="text-sm text-gray-700 dark:text-gray-300">
                   <span className="font-medium">
                     Availability
-                    {card.season.year !== TARGET_SEASON && ` (summer ${card.season.year})`}:
+                    {!currentAvailability(card) && ` (summer ${card.season.year})`}:
                   </span>{' '}
                   {AVAILABILITY_LABELS[card.availability.status] ?? card.availability.status}
                   {card.availability.scope && ` (${card.availability.scope})`}

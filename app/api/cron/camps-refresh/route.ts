@@ -18,7 +18,7 @@ const FINISH_MS = 120_000;
 /**
  * Summer camps refresh (lib/camps/refresh.ts): re-reads the pages of each provider that's due
  * (weekly; daily in January and within 3 days of a registration date), re-extracts with the model only
- * the ones whose pages or prompt changed, imports those, and syncs the camps' feed events.
+ * the ones whose pages changed, imports those, and syncs the camps' feed events.
  *
  * Runs daily. Each provider's outcome is in the run's cron_job_runs.result.outcomes. Pages only a
  * browser can read fail here (no browser on Vercel) and keep their facts; the nightly local task

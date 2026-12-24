@@ -78,11 +78,13 @@ asheville-event-feed/
 │   ├── posters/page.tsx          # Community poster feed
 │   ├── groups/page.tsx           # Group Directory
 │   ├── groups/[slug]/page.tsx    # One group: next event, similar groups, Top 30, past events
+│   ├── emails/page.tsx           # Sign up for emails, no account; emails/manage to change or stop
 │   ├── auth/
 │   │   ├── callback/route.ts     # OAuth callback
 │   │   ├── confirm/route.ts      # Email confirmation
 │   │   └── signout/route.ts      # Sign out
 │   ├── events/[slug]/page.tsx    # Individual event pages
+│   ├── events/this-weekend/page.tsx # Friday to Sunday, all on the server
 │   ├── login/page.tsx            # Login page
 │   ├── profile/page.tsx          # User profile
 │   ├── u/[slug]/page.tsx         # Curator profiles
@@ -100,6 +102,7 @@ asheville-event-feed/
 │   ├── EventCard.tsx             # Individual event display
 │   ├── EventCardSkeleton.tsx     # Loading skeleton
 │   ├── EventFeed.tsx             # Main feed with filtering
+│   ├── FirstEvents.tsx           # The feed's first events, in the page's HTML
 │   ├── FilterBar.tsx             # Search/filter UI
 │   ├── GoogleSignInButton.tsx    # Google OAuth button
 │   ├── SettingsModal.tsx         # Block hosts/keywords settings
@@ -136,6 +139,7 @@ asheville-event-feed/
 │   │   └── usePreferenceSync.ts  # Preference sync hook
 │   ├── notifications/
 │   │   └── slack.ts              # Slack webhook notifications
+│   ├── emails/                   # Email alerts: sign-up, matching, picks, templates, the daily send
 │   ├── groups/
 │   │   ├── matchKeys.ts          # How an event matches a group (meetup / series keys)
 │   │   ├── relatedGroups.ts      # "Similar groups" on a group page
@@ -352,14 +356,14 @@ applied by hand; plan and decisions in `docs/camps/04-v2-plan.md`, build log in 
 change). `camps` is one card per program: `card` is the `CampCard` the model extracted
 (`lib/camps/contract.ts`), `override` holds Matt's fixes (top-level card keys that replace the
 extracted ones), and the effective card is `{...card, ...override}`. Nothing checks the AI's facts
-in code: the model rates `confidence` per card and per registration date, and anything short of `high`
+in code, except that a registration opening after camp starts is dropped (a date read into the wrong year): the model rates `confidence` per card and per registration date, and anything short of `high`
 goes to Matt's queue at `/admin/camps`. `reviewed_hash` is `cardHash` of the card he confirmed
 (description, confidence, notes and sources excluded: the AI rewords descriptions on most
 re-extractions), so only a change of facts puts a camp back in the queue.
 `camp_sites` are drop-off sites (Census geocoder; ORS only with a street address; `geocode_source
 = 'hand'` is a pin Matt pasted, which imports never overwrite). The D3 radius (55 min day, 75
 overnight from Pack Square) is applied in `queryCamps`; unplaced sites stay in unless their state is
-far away. A site without a point takes its town's drive time from `data/camps/town-points.json` (`scripts/camps/town-points.ts`; shown as "~N min", `driveFromTown`), and a camp with no sites takes its provider's area town. Imports (`scripts/camps/import.ts` → `lib/camps/importCamps.ts`) never delete a camp, never change a slug, and skip extraction files older than the stored one. A camp is live only while its `last_extracted_at` equals its provider's `extracted_at`: a card the newest extraction no longer contains is retired (kept, not shown), never deleted. Since 2026-11-19 that takes two misses in a row (`missed_at` marks the first, and the camp stays live for that round), unless the extraction lists the program as excluded; and a new card whose name is a typo away from a program the extraction otherwise lacks takes that program's name and key (a model typo, "Brevvard Distance Runners Camp", had retired the real camp). Cross-provider duplicates (the same camp listed by two providers) are dropped by `data/camps/duplicates.json`, reviewed decisions from `scripts/camps/find-duplicates.ts` candidates (fuzzy score >= 4, each pair reviewed by an Opus agent); `queryCamps` excludes them and a dropped camp's page redirects to the kept one.
+far away. A site without a point takes its town's drive time from `data/camps/town-points.json` (`scripts/camps/town-points.ts`; shown as "~N min", `driveFromTown`), and a camp with no sites takes its provider's area town. Imports (`scripts/camps/import.ts` → `lib/camps/importCamps.ts`) never delete a camp, never change a slug, and skip extraction files older than the stored one. A camp is live only while its `last_extracted_at` equals its provider's `extracted_at`: a card the newest extraction no longer contains is retired (kept, not shown), never deleted. Since 2026-11-19 that takes two misses in a row (`missed_at` marks the first, and the camp stays live for that round), and since 2026-12-21 the second must be confirmed: Claude sometimes stops early and leaves out most of a provider's programs (109 camps of 41 providers in one night), or excludes one it merely didn't find, so the refresh asks it once more by name about every live camp it has no card for (`askAboutMissing`, `effort: 'medium'`). Only a camp that second reply excludes with a reason beginning "Gone:" is recorded as `dropped` and can be retired; one it can't account for stays listed, is named in the run's `outcomes[].unexplained`, and gets one second look, then is asked about again only when the provider's pages change (`missed_at` stays at the first miss). Also, a new card whose name is a typo away from a program the extraction otherwise lacks takes that program's name and key (a model typo, "Brevvard Distance Runners Camp", had retired the real camp). Cross-provider duplicates (the same camp listed by two providers) are dropped by `data/camps/duplicates.json`, reviewed decisions from `scripts/camps/find-duplicates.ts` candidates (fuzzy score >= 4, each pair reviewed by an Opus agent); `queryCamps` excludes them and a dropped camp's page redirects to the kept one.
 
 ### `food_truck_stops` Table
 
@@ -375,6 +379,18 @@ One row per picture the weekly logo check found for a truck (migration
 (an approved one a newer approval took over), `look` an 8x8 fingerprint so the check never offers
 a picture it has seen, and `image` the 480px WebP itself, served at
 `/food-trucks/logos/<id>.webp` while pending or approved. See "Food trucks".
+
+### Email tables (`email_subscribers`, `email_alerts`, `email_alert_events`, `email_signups`)
+
+The emails people sign up for without an account (migration `drizzle/0034_email_alerts.sql`, run by
+hand before deploying). `email_subscribers` is one row per address: `status` is `pending` | `confirmed` |
+`unsubscribed` | `bounced`, `token` is the private key in that person's links, `last_sent_on` the Eastern
+date of their latest email. `email_alerts` is what each asked for: `kind` is `search` | `thursday` | `top30`,
+`filters` the feed's filters, and nothing is sent for a row until its `confirmed_at` is set.
+`email_alert_events` is which events went out for which alert, which is all that "new" rests on: an
+event deleted and inserted again would be sent again. Deleting a subscriber deletes these. `email_signups`
+has one row per sign-up attempt (keyed hashes of the connection and the mailbox) for the limits, cleared
+after a day. See "Email alerts".
 
 ### Row Level Security (RLS)
 
@@ -415,6 +431,10 @@ RLS is enabled on all tables. Supabase's "RLS auto-enable trigger" is active, so
 | `camp_calendars`      | —                    | —                                                 |
 | `food_truck_stops`    | —                    | —                                                 |
 | `food_truck_logos`    | —                    | —                                                 |
+| `email_subscribers`   | —                    | —                                                 |
+| `email_alerts`        | —                    | —                                                 |
+| `email_alert_events`  | —                    | —                                                 |
+| `email_signups`       | —                    | —                                                 |
 
 "Own" means the policy restricts access to rows where `user_id = auth.uid()` (or `profile_id` belongs to the user for `matching_answers`).
 
@@ -475,6 +495,7 @@ The burst tests never showed that, only unanswered queries.
 | `/api/cron/camps-refresh`    | Daily 08:15 UTC         | Camps: re-read due providers, re-extract changed ones, import, sync camp feed events |
 | `/api/cron/food-trucks`      | 09:10, 15:10, 21:10 UTC | Food trucks: re-read every calendar into `food_truck_stops`                          |
 | `/api/cron/food-truck-logos` | Mon 14:00 UTC           | Food trucks: add new or changed truck logos for the admins to approve                |
+| `/api/cron/email-alerts`     | 11:30, 12:30 UTC        | Email alerts, and on Thursdays the weekly ones, the Thursday email and the Top 30    |
 
 Every cron run (prod and local) is recorded in the `cron_job_runs` table (`job_name`, `status`, `duration_ms`, `result` stats). This is the only durable record — Vercel keeps runtime logs for only a day on this plan (Pro; an hour on Hobby), so console output is useless for after-the-fact auditing.
 
@@ -605,7 +626,7 @@ missing data. Policy, as of 2026-10-14:
 /api/admin/events`. `events.edited_fields` (migration `drizzle/0028_event_edits.sql`,
   run on the live database by hand before deploying) maps each edited field to its
   value before the first edit, which Undo puts back (hiding has its own Show button, so Undo leaves it); the scrape upsert keeps an
-  edited field as the admin left it (`unlessEdited`), and so do verify's updates and dedup's gap fills. Dedup never removes a row with edits (`softDeleteUnchanged`), so an edited row can show as a duplicate until Undo. A title change (edit or Undo) clears the AI summary and embedding so the AI cron redoes them from the new title. Fields: `lib/events/edits.ts`.
+  edited field as the admin left it (`unlessEdited`), and so do verify's updates and dedup's gap fills. Dedup never removes a row with edits (`softDeleteUnchanged`), so an edited row can show as a duplicate until Undo. A title change (edit or Undo) clears the AI summary and embedding so the AI cron redoes them, and the tags, from the new title. Fields: `lib/events/edits.ts`.
 - Each run's `cron_job_runs.result.outcomes` lists every event it judged: id,
   `outcome` (kept / updated / hidden / dead / unverifiable / deferred / stale /
   write_failed), reason, confidence and, for updates, each field's `from`/`to`.
@@ -633,10 +654,14 @@ missing data. Policy, as of 2026-10-14:
 | `/api/camps/[id]/reminder`   | GET      | Registration reminder .ics (`?audience=`, public default)                  |
 | `/api/camps/[id]/view`       | POST     | Camp view beacon (popularity, 14 days)                                     |
 | `/api/camps/feedback`        | POST     | Camp feedback to Slack (stores nothing)                                    |
+| `/api/camps/dates`           | GET      | Camp sign-up dates as an iCalendar feed (`?id=` for one date)              |
 | `/api/camps/calendar`        | POST/GET | Saved-camps calendar: create/update token, `.ics` feed                     |
 | `/api/camps/export/markdown` | GET      | Every listed camp as compact Markdown for a parent's own AI (~106k tokens) |
 | `/api/camps/export/json`     | GET      | Every listed camp as minified JSON (full detail)                           |
 | `/api/camps/cards`           | GET      | Every camp's directory card, fetched by `/camps` (never cached)            |
+| `/api/emails/signup`         | POST     | Sign an address up for emails, no account (sends the confirmation)         |
+| `/api/emails/manage`         | POST     | See, confirm, change, stop, resume or delete, by private token             |
+| `/api/emails/unsubscribe`    | POST     | One-click unsubscribe for mail apps (a GET only opens the manage page)     |
 
 `/api/events/[id]/favorite` is intentionally anonymous — favoriting is
 localStorage-driven with no sign-in required, so the endpoint only takes
@@ -645,7 +670,8 @@ handler. It is rate limited per IP and, more tightly, per event per IP; the
 count is still forgeable (see the deferred `favorites(eventId, anonId)` ledger).
 
 `/api/events/top30?category=overall|weird|social` returns the unfiltered top 200
-candidates for one Top 30 list, cached under the same `events` tag as the pages.
+candidates for one Top 30 list, cached per Eastern date under the same `events` tag
+as the pages, and for 5 minutes in shared caches, which can't know it's past midnight.
 The Top 30 tab applies the user's filters client-side
 (`lib/utils/eventFilterMatch.ts`, kept in step with `queryFilteredEvents`) and,
 when fewer than 30 of the 50 SSR candidates survive, fetches this pool to fill
@@ -683,9 +709,13 @@ day of its first showing that passes the date filter, not its first start date.
 | `/api/admin/season-picks`     | POST   | Hand edits to a holiday page                             |
 | `/api/admin/seasons`          | POST   | A season's dates and banner, or reset to the defaults    |
 | `/api/admin/food-truck-logos` | POST   | Approve or reject a food truck logo                      |
+| `/api/admin/emails`           | POST   | Drop or restore a Thursday pick, or send yourself a test |
 
 There is one admin level: everyone listed in `SUPER_ADMIN` (comma-separated user
 IDs; `isAdmin` in `lib/utils/admin.ts`) gets every admin tool.
+`events.score_override` holds the ids of the admins and curators who adjusted a score and the
+admins' notes, so only admins get it: the list queries leave the column out (`score` already
+counts it), and the event page passes it through `visibleOverride`.
 Poster moderation guard is the canonical one: `getUser()` → 401, then
 `isAdmin(user.id)` → 403. Both actions accept `pending_review` **or**
 `published` uploads — approve re-runs promotion (the retry path), deny is a
@@ -759,8 +789,8 @@ calls Azure any more.
   call the client themselves because they use tools.
 - **Thinking can't be turned off** on Sonnet 5.5, and `temperature` isn't
   accepted. `effort` is the only control: the helper's default is `low`
-  (tagging, scoring, news, playlist, the chats, camps extraction); verify, AI
-  dedup and `tag-holiday` use `medium`; the Top 30 ranking uses `high`. At
+  (tagging, scoring, news, playlist, the chats); verify, AI dedup, `tag-holiday`
+  and the camps extraction use `medium`; the Top 30 ranking uses `high`. At
   `low` and `medium` the model usually skips thinking on these prompts.
   Thinking counts toward `max_tokens`, so the caps are generous.
 - **JSON**: Claude has no JSON mode. `jsonMode` adds an instruction, callers
@@ -792,7 +822,7 @@ calls Azure any more.
   per million output. Measured 2026-12-13: tagging about $0.002 an event and
   scoring about $0.005, a news article about $0.005, a verify about $0.006, a
   Top 30 run (both lists) about $0.10, the daily AI dedup run about $0.25, a
-  camps extraction about $0.07 a provider.
+  camps extraction about $0.07 a provider at `low` (it is `medium` since 2026-12-23, about half as much again).
 
 Gemini handles poster vision (`gemini-3.7-flash`, `GEMINI_VISION_MODEL`),
 embeddings, and the matching résumé parser (`gemini-2.5-flash`, the only
@@ -804,6 +834,7 @@ remaining `getModel()` caller).
 - **Input**: Event title, description, location, organizer, date
 - **Output**: 1-4 official tags from `lib/config/tagCategories.ts`, up to 5 custom tags, and a 1-2 sentence summary for semantic search
 - **Categories**: Entertainment, Food & Drink, Activities, Audience/Social, Other
+- **Only what the listing says** (2026-12-23): the prompt used to ask for vivid detail either way, so an event with no description got one guessed from its title (a band called Breakfast for Dinner became "classic breakfast dishes with wine"). Now the model is told when there is no description, gets the source, and writes one plain sentence ("Live music at a wine bar."). The summary is never left empty: embeddings and scoring need one. When a first description arrives later (a scrape, the verify job, or a dedup merge), the summary and embedding are cleared so both are made again, and the cron redoes the tags with them (holiday tags stay, and camps keep their own). An event starting within 4 hours keeps what it has, since the AI cron might not reach it again (`lib/db/redoSummary.ts`). A description of only spaces and line breaks counts as none. `npx tsx scripts/ai/redo-bare-summaries.ts [--limit N] [--after <id>] [--apply]` rewrites older summaries of upcoming events without a description. It is a dry run by default, but a dry run makes the same Claude calls. A row whose summary or embedding fails stays as it was (exit code 1). It leaves scores alone and prints the commands that continue with the next batch and redo the scores.
 - **Online-only events are hidden** (Matt, 2026-11-18: AVL GO lists in-person events only). The same call returns `onlineOnly` (Zoom, webinars, virtual classes; not hybrid, not a venue showing a livestream), and the AI cron sets `hidden` on those, listing them in the run's `result.hiddenOnline`. Restore with `hidden = false`. `ONLINE_ALLOWED_SOURCES` (City of Asheville, Buncombe County) are exempt, so remote public meetings stay. `npx tsx scripts/hide-online-events.ts [--apply]` judges already-tagged upcoming events that mention being online (2026-11-18: 42 of 144 hidden). The feed queries' `%online%` / `%virtual%` location filter is still there but no longer the only guard: a Zoom speed-dating Meetup with a map code for a location had reached #5 in the social Top 30.
 
 ### Scoring (`lib/ai/scoring.ts`)
@@ -811,7 +842,7 @@ remaining `getModel()` caller).
 - **Model**: Claude
 - **Output**: rarity / unique / magnitude (0-10 each, total 0-30) plus Asheville-weird and social (1-10), using 20 similar events as context
 - **Group outings and watch parties** score as the small get-together they are, not as the attraction they visit or show (the prompt's "WHAT IS THIS LISTING ACTUALLY FOR?" section, 2026-11-18). Before that a seniors Meetup's trip to the Gingerbread competition scored 23 and a bar's livestream of an out-of-town concert was #4 overall. The scorer reads the first 1,500 chars of the description (was 300), because such listings describe the attraction first and say "join us" later.
-- The AI cron scores only events with no score, so a prompt change reaches existing rows only through `npx tsx scripts/ai/rescore-events.ts <idPrefix...> [--apply]` (dry run by default, prints old -> new).
+- The AI cron scores only events with no score, so a prompt change reaches existing rows only through `npx tsx scripts/ai/rescore-events.ts <idPrefix...> [--apply]` (dry run by default, prints old -> new). It leaves scores an admin or a curator adjusted alone, and gives daily and weekly events the cron's fixed score (`recurringScore`).
 
 ### Top 30 head-to-head ranking (`lib/top30/headToHead.ts`)
 
@@ -868,7 +899,7 @@ static `/asheville-default.jpg` placeholder to events with no image.
 - **Endpoint**: `POST /api/camps/chat` with `{messages, directory, lastSearch}`: 1-40 user/assistant messages (the last one the user's), 4,000 chars each and 32,000 in all, in a body of at most 128 KiB counted as it is read (413). `directory` is the directory's URL filters (CampDirectory's `listKey`), read by `lib/camps/chat/context.ts` (client-safe; the modal shows the same lines). The reply is the events chat's SSE format plus one `campResults` frame (`CampTurnEvidence`) right before the answer tokens, so a provider that failed first never shows its cards. Providers as in the events chat: Claude, then OpenRouter, switching only before any token. `maxDuration` 300 with a 240s abort; Stop or a disconnect ends the model work.
 - **Tools** (`lib/camps/chat/tools.ts`, strict schemas, which only OpenRouter gets as strict): `search_camps`, complete and stateless (null clears a filter and never inherits; 20 a page with exact candidate totals), and `get_camp_details` (1-3 slugs or `/camps/<slug>` links). The loop (`lib/camps/chat/runner.ts`) allows 4 planning rounds and 6 executed calls a turn, answers every tool call (budget errors past 6) and streams one tools-free answer. The model reads each result without ids, slugs, display-only fields or empty values (`forModel`; a 20-camp page is about 6-9k tokens), while the browser's cards get it whole. The first successful search of a turn is the follow-up state the browser sends back as `lastSearch`; later searches are alternatives, and a details-only turn keeps the previous one.
 - **Data**: every camp `queryCamps()` lists, indexed in memory per server instance (a 10-minute memo keyed by the Eastern date; `camps` tag invalidation doesn't clear it, so an admin edit can take 10 minutes to reach the chat). The rate limits are per instance too, 1 per 2s and 60 an hour per IP: a brake, not a spending cap.
-- **Registration**: answers and cards use the public registration line (`registrationLine`'s default); the `registration` filter is the directory's status (the earliest opening for any audience; "open" includes "opened", which is history). Opening dates keep their audience, summer, precision, wording and "unconfirmed".
+- **Registration**: answers and cards use the public registration line (`registrationLine`'s default); the `registration` filter is the directory's status (the earliest opening for the public, members, returning campers, residents or early birds; "open" includes "opened", which is history). Opening dates keep their audience, summer, precision, wording and "unconfirmed".
 - **Historical and unknown facts**: a 2026 schedule matches a 2027 week through `inTargetSeason` and says so ("based on its 2026 schedule"); registration, prices and availability are never projected. A camp missing dates, hours, price or location fails that filter unless `includeUnknown` names it (flagged; it never rescues a known failure). A missing price is never free; may-fit eligibility, conditional prices and case-by-case support keep their caveats, and every answer ends by telling parents to confirm with the camp.
 - **Tests**: `npm run test:camps-chat` runs the search suite, then the runtime's offline checks (fake models and sessions, no database or model); `npm run test:camps-chat -- --live` adds read-only database and Claude smoke tests through the route, and `-- --live --openrouter` tests the fallback alone.
 
@@ -949,6 +980,14 @@ SLACK_WEBHOOK=
 # Postmark API - enables daily/weekly email digests
 POSTMARK_API_KEY=
 POSTMARK_FROM_EMAIL=hello@avlgo.com
+
+# Email alerts without an account. The ID of a Postmark Broadcast stream, and the postal
+# address for the foot of those emails; while either is empty no sign-up box shows and
+# nothing sends. Changes take effect on the next deploy.
+POSTMARK_BROADCAST_STREAM=
+EMAIL_POSTAL_ADDRESS=
+THURSDAY_EMAIL_ENABLED=false   # offer and send the Thursday email too
+EMAIL_OUTBOX_DIR=              # local only: write alert emails here instead of sending
 
 # ===========================================
 # OPTIONAL - Facebook Scraping (Advanced)
@@ -1035,8 +1074,8 @@ A directory of kids' summer camps within the D3 radius, for summer 2027 (plan:
 `docs/camps/01-context-and-plan.md`, as changed by `04-v2-plan.md`). Pipeline: discovery
 (`scripts/camps/discover.ts` → `data/camps/providers.json`) → extraction (`scripts/camps/extract.ts`:
 the model + web search over our own fetched page text, one card per program, rows inside; Parks & Rec from
-its WebTrac catalog) → import → pages. Since 2026-12-13 the model is Claude with its own web search and web fetch tools (`lib/camps/responses.ts`; it was Azure's `gpt-6.1-sol`, "Sol" in the code's comments and the docs). The extraction schema has 49 nullable fields and Claude's structured outputs allow 16, so the schema goes in the prompt and the reply is checked against it in code (`conformToSchema`, which all 742 stored extractions pass unchanged); a reply that doesn't fit is a failed attempt and is asked for again, and so is one written while Claude's web search or fetch was down or throttled with nothing coming back (`incomplete:web_tools`). The limits of 15 searches and 10 page reads cover a whole attempt, continuations after `pause_turn` included. The prompt and schema are unchanged, so no stored extraction is redone because of the move. The refresh (`lib/camps/refresh.ts`) re-reads due providers
-and re-extracts only when their pages or the prompt changed. **Only the nightly local task
+its WebTrac catalog) → import → pages. Since 2026-12-13 the model is Claude with its own web search and web fetch tools (`lib/camps/responses.ts`; it was Azure's `gpt-6.1-sol`, "Sol" in the code's comments and the docs). The extraction schema has 49 nullable fields and Claude's structured outputs allow 16, so the schema goes in the prompt and the reply is checked against it in code (`conformToSchema`, which all 742 stored extractions pass unchanged); a reply that doesn't fit is a failed attempt and is asked for again, and so is one written while Claude's web search or fetch was down or throttled with nothing coming back (`incomplete:web_tools`). The limits of 15 searches and 10 page reads cover a whole attempt, continuations after `pause_turn` included. The prompt and schema didn't change with the move. They did on 2026-12-23 (what counts as open now, whose date is the public opening, when a program may be `excluded`). The effort went to `medium` that day: in side-by-side runs on nine providers (made before the `excluded` rule) `low` lost 16 of 57 live camps to 10 at `medium`, and missed registration dates `medium` read. The refresh (`lib/camps/refresh.ts`) re-reads due providers
+and re-extracts only when their pages changed. A new prompt or schema re-extracts nobody by itself (Matt, 2026-12-23: every provider once is about $60): each gets it when its pages next change, except, once, a provider whose cards the old prompt got wrong in a way code can see (`outdatedReason`: a page says sign-up is open and a card doesn't, or a card opens after its camp starts). **Only the nightly local task
 re-extracts** (Matt, 2026-11-19: updates stay on his PC; it has the browser). The
 daily Vercel `camps-refresh` cron is kept from extracting: it reads and compares, marks unchanged providers
 checked, and leaves the changed ones due (`deferred`). "Changed" means the pages' fact lines
@@ -1046,7 +1085,7 @@ in a row; each run's outcome quotes the new lines. Before that it hashed whole p
 five "changes" were noise (login tokens in URLs, captchas, today's date). A provider's check fails
 only when none of its own pages can be read; any other unreadable link is skipped (one calendar or
 share link used to freeze the whole provider), a site with a broken certificate is read over plain
-http, and `npm run cron:health` lists providers unreadable for 14+ days. Providers whose live camps
+http, and `npm run cron:health` lists providers unreadable for 14+ days, and flags a last local run the model was out for, even partway (`extractionOutage`: for two weeks in December 2026 a rejected key failed every changed provider, and every run ended as a success). Providers whose live camps
 are all more than 10 minutes past the drive limit aren't refreshed. The refresh also watches each
 card's registration link (up to 6 per provider, beyond the pages its registration dates cite), where an opening date appears first. Lines that differ between two back-to-back reads (a rotating list) are remembered as unstable and never counted as a change. `/camps` filters client-side on rows (kid ages/grades, week,
 drive, price, town, hours, registration, support), keeps filters in the URL, and shows an AI notice;
@@ -1060,6 +1099,19 @@ hidden from All events, exports, digests and chat unless the "Summer Camp" tag i
 in Top 30, exempt from non-NC cleanup and dedup. **Run `npx tsx scripts/camps/sync-feed-events.ts
 --apply` only after this code is deployed**: older code doesn't hide camp events. The header's
 rotating tab or "More" menu (see Group Directory's header note) and the camps season banner (Jan 10 - Mar 31; held back from Nov 5 to leave December for a Christmas banner) link here.
+
+**`/camps/dates`** lists when camp registration opens, in date order (`lib/camps/dates.ts`). The dates
+parents set an alarm for are hand-kept in `data/camps/dates.json`, each read on the camp's own page
+(`url`, `read`); edit that file to fix or add one, and update it when a camp posts something new. Every
+other row comes from the directory: public or lottery 2027 dates announced to the day that the AI was
+sure of or Matt confirmed, one line per provider and day. Rows meet the directory through `provider`: a
+day both have is shown once, in the file's words; a guess (`unsure`, like the YMCA's January 1 from its
+2025-26 handbook) or a bare month goes once the refresh finds a date or the camp says it's open. "Already
+open" is passed openings plus camps whose card says they're open, and drops a provider once every program
+is full; a hand-checked "open" with no date and nothing behind it in the directory goes 90 days after its
+`read` date. A camp with no 2027 date is listed with last year's. `later` is what a row says once its day
+has passed and no opening is known. `/api/camps/dates` is the same list
+as a calendar to subscribe to (`?id=` for one date), and the share image draws the next five openings.
 
 ### Food trucks (`/food-trucks`)
 
@@ -1121,6 +1173,58 @@ links here (a rotating tab, see Group Directory's header note).
   writing to a database that isn't local needs `--live`. It exits 1 when any source fails. The script
   doesn't clear the page's hour-long cache; the cron does.
 
+### Email alerts (`/emails`)
+
+Emails for anyone with an address, no account (plan, decisions and Postmark links:
+`docs/email-alerts/01-plan.md`). Separate from the account digest on `/profile` and the Friday Top 30
+email, which still go to accounts.
+
+- **What people can ask for**: a saved feed filter (words, tags, venue, organizer, town, price, days, time
+  of day), the Thursday email (6 things to do each day, Friday to Sunday) or the weekly Top 30. The same box
+  (`components/emails/EmailSignup.tsx`) is on the feed when a filter is on, on event pages, on `/emails` and
+  behind the Top 30 bell for signed-out people.
+- **Off until set up**: `emailOffer()` in `lib/config/env.ts` (a Broadcast stream and a postal address). Until
+  then `/admin/emails` has no tab and reads no tables. The root layout reads it once and hands it to
+  the client, so pages pick a change up on the next deploy.
+- **Confirming**: nothing is sent for an alert until the owner of the address confirms it. **Opening a link never
+  confirms, stops or deletes anything**: mail scanners open links, and some run the page. The confirm and
+  unsubscribe links show what they are about and one button that does it; only the mail app's own one-tap
+  unsubscribe (`/api/emails/unsubscribe`) is a bare POST. The link
+  carries the time its email was written (`confirm=<ms>`) and turns on only what was asked for by then, so
+  nobody can slip an alert in behind it. That email says how many alerts were asked for and repeats nothing
+  that was typed, since anyone can type in any address. The browser that confirmed remembers the address and token, so its later
+  alerts go on at once; signing out or "Forget this device" forgets them.
+- **Limits** (`email_signups`): 10 sign-ups an hour per connection, counted before the address is looked up, and
+  3 confirmation emails a day per mailbox (+tags, and dots at Gmail, are one mailbox). Past that the answer is the
+  usual one, nothing is sent and nothing changes, so the links already sent keep working.
+- **Privacy**: an address never goes in a URL, a log, an error or PostHog, and the sign-up answer is the same
+  whether or not the address is known. The token is in the emailed link, so PostHog never starts
+  on `/emails/manage` (`instrumentation-client.ts`): its recorder could read the first address even after the page
+  has taken the token out. The header's links there drop the query. Database
+  errors go through `withoutQueryValues` before they are logged.
+- **What counts as new** (`lib/emails/match.ts`): listed since the alert was made, not sent for it before, and
+  not another date of a series already listed (same title, starting within 180 days of each other, and the same
+  named organizer, venue or street address: a town in common isn't enough). Never "created since the last run":
+  tags are written hours after an event is saved. Matching uses the feed's own client-side filter code
+  and the default spam filter, once per distinct set of filters, and leaves out events that run daily, as the feed does.
+  An alert that leaves tags out waits until an event has tags.
+- **Never twice** (`lib/emails/send.ts`): a person's day and the events are written in one transaction before the
+  email is sent. A run that dies in between costs that person one email. Everything for one person is
+  one message, and an event is shown in it once (the Top 30 list aside). It shows at most 20 events for all
+  their alerts, 10 for one, and links to the rest: Gmail cuts off a message past 102 KB, and with it the
+  unsubscribe link. People go in a new order each day.
+  A run stops when Postmark refuses or doesn't answer five in a row, and is recorded as failed, with a Slack
+  message, then or when most emails failed. The second run, an hour later, sends to whoever the first missed.
+- **The Thursday email** (`picks.ts`, `thursday.ts`): "6 things to do on Fri, Sat, and Sun" (Matt, 2026-12-23). For each
+  of those days, the two best of each Top 30 list (overall, weird, social); one that is in already, under another list or
+  day, gives its place to the next in that list. Only events with a start time and a venue or street address. Events used
+  before, and titles from the last four issues, are left out; fewer than three picks means no Thursday email. An issue's
+  picks are saved once, as it starts going out, in `season_picks` under `thursday-<date>`, so the second run sends the
+  same ones. The picks an admin drops at `/admin/emails` are there too, as `hidden`. The email ends its picks
+  with a link to Nathan's Newsletter.
+- **Local and tests**: with `EMAIL_OUTBOX_DIR` set (ignored on Vercel) `sendOnStream` writes each email to a JSON
+  file and calls nothing. With `TEST_DATABASE_URL` set it is always on, whatever `.env` says.
+
 ### Local News (`/news`)
 
 Built to `docs/news/05-v1-plan.md`; Matt's decisions are in `docs/news/decisions.md`.
@@ -1134,8 +1238,8 @@ Built to `docs/news/05-v1-plan.md`; Matt's decisions are in `docs/news/decisions
 
 ### Group Directory
 
-- `/groups` lists every non-hidden group (search + category chips, client-side, kept in `?q=` / `?cat=` via `history.replaceState` so Back restores them), grouped by category with the next upcoming event or "Last event <Mon YYYY>"; for one group's page see below. The cached query results carry a `GROUP_CACHE_SHAPE` version in their key: bump it when the cached shape or labels change, or dev/prod keep serving old entries. The header tabs are Events · a rotating tab · News · Parking · More (right-aligned menu). One of Disaster Plan, Playlist, Summer camps and Food trucks, picked at random on each page load, takes the rotating tab and the other three sit under More (Matt, 2026-11-18; Food trucks joined 2026-12-21; `ROTATING` in `components/EventTabSwitcher.tsx`). Food trucks holds the tab for everyone through January 6, 2027 (`FOOD_TRUCKS_TAB_UNTIL` in `app/layout.tsx`). All four versions of the tab and of More are in the HTML: a script in the root layout's `<head>` sets `<html data-nav-pick>` before first paint and `globals.css` hides the `nav-pick-N` versions that lost, so cached HTML never shows a swap. Client-side navigation keeps the pick; below sm the camps tab reads "Camps" ("Summer camps" runs off a 360px phone). ("Events" opens an All events / Top events / Your feed / Groups menu, each with an icon; Groups lives only there since Disaster Plan (`/plan`) took its tab, and the Events tab highlights on group pages): on hover at lg+ with a fine pointer, where the label itself links to `/events`, and on tap otherwise). Your List is "Your feed" in the Events menu (which highlights on `/events/your-list`) and linked from `/profile`, and the signed-out account icon is a plain sign-in link, and Posters has no tab (`/posters` is reached by URL and by poster events' links back to their poster)
-- **`/groups/[slug]` is written for someone who came from a search** (2026-12-22): in the month before, 53 visits started on a group page, 40 of them saw nothing else and none reached the event lists. Two in three groups have nothing scheduled, so the page has to lead somewhere without an event of its own. In order: links to the event lists and the directory, what the group is with when, where and a Join button, its next event (or a note that nothing is listed, with the last date we have), more upcoming events (10 in all, the rest in a `<details>`), up to six similar groups, every group in its category, the other categories, three Top 30 picks (`DiscoverCard`, shared with event pages), events that started over an hour ago today (`splitStarted` in `lib/groups/pageEvents.ts`, worked out per request since the cache holds the whole day) and up to 50 past events, collapsed unless nothing is upcoming. A group whose last event was over 90 days ago says "No events listed since <Mon YYYY>". If the directory or the Top 30 fails to load, the page shows without it
+- `/groups` lists every non-hidden group (search + category chips, client-side, kept in `?q=` / `?cat=` via `history.replaceState` so Back restores them), grouped by category with the next upcoming event or "Last event <Mon YYYY>"; for one group's page see below. The cached query results carry a `GROUP_CACHE_SHAPE` version in their key: bump it when the cached shape or labels change, or dev/prod keep serving old entries. The header tabs are Events · a rotating tab · News · Parking · More (right-aligned menu). One of Disaster Plan, Playlist, Summer camps and Food trucks, picked at random on each page load, takes the rotating tab and the other three sit under More (Matt, 2026-11-18; Food trucks joined 2026-12-21; `ROTATING` in `components/EventTabSwitcher.tsx`). Food trucks holds the tab for everyone through January 6, 2027 (`FOOD_TRUCKS_TAB_UNTIL` in `app/layout.tsx`). All four versions of the tab and of More are in the HTML: a script in the root layout's `<head>` sets `<html data-nav-pick>` before first paint and `globals.css` hides the `nav-pick-N` versions that lost, so cached HTML never shows a swap. Client-side navigation keeps the pick; below sm the camps tab reads "Camps" ("Summer camps" runs off a 360px phone). ("Events" opens an All events / Top events / This weekend / Your feed / Groups menu, each with an icon; Groups lives only there since Disaster Plan (`/plan`) took its tab, and the Events tab highlights on group pages): on hover at lg+ with a fine pointer, where the label itself links to `/events`, and on tap otherwise). Your List is "Your feed" in the Events menu (which highlights on `/events/your-list`) and linked from `/profile`, and the signed-out account icon is a plain sign-in link, and Posters has no tab (`/posters` is reached by URL and by poster events' links back to their poster)
+- **`/groups/[slug]` is written for someone who came from a search** (2026-12-22): most visits that start on a group page used to end there, without reaching the event lists. Two in three groups have nothing scheduled, so the page has to lead somewhere without an event of its own. In order: links to the event lists and the directory, what the group is with when, where and a Join button, its next event (or a note that nothing is listed, with the last date we have), more upcoming events (10 in all, the rest in a `<details>`), up to six similar groups, every group in its category, the other categories, three Top 30 picks (`DiscoverCard`, shared with event pages), events that started over an hour ago today (`splitStarted` in `lib/groups/pageEvents.ts`, worked out per request since the cache holds the whole day) and up to 50 past events, collapsed unless nothing is upcoming. A group whose last event was over 90 days ago says "No events listed since <Mon YYYY>". If the directory or the Top 30 fails to load, the page shows without it
 - **Similar groups** (`lib/groups/relatedGroups.ts`) share the rarest words in name and description (TF-IDF, worked out per request, no AI), nudged towards the same category: the closest first, then the ones with something coming up. Support groups are only suggested to each other, and only close matches: "Blue Ridge" in both names had put mountain bike clubs on the page of a group for bereaved parents. With fewer than three suggestions the list of the whole category starts open. That list is also how search engines reach most group pages: `/groups` links only six per category in its HTML
 - **Group SEO** (`lib/seo/groupSeo.ts`): the title adds the town when the name lacks it ("AVL Writers in Asheville, NC: Events & Info"), the description fills up with place and schedule to 160 characters, and the JSON-LD is a WebPage with breadcrumbs, the group as an Organization and its events as plain links. It names a group's Meetup page as its own but not its website, which can belong to a center that hosts several groups. No Event markup there on purpose: Google wants that on the event's own page. The sitemap's `lastmod` is the latest of the group's update, its most recently changed event, and `GROUP_PAGE_REVISED` in `lib/db/queries/groups.ts`: move that date when the page itself changes a lot
 - Clicks on these links carry a `discover` property in PostHog, as on event pages: `group_next_event`, `group_last_event`, `group_similar`, `group_same_category`, `group_category`, `group_directory`
@@ -1167,10 +1271,12 @@ Built to `docs/news/05-v1-plan.md`; Matt's decisions are in `docs/news/decisions
 - Rows with no physical address (no location, a bare venue name, online/hybrid) get **no** Event schema: Google requires `location.address` and rejects online-only events, so a partial Event is a critical Search Console error, not a weaker result (~5% of live rows on 2026-10-03)
 - Event URLs end in the first 6 hex chars of the UUID, which is **not unique** (58 shared prefixes on 2026-10-03). `getEventBySlug` reads every row with the prefix and picks by the full slug; never look an event up by the short ID alone
 - The sitemap lists live upcoming events with `lastmod = updatedAt ?? createdAt` (the crons don't advance `updatedAt` yet) and revalidates every 300s
-- **Googlebot gets its metadata in `<head>`**: `htmlLimitedBots` in `next.config.ts` adds Googlebot to Next's own list (setting the option replaces that list, so it is built from Next's regex). Without it, pages with `generateMetadata` stream the title, description and canonical into `<body>` for Googlebot
+- **Googlebot gets its metadata in `<head>`**: `htmlLimitedBots` in `next.config.ts` adds Googlebot to Next's own list (setting the option replaces that list, so it is built from Next's regex). Without it, pages with `generateMetadata` stream the title, description and canonical into `<body>` for Googlebot. The AI crawlers (GPTBot, ClaudeBot, PerplexityBot and others) are on the list for the page itself: one rendered per request sends its content after the loading skeleton, hidden until a script puts it in place, so a crawler that runs no scripts would miss it
 - **A missing event, camp or group answers 200, not 404** (a URL no route matches is a real 404): the root `loading.tsx` wraps every route, so its skeleton is sent before the page's `notFound()` or `permanentRedirect()` runs; they arrive as a `noindex` tag and a meta refresh. Calling them from `generateMetadata` doesn't change the status and adds a second robots tag (tried 2026-11-19)
 - **`/camps` weight**: Googlebot reads only the first 2 MB of a page, uncompressed. Until 2026-11-19 every camp's card data (~1.5 MB) was inlined for the client-side filters and came first in the stream, so the page was 2.0 MB with its heading and cards in the last 320 KB. Now the directory fetches that data (see Summer Camps) and the page is about 0.6 MB. Don't pass the whole camp list to a client component there again. Only the first 30 camps are links in its HTML; the rest reach Google through the sitemap
 - **`useSearchParams()` needs its own `<Suspense>`** (see `UserMenu`, `EventTabSwitcher`): without one, every statically rendered page bails out to client rendering at the root `app/loading.tsx` boundary and ships no HTML content to crawlers
+- **`/events` and `/events/top30` have their first events in the HTML** (`components/FirstEvents.tsx`: every Top event, score 15+, of today and the next two days, at least 30, from `lib/events/firstPage.ts`; or the Top 30), since the feed itself draws only once the app starts. One query gives `/events` both this list and the feed's first page (250 events of any score), and the page takes along whatever the list has beyond that, so no event vanishes when the feed takes over. It is a plain list everyone gets, made from the props alone, and each box has the height of the one the feed puts in its place, so nothing moves: change the spacing of `EventCard` or the feed's top rows and change it there too. Someone with filters (in the link or saved in the browser) sees the skeleton instead: a script in the root layout's `<head>` (`lib/events/feedFiltered.ts`) marks `<html data-feed-filtered>` before anything is drawn, and the feed takes the mark off once it's up. A new filter goes in that file as well. Filtered links have the plain page as their canonical, and `/events?tab=top30`, Top 30's old address, redirects to `/events/top30` (`next.config.ts`)
+- **`/events/this-weekend`** (`lib/events/weekend.ts`) lists Friday to Sunday from the feed's own weekend query, as a visitor with no filters gets it (default spam filter on, daily runs off): the best six of each day as cards, then all the others by time. From Monday to Thursday it is the coming weekend; after that, the days that are over drop off, and today's events that began over 3 hours ago fold into "Earlier today" (listings have no end time). It renders per request over data cached per Eastern date, like the group pages. One event's showings on a day (`sameEventKey`: same title, venue and street address) are one entry with a link for each time, ranked by the best score among them, with a price only when they all have the same one. "Search and filter this weekend" opens the feed, which shows all events instead of Top Events when none of the ones found is a top one
 
 ### Error tracking (PostHog)
 
@@ -1194,6 +1300,8 @@ Most visitors land on one event's page from a search and leave (December 2026), 
 The suggestions (`lib/events/discoverPicks.ts`) are the most similar upcoming event, the best-rated of the 25 closest events if it beats that one and is within 30 days, and the top of the Top 30; the Top 30 fills any gap. Each link carries `data-ph-capture-attribute-discover` (`bar_all`, `bar_top30`, `card_all`, `card_top30`, `card_event`, `saved_feed`), which PostHog stores as `discover` on the click.
 
 Saving an upcoming event on its page shows a link to Your feed, and its Calendar menu offers the Top 30 subscription. Calendar entries people save, from pages and cards alike, link back to the event's page and the Top 30 (`lib/utils/calendarDetails.ts`).
+
+When an event that's over has a later date (`sameEventKey`: same title, venue and street address, ignoring case and spacing; when the listing names only a town, the same organizer, and without one nothing matches), its soonest one is the first suggestion, labelled "Next one". `getNextDate` asks the database for it, because the similar events leave out any without an embedding, and caches the answer for each event and Eastern date. The card also links to `/events/this-weekend` (`card_weekend`).
 
 ### Page views (PostHog)
 
@@ -1256,7 +1364,8 @@ Saving an upcoming event on its page shows a link to Your feed, and its Calendar
     { "path": "/api/cron/top30-rank", "schedule": "45 8 * * *" },
     { "path": "/api/cron/email-digest", "schedule": "0 12 * * *" },
     { "path": "/api/cron/top30-weekly", "schedule": "0 15 * * 5" },
-    { "path": "/api/cron/playlist", "schedule": "0 11 * * 0" }
+    { "path": "/api/cron/playlist", "schedule": "0 11 * * 0" },
+    { "path": "/api/cron/email-alerts", "schedule": "30 11,12 * * *" }
   ]
 }
 ```
@@ -1282,6 +1391,7 @@ Saving an upcoming event on its page shows a link to Your feed, and its Calendar
 - `/api/cron/dedup`: 300s (5 minutes)
 - `/api/cron/top30-rank`: 600s (two AI calls of under a minute each; each may retry once at 180s)
 - `/api/cron/playlist`: 800s (worst-case AI, Spotify and sold-out timeouts exceed 300s)
+- `/api/cron/email-alerts`: 300s (stops starting new sends after 240s and records a failed run; running it again that day sends the rest)
 
 ### Manual Cron Trigger
 

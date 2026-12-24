@@ -1,7 +1,11 @@
 import posthog from 'posthog-js';
 
+// Not on the page the links in our emails open: its address carries a private token, which PostHog's
+// recorder could still read after the page has taken it out.
+const isPrivate = window.location.pathname.startsWith('/emails/manage');
+
 // Local setups have no key; skip analytics rather than log an error on every page
-if (process.env.NEXT_PUBLIC_POSTHOG_KEY) {
+if (process.env.NEXT_PUBLIC_POSTHOG_KEY && !isPrivate) {
   posthog.init(process.env.NEXT_PUBLIC_POSTHOG_KEY, {
     api_host: '/avl-data',
     ui_host: 'https://us.posthog.com',

@@ -19,7 +19,7 @@ export async function proxy(request: NextRequest) {
  * origins (see above). Both need a session, so it runs only when the request
  * carries a session cookie: `sb-<project ref>-auth-token`, or `.0`, `.1`, ... when Supabase
  * splits the session into chunks. That skips anonymous visitors and crawlers, which were most
- * of its ~375k daily invocations. The cookie is matched on the raw Cookie header because Next
+ * of its invocations. The cookie is matched on the raw Cookie header because Next
  * compares cookie keys literally and the ref differs per Supabase project.
  *
  * Signing in doesn't depend on it. Starting Google OAuth sets only the PKCE code-verifier
@@ -44,6 +44,7 @@ export async function proxy(request: NextRequest) {
  * - api/camps/calendar/<token> (the saved-camps feed calendar apps poll, CDN-cached) and
  *   api/camps/<id>/view (the anonymous popularity beacon): no session to refresh, and a
  *   Set-Cookie would defeat the feed's cache
+ * - api/camps/dates (the sign-up dates calendar, polled by calendar apps and CDN-cached)
  * - api/camps/cards (every camp's card, anonymous, fetched by each /camps visit right after the
  *   page, whose own request already refreshed the session)
  */
@@ -51,7 +52,7 @@ export const config = {
   matcher: [
     {
       source:
-        '/((?!_next/static|_next/image|favicon.ico|avl-data/|embed/|api/city-status|developers/?$|openapi\\.json/?$|llms\\.txt/?$|sitemap\\.xml/?$|robots\\.txt/?$|api/export/(?:json|markdown)/?$|api/camps/export/(?:json|markdown)/?$|api/camps/calendar/|api/camps/cards/?$|api/camps/[^/]+/view/?$|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|woff|woff2|txt|webmanifest)$).*)',
+        '/((?!_next/static|_next/image|favicon.ico|avl-data/|embed/|api/city-status|developers/?$|openapi\\.json/?$|llms\\.txt/?$|sitemap\\.xml/?$|robots\\.txt/?$|api/export/(?:json|markdown)/?$|api/camps/export/(?:json|markdown)/?$|api/camps/calendar/|api/camps/(?:cards|dates)/?$|api/camps/[^/]+/view/?$|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|woff|woff2|txt|webmanifest)$).*)',
       has: [
         {
           type: 'header',

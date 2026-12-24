@@ -6,17 +6,19 @@
  *   npx tsx scripts/ai/rescore-events.ts <idPrefix> [<idPrefix> ...] [--apply]
  *
  * Dry run by default: prints old -> new for each event. --apply writes the new
- * scores. scoreOverride is never touched.
+ * scores. Events whose score an admin or a curator adjusted are left alone, and
+ * daily and weekly events get the same fixed score as in the cron.
  */
 import { db } from '../../lib/db';
 import { events } from '../../lib/db/schema';
 import { eq, sql } from 'drizzle-orm';
+import { recurringScore } from '../../lib/ai/recurringDetection';
 import { generateEventScore } from '../../lib/ai/scoring';
 import { findSimilarEvents } from '../../lib/db/similaritySearch';
 
 const CONCURRENCY = 5;
 
-async function rescore(prefix: string, apply: boolean): Promise<string> {
+export async function rescore(prefix: string, apply: boolean): Promise<string> {
   const rows = await db
     .select({
       id: events.id,
@@ -28,6 +30,8 @@ async function rescore(prefix: string, apply: boolean): Promise<string> {
       aiSummary: events.aiSummary,
       startDate: events.startDate,
       price: events.price,
+      recurringType: events.recurringType,
+      scoreOverride: events.scoreOverride,
       score: events.score,
       scoreRarity: events.scoreRarity,
       scoreUnique: events.scoreUnique,
@@ -41,13 +45,21 @@ async function rescore(prefix: string, apply: boolean): Promise<string> {
   if (rows.length !== 1) return `${prefix}: ${rows.length} events match, skipped`;
   const event = rows[0];
 
-  const similar = await findSimilarEvents(event.id, {
-    limit: 20,
-    minSimilarity: 0.4,
-    futureOnly: true,
-    orderBy: 'similarity',
-  });
-  const result = await generateEventScore(event, similar);
+  // Clearing an admin's scores leaves {}
+  if (Object.keys(event.scoreOverride ?? {}).length > 0) {
+    return `${prefix}: score adjusted by hand (${event.score}), left alone | ${event.title.slice(0, 60)}`;
+  }
+
+  let result = await recurringScore(event);
+  if (!result) {
+    const similar = await findSimilarEvents(event.id, {
+      limit: 20,
+      minSimilarity: 0.4,
+      futureOnly: true,
+      orderBy: 'similarity',
+    });
+    result = await generateEventScore(event, similar);
+  }
   if (!result) return `${prefix}: scoring failed, left as is | ${event.title.slice(0, 60)}`;
 
   if (apply) {
@@ -96,4 +108,5 @@ async function main() {
   process.exit(0);
 }
 
-void main();
+// Not when a test imports it
+if (require.main === module) void main();

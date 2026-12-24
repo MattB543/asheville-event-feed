@@ -18,6 +18,7 @@ import {
 } from '@/lib/ai/eventVerification';
 import { matchesDefaultFilter } from '@/lib/config/defaultFilters';
 import { liveEvent } from '@/lib/db/liveEvent';
+import { noDescription } from '@/lib/db/redoSummary';
 
 export const maxDuration = 800; // ~13 minutes max (Fluid Compute)
 
@@ -91,7 +92,7 @@ export async function GET(request: Request) {
 
     const now = new Date();
     const isThin = or(
-      isNull(events.description),
+      noDescription,
       sql`LENGTH(${events.description}) < ${THIN_DESCRIPTION_LENGTH}`
     );
 

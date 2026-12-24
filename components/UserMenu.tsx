@@ -30,7 +30,9 @@ export default function UserMenu() {
 
 function UserMenuWithQuery() {
   const searchParams = useSearchParams();
-  return <UserMenuContent query={searchParams.toString()} />;
+  // The query on /emails/manage is someone's private link, which no other page should get
+  const isPrivate = usePathname().startsWith('/emails/manage');
+  return <UserMenuContent query={isPrivate ? '' : searchParams.toString()} />;
 }
 
 function UserMenuContent({ query }: { query: string }) {

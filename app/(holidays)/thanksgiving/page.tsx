@@ -14,12 +14,13 @@ import { EventDialog, PopupLink } from '@/components/holidays/EventPopup';
 import { Flourish, Fork, Knife } from '@/components/holidays/thanksgiving/Tableware';
 import SquawkingTurkey from '@/components/holidays/thanksgiving/SquawkingTurkey';
 import { fraunces } from '@/components/holidays/thanksgiving/fonts';
+import { getSeasons } from '@/lib/db/queries/seasonSettings';
+import { holidayFirstDay } from '@/lib/holidays/config';
 import type { HolidayEvent } from '@/lib/holidays/events';
 import { eventHref, eventTime, longDay, byTime } from '@/lib/holidays/format';
 import { loadHolidayPage, type DayList } from '@/lib/holidays/page';
 import { hasLoadableEventImage } from '@/lib/utils/eventImages';
 import { formatPriceDisplay } from '@/lib/utils/priceDisplay';
-import { getTodayStringEastern } from '@/lib/utils/timezone';
 import { venueLine } from '@/lib/utils/venueName';
 import { SITE_URL } from '@/lib/seo/site';
 
@@ -27,8 +28,9 @@ const title = 'Thanksgiving in Asheville';
 const description =
   'Thanksgiving dinners, turkey trots, Friendsgivings, shows and more in Asheville through Thanksgiving weekend.';
 
-export function generateMetadata(): Metadata {
-  const year = getTodayStringEastern().slice(0, 4);
+export async function generateMetadata(): Promise<Metadata> {
+  // The season's year, which is next year once this year's is over
+  const year = holidayFirstDay('thanksgiving', await getSeasons()).slice(0, 4);
   return {
     title: `${title} ${year}: Events & Things to Do`,
     description,
@@ -40,6 +42,7 @@ export function generateMetadata(): Metadata {
       siteName: 'AVL GO',
       type: 'website',
     },
+    twitter: { card: 'summary_large_image', title: `${title} ${year}`, description },
   };
 }
 

@@ -14,6 +14,8 @@ import ActiveFilters, { type ActiveFilter } from './ActiveFilters';
 import { parse, isValid } from 'date-fns';
 import dynamic from 'next/dynamic';
 import { EventFeedSkeleton, EventListSkeleton } from './EventCardSkeleton';
+import FirstEvents, { type FirstEvent } from './FirstEvents';
+import { getEventScoreTier } from '@/lib/events/scoreTier';
 import {
   useEventQuery,
   useInfiniteScrollTrigger,
@@ -29,6 +31,7 @@ const EventDetailModal = dynamic(() => import('./EventDetailModal'), { ssr: fals
 // SaveFeedModal is not lazy loaded to avoid delay when showSavePrompt is in URL
 import SaveFeedModal from './SaveFeedModal';
 import Top30SubscribeModal from './Top30SubscribeModal';
+import { FeedAlertBox } from './emails/AlertBox';
 import Top30CalendarModal from './Top30CalendarModal';
 import { type Top30SubscriptionType } from '@/lib/newsletter/types';
 import { DEFAULT_BLOCKED_KEYWORDS } from '@/lib/config/defaultFilters';
@@ -52,14 +55,8 @@ import { PREFERENCE_STORAGE_KEYS, usePreferenceSync } from '@/lib/hooks/usePrefe
 import { useCaptureSignal } from '@/lib/hooks/useCaptureSignal';
 import { ShareNote, useShareNote } from './ShareButton';
 import { useFavorites, replaceFavorites, clearFavorites } from '@/lib/hooks/useFavorites';
-import { computeDateFilterBounds } from '@/lib/utils/dateFilters';
-import {
-  formatDateEastern,
-  getDateStringEastern,
-  getStartOfTodayEastern,
-  getStartOfTomorrowEastern,
-  getTodayStringEastern,
-} from '@/lib/utils/timezone';
+import { computeDateFilterBounds, dayHeading } from '@/lib/utils/dateFilters';
+import { getDateStringEastern, getStartOfTodayEastern } from '@/lib/utils/timezone';
 import {
   campsRequested,
   firstMatchingOccurrence,
@@ -175,6 +172,10 @@ interface EventFeedProps {
   initialMetadata?: EventMetadata;
   activeTab?: 'all' | 'top30' | 'yourList';
   top30Events?: Top30EventsByCategory;
+  /** Where the page after initialEvents starts; null when they're all there is */
+  initialNextCursor?: string | null;
+  /** What the feed shows until the app starts (lib/events/firstPage.ts) */
+  firstEvents?: FirstEvent[];
 }
 
 // Tag filter state for include/exclude tri-state filtering
@@ -202,17 +203,6 @@ function createFingerprintKey(title: string, organizer: string | null | undefine
   const normalizedTitle = title.toLowerCase().trim();
   const normalizedOrganizer = (organizer || '').toLowerCase().trim();
   return `${normalizedTitle}|||${normalizedOrganizer}`;
-}
-
-// Score tier for filtering events by quality
-export type ScoreTier = 'hidden' | 'quality' | 'outstanding';
-
-// Get the score tier for an event based on its score
-function getEventScoreTier(score: number | null | undefined): ScoreTier {
-  if (score === null || score === undefined) return 'hidden'; // null excluded from top events
-  if (score <= 14) return 'hidden'; // Common: 0-14
-  if (score <= 18) return 'quality'; // Quality: 15-18
-  return 'outstanding'; // Outstanding: 19+
 }
 
 function getStorageItem<T>(key: string, defaultValue: T): T {
@@ -437,6 +427,8 @@ export default function EventFeed({
   initialMetadata,
   activeTab = 'all',
   top30Events: initialTop30Events,
+  initialNextCursor = null,
+  firstEvents = [],
 }: EventFeedProps) {
   const { showToast } = useToast();
   const { user, isLoading: authLoading } = useAuth();
@@ -679,10 +671,11 @@ export default function EventFeed({
             : e.createdAt.toISOString()
           : null,
       })) as ApiEvent[],
+      nextCursor: initialNextCursor,
       totalCount: initialTotalCount,
       metadata: initialMetadata,
     };
-  }, [initialEvents, initialTotalCount, initialMetadata]);
+  }, [initialEvents, initialNextCursor, initialTotalCount, initialMetadata]);
 
   // Use the event query hook for server-side filtering
   // Only use SSR initialData on first load with no URL filters and no user filter changes
@@ -874,13 +867,16 @@ export default function EventFeed({
     [events, campsShown]
   );
 
-  // Whether we should show the per-day toggle (hide during search/tags/locations)
+  // Whether we should show the per-day toggle (hide during search/tags/locations, and when none of
+  // the events found is a top one, since its Top Events view would be an empty page)
   const showDayToggle = useMemo(() => {
     const hasActiveSearch = search.trim().length > 0;
     const hasIncludedTags = tagFilters.include.length > 0;
     const hasLocationFilter = selectedLocations.length > 0;
-    return !hasActiveSearch && !hasIncludedTags && !hasLocationFilter;
-  }, [search, tagFilters.include, selectedLocations]);
+    const mayHaveTopEvents =
+      hasMore || filteredEvents.some(({ score }) => getEventScoreTier(score) !== 'hidden');
+    return !hasActiveSearch && !hasIncludedTags && !hasLocationFilter && mayHaveTopEvents;
+  }, [search, tagFilters.include, selectedLocations, hasMore, filteredEvents]);
 
   const favoritedEvents = useMemo(() => {
     if (favoritedEventIds.length === 0) return [];
@@ -1000,6 +996,12 @@ export default function EventFeed({
   useEffect(() => {
     setIsLoaded(true);
   }, []);
+
+  // The feed has taken the plain list's place, so the mark that hid it from a visitor with filters
+  // (lib/events/feedFiltered.ts) goes, or it would hide the next page's from one who cleared them
+  useEffect(() => {
+    if (isLoaded) delete document.documentElement.dataset.feedFiltered;
+  }, [isLoaded]);
 
   useEffect(() => {
     if (!isLoaded) return;
@@ -1763,9 +1765,27 @@ export default function EventFeed({
     }
   }, [shareParams, sharedEventIds, isLoaded]);
 
-  // SSR renders skeleton, client renders events after hydration (no artificial delay)
-  // This keeps the page size small for Vercel's ISR limits
-  if (!isLoaded) return <EventFeedSkeleton />;
+  // Until the app starts, the page shows a plain list made only from the props, which the server
+  // and the browser have alike. Not the real cards, which are up to about 8 KB of HTML each
+  if (!isLoaded) {
+    if (activeTab === 'yourList') return <EventFeedSkeleton />;
+    const ranked = activeTab === 'top30';
+    return (
+      <FirstEvents
+        events={
+          ranked
+            ? mergeTop30CategoryEvents(initialTop30Events?.overall ?? []).slice(
+                0,
+                TOP30_VISIBLE_LIMIT
+              )
+            : firstEvents
+        }
+        ranked={ranked}
+        isCompact={({ score }) => !ranked && getEventScoreTier(score) === 'quality'}
+        filtered={hasUrlFilters || hasLocalStorageFilters || top30Category !== 'overall'}
+      />
+    );
+  }
 
   const renderListCard = (event: Event | DatedInitialEvent, removable: boolean) => (
     <EventCard
@@ -1881,6 +1901,7 @@ export default function EventFeed({
         onClearAllTags={() => setTagFilters({ include: [], exclude: [] })}
         isPending={isFilterPending}
       />
+      {activeTab === 'all' && <FeedAlertBox filters={filters} />}
 
       {/* Filtering indicator */}
       {isFilterPending && (
@@ -2136,12 +2157,7 @@ export default function EventFeed({
                         scoredEvent
                       ) => {
                         const date = new Date(scoredEvent.event.startDate);
-                        const dateKey = date.toLocaleDateString('en-US', {
-                          weekday: 'short',
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric',
-                        });
+                        const dateKey = getDateStringEastern(date);
                         if (!groups[dateKey]) {
                           groups[dateKey] = { date: date, events: [] };
                         }
@@ -2153,30 +2169,13 @@ export default function EventFeed({
                   )
                     .sort(([, a], [, b]) => a.date.getTime() - b.date.getTime())
                     .map(([dateKey, { date, events: groupEvents }]) => {
-                      const today = new Date();
-                      const tomorrow = new Date(today);
-                      tomorrow.setDate(tomorrow.getDate() + 1);
-
-                      let headerText = dateKey;
-                      if (date.toDateString() === today.toDateString()) {
-                        headerText = `Today, ${date.toLocaleDateString('en-US', {
-                          month: 'short',
-                          day: 'numeric',
-                        })}`;
-                      } else if (date.toDateString() === tomorrow.toDateString()) {
-                        headerText = `Tomorrow, ${date.toLocaleDateString('en-US', {
-                          month: 'short',
-                          day: 'numeric',
-                        })}`;
-                      }
-
                       // Sort by score within each day
                       const sortedGroupEvents = [...groupEvents].sort((a, b) => b.score - a.score);
 
                       return (
                         <div key={dateKey} className="flex flex-col">
                           <h2 className="text-xl font-bold text-gray-800 dark:text-gray-100 sticky top-0 bg-white dark:bg-gray-900 sm:border sm:border-b-0 sm:border-gray-200 dark:sm:border-gray-700 sm:rounded-t-lg pt-3 pb-2 px-3 sm:px-4 z-10">
-                            {headerText}
+                            {dayHeading(date)}
                           </h2>
                           <div className={CARD_BOX_UNDER_HEADING}>
                             {sortedGroupEvents.map((scoredEvent) => {
@@ -2446,22 +2445,10 @@ export default function EventFeed({
           {top30SortMode === 'date' && filteredTop30CategoryEvents.length > 0 && (
             <div className="flex flex-col gap-10 mt-3">
               {top30DayGroups.map(({ dayKey, date, events: groupEvents }) => {
-                let headerText = formatDateEastern(date, {
-                  weekday: 'short',
-                  month: 'short',
-                  day: 'numeric',
-                  year: 'numeric',
-                });
-                if (dayKey === getTodayStringEastern()) {
-                  headerText = `Today, ${formatDateEastern(date, { month: 'short', day: 'numeric' })}`;
-                } else if (dayKey === getDateStringEastern(getStartOfTomorrowEastern())) {
-                  headerText = `Tomorrow, ${formatDateEastern(date, { month: 'short', day: 'numeric' })}`;
-                }
-
                 return (
                   <div key={dayKey} className="flex flex-col">
                     <h2 className="text-xl font-bold text-gray-800 dark:text-gray-100 sticky top-0 bg-white dark:bg-gray-900 sm:border sm:border-b-0 sm:border-gray-200 dark:sm:border-gray-700 sm:rounded-t-lg pt-3 pb-2 px-3 sm:px-4 z-10">
-                      {headerText}
+                      {dayHeading(date)}
                     </h2>
                     <div className={CARD_BOX_UNDER_HEADING}>
                       {groupEvents.map((event) => (
@@ -2547,12 +2534,7 @@ export default function EventFeed({
               filteredEvents.reduce(
                 (groups, event) => {
                   const date = new Date(event.startDate);
-                  const dateKey = date.toLocaleDateString('en-US', {
-                    weekday: 'short',
-                    month: 'short',
-                    day: 'numeric',
-                    year: 'numeric',
-                  });
+                  const dateKey = getDateStringEastern(date);
 
                   if (!groups[dateKey]) {
                     groups[dateKey] = { date: date, events: [] };
@@ -2565,24 +2547,6 @@ export default function EventFeed({
             )
               .sort(([, a], [, b]) => a.date.getTime() - b.date.getTime())
               .map(([dateKey, { date, events: groupEvents }]) => {
-                const today = new Date();
-                const tomorrow = new Date(today);
-                tomorrow.setDate(tomorrow.getDate() + 1);
-
-                let headerText = dateKey;
-                const isTodayGroup = date.toDateString() === today.toDateString();
-                if (isTodayGroup) {
-                  headerText = `Today, ${date.toLocaleDateString('en-US', {
-                    month: 'short',
-                    day: 'numeric',
-                  })}`;
-                } else if (date.toDateString() === tomorrow.toDateString()) {
-                  headerText = `Tomorrow, ${date.toLocaleDateString('en-US', {
-                    month: 'short',
-                    day: 'numeric',
-                  })}`;
-                }
-
                 // Sort events by start time for display
                 const sortedGroupEvents = [...groupEvents].sort(
                   (a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime()
@@ -2608,7 +2572,7 @@ export default function EventFeed({
                 return (
                   <div key={dateKey} className="flex flex-col">
                     <h2 className="text-xl font-bold text-gray-800 dark:text-gray-100 sticky top-0 bg-white dark:bg-gray-900 sm:border sm:border-b-0 sm:border-gray-200 dark:sm:border-gray-700 sm:rounded-t-lg pt-3 pb-2 px-3 sm:px-4 z-10 flex items-center justify-between">
-                      <span>{headerText}</span>
+                      <span>{dayHeading(date)}</span>
                       {showDayToggle && (
                         <div className="flex items-center gap-1 text-sm font-normal">
                           <button

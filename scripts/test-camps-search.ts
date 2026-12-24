@@ -862,6 +862,35 @@ function registrationTests() {
       },
       availability: { status: 'full', scope: null, text: 'All 2026 sessions are full' },
     }),
+    camp('enrolling-early', {
+      season: {
+        year: 2026,
+        status: 'not_posted',
+        start: '2026-06-08',
+        end: '2026-08-14',
+        text: null,
+      },
+      availability: { status: 'available', scope: null, text: 'Now enrolling for summer 2027!' },
+    }),
+    camp('full-until-2027', {
+      season: {
+        year: 2026,
+        status: 'not_posted',
+        start: '2026-06-08',
+        end: '2026-08-14',
+        text: null,
+      },
+      availability: {
+        status: 'full',
+        scope: null,
+        text: 'All camps are full, but check back in Jan 2027 for Summer 2027 dates!',
+      },
+    }),
+    camp('scholarship-only', {
+      registration: [
+        opening('2027-01-03', { audience: 'other', text: 'Scholarship applications open' }),
+      ],
+    }),
     camp('scoped-full', {
       availability: { status: 'full', scope: 'Session A', text: 'Session A is full' },
     }),
@@ -907,9 +936,18 @@ function registrationTests() {
   const opened = hitOf(index, { registration: 'open' }, 'opened');
   assert.equal(opened.registration.status, 'opened');
   assert(has(opened.caveats, /not proof spots remain/));
-  // A 2026 card's availability says nothing about 2027
+  // A 2026 card's availability says nothing about 2027, unless its words do
   assert(!found(index, { registration: 'full' }).includes('old-availability'));
   assert(has(hitOf(index, {}, 'old-availability').caveats, /Availability info is from 2026/));
+  assert(found(index, { registration: 'open' }).includes('enrolling-early'));
+  assert(!has(hitOf(index, {}, 'enrolling-early').caveats, /Availability info is from/));
+  assert(!found(index, { registration: 'full' }).includes('full-until-2027'));
+  // Scholarship applications aren't the camp's registration, whoever is asking
+  assert(
+    !found(index, {
+      registrationOpens: { from: '2027-01-01', to: '2027-01-31', audience: 'any' },
+    }).includes('scholarship-only')
+  );
   // Availability scoped to one session is not the whole camp's
   assert(!found(index, { registration: 'full' }).includes('scoped-full'));
   assert(has(hitOf(index, {}, 'scoped-full').caveats, /"Full" applies to Session A/));
@@ -1699,7 +1737,7 @@ function directoryTests() {
     }),
     NOW
   );
-  assert.equal(celo.registration.text, 'Registration opens Jan 5, 2027');
+  assert.equal(celo.registration.text, 'Opens Jan 5, 2027 for returning campers');
   assert.deepEqual(
     celo.reminders.map((date) => [date.audience, date.label]),
     [
@@ -1713,11 +1751,13 @@ function directoryTests() {
     ),
     ['Registration opens Jan 15']
   );
-  // A date for 'other' families is named in the camp's words, which say who it is for
+  // A date for 'other' families never leads the card, or counts as an opening, and the reminders
+  // start with the date that does
   const scholarship = toCardData(
     camp('scholarship', {
       registration: [
         opening('2027-01-03', { audience: 'other', text: 'Scholarship applications open' }),
+        opening('2027-01-05', { audience: 'returning' }),
         opening('2027-01-15'),
       ],
     }),
@@ -1725,8 +1765,9 @@ function directoryTests() {
   );
   assert.deepEqual(
     scholarship.reminders.map((date) => date.label),
-    ['Scholarship applications open (Jan 3)', 'Public registration opens Jan 15']
+    ['Returning-camper registration opens Jan 5', 'Public registration opens Jan 15']
   );
+  assert.equal(scholarship.registration.text, 'Opens Jan 5, 2027 for returning campers');
 }
 
 // ---------------------------------------------------------------------------

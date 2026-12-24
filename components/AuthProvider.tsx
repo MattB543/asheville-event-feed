@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { saveIdentity } from '@/components/emails/emailIdentity';
 import { createClient, isAuthConfigured } from '@/lib/supabase/client';
 import type { User, Session } from '@supabase/supabase-js';
 
@@ -54,6 +55,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }, []);
 
   const signOut = async () => {
+    // The next person at this computer shouldn't get at this one's email alerts
+    saveIdentity(null);
     const supabase = createClient();
     await supabase.auth.signOut();
   };

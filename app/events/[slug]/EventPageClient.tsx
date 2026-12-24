@@ -9,6 +9,7 @@ import Header from '@/components/Header';
 import FooterCredit from '@/components/FooterCredit';
 import EventContent from '@/components/EventContent';
 import { DiscoverBar, DiscoverCard } from '@/components/DiscoverEvents';
+import { EventAlertBox } from '@/components/emails/AlertBox';
 import SimilarEventsSection from '@/components/SimilarEventsSection';
 import AdminScorePanel from '@/components/AdminScorePanel';
 import AdminEventPanel from '@/components/AdminEventPanel';
@@ -68,7 +69,6 @@ interface EventPageClientProps {
     scoreUnique: number | null;
     scoreMagnitude: number | null;
     scoreReason: string | null;
-    scoreOverride: ScoreOverride | null;
   };
   eventPageUrl: string;
   pageState: EventPageState;
@@ -80,6 +80,8 @@ interface EventPageClientProps {
   similarEvents?: SimilarEvent[];
   canViewScores?: boolean;
   canEditScores?: boolean;
+  /** As much of it as the viewer may see (visibleOverride) */
+  scoreOverride?: ScoreOverride | null;
   /** Set only for admins */
   admin?: { hidden: boolean; edited: LockedField[] };
 }
@@ -94,6 +96,7 @@ export default function EventPageClient({
   similarEvents = [],
   canViewScores = false,
   canEditScores = false,
+  scoreOverride: initialScoreOverride = null,
   admin,
 }: EventPageClientProps) {
   useFavoritesSync();
@@ -110,7 +113,7 @@ export default function EventPageClient({
   const [justSaved, setJustSaved] = useState(false);
   const [top30CalendarOpen, setTop30CalendarOpen] = useState(false);
   const isUpcoming = pageState === 'upcoming';
-  const [scoreOverride, setScoreOverride] = useState<ScoreOverride | null>(event.scoreOverride);
+  const [scoreOverride, setScoreOverride] = useState(initialScoreOverride);
   const scorePanelProps = {
     eventId: event.id,
     aiScores: {
@@ -254,7 +257,12 @@ export default function EventPageClient({
             </p>
           }
           afterDescription={
-            isUpcoming && <DiscoverCard title="More events around Asheville" className="mt-6" />
+            isUpcoming && (
+              <>
+                <EventAlertBox event={event} />
+                <DiscoverCard title="More events around Asheville" className="mt-6" />
+              </>
+            )
           }
           className="mb-8"
         />

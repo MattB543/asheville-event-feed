@@ -41,7 +41,7 @@ async function checkDataQuality() {
       ROUND(COUNT(CASE WHEN price IS NULL OR price = 'Unknown' THEN 1 END)::numeric * 100 / NULLIF(COUNT(*), 0), 1) as unknown_price_pct,
       COUNT(CASE WHEN time_unknown = true THEN 1 END)::int as time_unknown,
       ROUND(COUNT(CASE WHEN time_unknown = true THEN 1 END)::numeric * 100 / NULLIF(COUNT(*), 0), 1) as time_unknown_pct,
-      COUNT(CASE WHEN description IS NULL OR TRIM(description) = '' THEN 1 END)::int as missing_description,
+      COUNT(CASE WHEN COALESCE(description, '') !~ '\\S' THEN 1 END)::int as missing_description,
       COUNT(CASE WHEN location IS NULL OR TRIM(location) = '' THEN 1 END)::int as missing_location,
       COUNT(CASE WHEN organizer IS NULL OR TRIM(organizer) = '' THEN 1 END)::int as missing_organizer,
       COUNT(CASE WHEN image_url IS NULL OR TRIM(image_url) = '' THEN 1 END)::int as missing_image

@@ -21,6 +21,7 @@ import {
 import { encodeUnsubscribeToken } from '@/lib/notifications/unsubscribe-token';
 import { listAuthUserContacts } from '@/lib/supabase/adminUsers';
 import { startCronJob, completeCronJob, failCronJob } from '@/lib/cron/jobTracker';
+import { withoutQueryValues } from '@/lib/posthog/server';
 import { formatDuration } from '@/lib/utils/cron';
 
 export const maxDuration = 300; // 5 minutes
@@ -193,7 +194,7 @@ export async function GET(request: Request) {
 
         if (sent) {
           stats.sent++;
-          console.log(`[Top30Weekly] Sent weekly digest to ${userInfo.email}`);
+          console.log('[Top30Weekly] Sent a weekly digest');
 
           // Fetch current tracking entries for this user to append (not replace).
           const currentSettings = await db
@@ -232,8 +233,8 @@ export async function GET(request: Request) {
               .where(eq(newsletterSettings.userId, subscriber.userId));
           } catch (trackingError) {
             console.error(
-              `[Top30Weekly] Sent weekly digest to ${userInfo.email}, but failed to persist tracking. Retrying once...`,
-              trackingError
+              '[Top30Weekly] Sent a weekly digest, but failed to persist tracking. Retrying once...',
+              withoutQueryValues(trackingError)
             );
             await new Promise((r) => setTimeout(r, 250));
             await db
@@ -249,7 +250,7 @@ export async function GET(request: Request) {
           stats.failed++;
         }
       } catch (emailError) {
-        console.error(`[Top30Weekly] Failed to send to ${userInfo.email}:`, emailError);
+        console.error('[Top30Weekly] Failed to send:', withoutQueryValues(emailError));
         stats.failed++;
       }
 

@@ -30,6 +30,10 @@
       "schedule": "0 12 * * *"
     },
     {
+      "path": "/api/cron/email-alerts",
+      "schedule": "30 11,12 * * *"
+    },
+    {
       "path": "/api/cron/top30-weekly",
       "schedule": "0 15 * * 5"
     },

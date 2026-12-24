@@ -589,6 +589,23 @@ export async function sendPlaylistFailedNotification(error: unknown): Promise<bo
   );
 }
 
+/** A daily email alerts run that didn't reach everyone. Never says who or how many */
+export async function sendEmailAlertsFailedNotification(problem: string): Promise<boolean> {
+  if (!isSlackEnabled()) return false;
+  return postToSlack(
+    [
+      {
+        type: 'section',
+        text: {
+          type: 'mrkdwn',
+          text: `:warning: *Email alerts didn't all go out*\n${problem}.\nIt runs twice a morning, an hour apart, and the second run picks up whoever the first one missed. After that, running \`/api/cron/email-alerts\` again the same day does the same.`,
+        },
+      },
+    ],
+    'email alerts failure notification'
+  );
+}
+
 /** Spotify refused the saved login, so new song lookups fail and Sunday's playlist will too */
 export async function sendSpotifyLoginNotification(reason: string): Promise<boolean> {
   if (!isSlackEnabled()) return false;

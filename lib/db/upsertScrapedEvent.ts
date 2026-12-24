@@ -1,6 +1,7 @@
 import { sql, type SQL } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { db } from './index';
+import { aiCronWillReach, noDescription } from './redoSummary';
 import { events } from './schema';
 import type { ScrapedEvent } from '@/lib/scrapers/types';
 import type { LockedField } from '@/lib/events/edits';
@@ -20,6 +21,14 @@ export async function upsertScrapedEvent(event: ScrapedEvent): Promise<{ inserte
   const newEvent = sql`COALESCE(${events.editedFields} ->> 'title', ${events.title}) IS DISTINCT FROM ${event.title}::text`;
   const unlessNewEvent = (column: AnyPgColumn, fresh: SQL = sql`NULL`) =>
     sql`CASE WHEN ${newEvent} THEN ${fresh} ELSE ${column} END`;
+  // Some sources send only spaces and line breaks, which must never replace real text
+  const description = event.description?.trim() ? event.description : null;
+  const firstDescription = description ? noDescription : sql`false`;
+  // A summary written without a description only says that nothing more is known, so the
+  // first description to arrive has it written again, unless the event is about to start
+  const redoSummary = aiCronWillReach(event.startDate) ? firstDescription : sql`false`;
+  const unlessNewText = (column: AnyPgColumn, fresh: SQL = sql`NULL`) =>
+    sql`CASE WHEN ${newEvent} OR ${redoSummary} THEN ${fresh} ELSE ${column} END`;
   // A duplicate verdict was about the old title and start time. When either
   // changes (a reschedule, or a new event on the URL), the row is live again
   // and this run's dedup pass judges it afresh; if it still matches a row, it
@@ -39,7 +48,7 @@ export async function upsertScrapedEvent(event: ScrapedEvent): Promise<{ inserte
       sourceId: event.sourceId,
       source: event.source,
       title: event.title,
-      description: event.description,
+      description,
       startDate: event.startDate,
       location: event.location,
       zip: event.zip,
@@ -62,7 +71,7 @@ export async function upsertScrapedEvent(event: ScrapedEvent): Promise<{ inserte
         // Keep the longer description — the verify cron fills thin
         // descriptions, so a raw re-scrape must not overwrite that with
         // shorter text
-        description: sql`CASE WHEN ${newEvent} OR length(coalesce(${event.description ?? null}::text, '')) > length(coalesce(${events.description}, '')) THEN ${event.description ?? null}::text ELSE ${events.description} END`,
+        description: sql`CASE WHEN ${newEvent} OR ${firstDescription} OR length(coalesce(${description}::text, '')) > length(coalesce(${events.description}, '')) THEN ${description}::text ELSE ${events.description} END`,
         startDate: event.startDate,
         // Moves with startDate, so a placeholder time never reads as a real one (or
         // the reverse). Many scrapers never set it; their undefined keeps the row's value.
@@ -91,8 +100,8 @@ export async function upsertScrapedEvent(event: ScrapedEvent): Promise<{ inserte
         lastSeenAt: new Date(),
         // Tags are otherwise NOT updated on conflict - preserves AI-generated tags
         tags: unlessNewEvent(events.tags, sql`'{}'::text[]`),
-        aiSummary: unlessNewEvent(events.aiSummary),
-        embedding: unlessNewEvent(events.embedding),
+        aiSummary: unlessNewText(events.aiSummary),
+        embedding: unlessNewText(events.embedding),
         score: unlessNewEvent(events.score),
         scoreRarity: unlessNewEvent(events.scoreRarity),
         scoreUnique: unlessNewEvent(events.scoreUnique),
@@ -100,8 +109,8 @@ export async function upsertScrapedEvent(event: ScrapedEvent): Promise<{ inserte
         scoreReason: unlessNewEvent(events.scoreReason),
         scoreAshevilleWeird: unlessNewEvent(events.scoreAshevilleWeird),
         scoreSocial: unlessNewEvent(events.scoreSocial),
-        aiAttempts: unlessNewEvent(events.aiAttempts, sql`0`),
-        aiNextAttemptAt: unlessNewEvent(events.aiNextAttemptAt),
+        aiAttempts: unlessNewText(events.aiAttempts, sql`0`),
+        aiNextAttemptAt: unlessNewText(events.aiNextAttemptAt),
         lastVerifiedAt: unlessNewEvent(events.lastVerifiedAt),
         verifyAttempts: unlessNewEvent(events.verifyAttempts, sql`0`),
         verifyNextAttemptAt: unlessNewEvent(events.verifyNextAttemptAt),

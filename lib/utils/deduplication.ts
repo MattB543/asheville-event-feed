@@ -401,7 +401,10 @@ function isMultiSiteLocationConflict(event1: EventForDedup, event2: EventForDedu
 }
 
 /** 63 and "lexington" from "VOWL, 63 1/2 N Lexington Ave, Asheville, NC"; the 9 in "Capella on 9" isn't one */
-function streetAddress(location: string | null | undefined): { number?: string; name?: string } {
+export function streetAddress(location: string | null | undefined): {
+  number?: string;
+  name?: string;
+} {
   const [, number, name] =
     location
       ?.toLowerCase()
@@ -631,10 +634,10 @@ export function mergeFields(
   const updates: MergedFields = {};
   const losers = [...remove].sort((a, b) => a.id.localeCompare(b.id));
 
-  // Longest description in the group wins.
+  // Longest description in the group wins (spaces and line breaks alone are no description).
   let bestDescription = keep.description;
   for (const loser of losers) {
-    if ((loser.description?.length || 0) > (bestDescription?.length || 0)) {
+    if ((loser.description?.trim().length || 0) > (bestDescription?.trim().length || 0)) {
       bestDescription = loser.description;
     }
   }

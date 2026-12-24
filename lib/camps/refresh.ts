@@ -593,6 +593,9 @@ async function storedCards(
   };
 }
 
+/** Why a provider is re-extracted when nothing on its pages changed (storedCards' `secondLook`). */
+const SECOND_LOOK = 'a program was missing from the last extraction';
+
 /**
  * "Registration is OPEN!", "Now enrolling for summer 2027". Fact lines are lowercase, and one naming
  * only another year is about that summer.
@@ -703,7 +706,7 @@ async function checkProvider(
       // The second look at a program left out once. Only one: a program it couldn't settle waits
       // for the pages to change, or its provider would be re-extracted at every check
       [...stored.camps.values()].some((camp) => camp.current && camp.secondLook && !camp.hidden) &&
-        'a program was missing from the last extraction',
+        SECOND_LOOK,
     ].filter((reason): reason is string => !!reason);
 
     const unchanged = async (failed: string[]) => {
@@ -831,6 +834,7 @@ async function checkProvider(
       bundle: run.bundle,
       extraction: { ...run.extraction, cards },
       ...(run.dropped && { dropped }),
+      ...(reasons.length === 1 && reasons[0] === SECOND_LOOK && { secondLook: true }),
     };
     extractions.push(saved);
     await options.onExtracted?.(saved);

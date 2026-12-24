@@ -97,6 +97,17 @@ describe('combineRuns', () => {
     expect(names(combined)).toEqual(['A', 'Kayak Camp', 'Brevard Camp', 'Pottery Camp']);
   });
 
+  it('keeps a new program of another type beside the known one it sounds like', () => {
+    const [day, overnight] = [
+      extraction(['Equestrian Day Camp']),
+      extraction(['Equestrian']),
+    ] as const;
+    day.cards[0].type = 'day';
+    overnight.cards[0].type = 'overnight';
+    const combined = combineRuns(run(day), run(overnight), ['Equestrian']);
+    expect(names(combined)).toEqual(['Equestrian Day Camp', 'Equestrian']);
+  });
+
   it('keeps a new program only the first reply has', () => {
     const combined = combineRuns(
       run(extraction(['Junior Camp', 'Pottery Camp'])),
@@ -167,12 +178,15 @@ describe('askAboutMissing', () => {
       ' ',
       'Could not find the program in the available pages',
       'Program not found: web search failed',
+      'Gone? Could not verify, the page was unavailable.',
+      'Gone from the search results.',
     ];
-    const again = extraction(['A'], ['B', 'C', 'D', 'E', 'F']);
+    const missing = ['B', 'C', 'D', 'E', 'F', 'G', 'H'];
+    const again = extraction(['A'], missing);
     again.excluded.forEach((entry, index) => (entry.reason = reasons[index]));
     model.mockResolvedValue(response(JSON.stringify(again)));
-    const first = run(extraction(['A'], ['G']));
-    expect((await ask(first, ['B', 'C', 'D', 'E', 'F', 'G'])).dropped).toEqual(['B']);
+    const first = run(extraction(['A'], ['I']));
+    expect((await ask(first, [...missing, 'I'])).dropped).toEqual(['B']);
   });
 
   it('keeps a retired program that came back in the first reply', async () => {

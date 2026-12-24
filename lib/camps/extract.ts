@@ -80,6 +80,8 @@ export interface SavedExtraction {
   extraction: ProviderExtraction;
   /** ExtractionRun's: the only missing programs importCamps retires. Absent when it wasn't asked. */
   dropped?: string[];
+  /** Made only to look again for a program the last extraction left out: it earns no second look. */
+  secondLook?: boolean;
 }
 
 // YMCA's four program pages are its seeds; with three, Explorer Camp was seen only via search.
@@ -459,7 +461,7 @@ export async function extractProvider(
 }
 
 /** How the model is asked to say it knows a program is gone. Any other reason is no ground to drop it. */
-const GONE = /^\W*gone\b/i;
+const GONE = /^\s*gone:\s*\S/i;
 
 /** The programs an extraction has no card for, whatever it says about them. */
 export function withoutCard(programs: string[], extraction: ProviderExtraction): string[] {
@@ -519,8 +521,8 @@ function readsLike(a: string, b: string): boolean {
  * Two replies about the same pages as one: the first, plus the cards only the second has. A card of
  * the first keeps its facts, since the second was asked about other programs and can be thinner on
  * this one. A program either has a card for is kept, even when the other excludes it. The one card left
- * out: a name not among `programs`, which one reply has, that reads like a card only the other has. It
- * is that program misnamed, and would be listed twice.
+ * out: a name not among `programs`, which one reply has, that reads like a card of the same type (and
+ * page, when both give one) only the other has. It is that program misnamed, and would be listed twice.
  */
 export function combineRuns(
   first: ExtractionRun,
@@ -534,7 +536,15 @@ export function combineRuns(
     return run.extraction.cards.filter((card) => !others.has(slugPart(card.name)));
   };
   const misnamed = (card: CampCard, others: CampCard[]) =>
-    !known.has(slugPart(card.name)) && others.some((other) => readsLike(card.name, other.name));
+    !known.has(slugPart(card.name)) &&
+    others.some(
+      (other) =>
+        other.type === card.type &&
+        (!other.camp_page_url ||
+          !card.camp_page_url ||
+          other.camp_page_url === card.camp_page_url) &&
+        readsLike(card.name, other.name)
+    );
   const onlyFirst = onlyIn(first, second);
   const added = onlyIn(second, first).filter((card) => !misnamed(card, onlyFirst));
   const cards = [

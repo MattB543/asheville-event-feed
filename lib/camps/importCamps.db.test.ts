@@ -46,7 +46,8 @@ async function round(
   day: number,
   cards: string[],
   dropped: string[] | null = [],
-  response: unknown = {}
+  response: unknown = {},
+  secondLook = false
 ) {
   const saved = {
     provider,
@@ -65,6 +66,7 @@ async function round(
       cards: cards.map(card),
     },
     ...(dropped && { dropped }),
+    secondLook,
   } as SavedExtraction;
   return importCamps({
     source: 'test',
@@ -135,6 +137,20 @@ describe('a camp missing from new extractions', () => {
     const kayak = (await db.select().from(camps)).find((row) => row.name === 'Kayak Camp');
     expect(kayak?.missedAt).toEqual(new Date(Date.UTC(2027, 0, 8)));
     expect((await live()).names).toEqual(['Hiking Camp', 'Kayak Camp']);
+  });
+
+  it('earns no second look when a second look is what missed it', async () => {
+    const wantsLook = async () => {
+      const [{ extractedAt }] = await db.select().from(campProviders);
+      const rows = await db.select().from(camps);
+      return rows.some((row) => row.missedAt?.getTime() === extractedAt?.getTime());
+    };
+    await round(8, ['Hiking Camp']);
+    expect(await wantsLook()).toBe(true);
+    // The two camps left out in turn
+    await round(9, ['Kayak Camp'], [], {}, true);
+    expect((await live()).missed).toEqual(['Hiking Camp']);
+    expect(await wantsLook()).toBe(false);
   });
 
   it('needs no confirmation when it is hidden', async () => {

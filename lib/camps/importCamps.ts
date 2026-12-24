@@ -381,7 +381,10 @@ export async function importCamps(options: ImportOptions): Promise<ImportSummary
         campKey: row.campKey,
         providerKey: provider.key,
         at: extractedAt,
-        missedAt: row.missedAt ?? extractedAt,
+        // Equal to the provider's extracted_at, it asks the refresh for a second look (storedCards).
+        // A second look that misses another program doesn't: two programs left out in turn would
+        // have the provider re-extracted every night
+        missedAt: row.missedAt ?? ((file.secondLook && wasExtractedAt) || extractedAt),
       });
       after.set(row.campKey, { ...row, lastExtractedAt: extractedAt });
     }

@@ -5,33 +5,45 @@
  * "classic breakfast dishes with wine"). The AI cron only fills empty summaries,
  * so the new prompt reaches existing rows only through this.
  *
- *   npx tsx scripts/ai/redo-bare-summaries.ts [--limit N] [--apply]
+ *   npx tsx scripts/ai/redo-bare-summaries.ts [--limit N] [--after <id>] [--apply]
  *
- * Dry run by default: prints old -> new. --apply writes them with a new embedding. Scores
- * stay (an event without one drops out of the Top 30 until the cron gets to it), and the
- * end prints the command that redoes those that change.
+ * Dry run by default: prints old -> new. The AI writes the summaries either way, so a dry run
+ * costs the same Claude calls as --apply does. --apply writes them with a new embedding; an
+ * event whose summary or embedding fails stays as it was. Events go soonest first, and the end
+ * prints the --after that continues with the next batch. Scores stay (an event without one drops
+ * out of the Top 30 until the cron gets to it), and the end prints the command that redoes them.
  */
 import '../../lib/config/env';
+import { parseArgs } from 'node:util';
 import { and, asc, eq, gte, isNotNull, ne, sql } from 'drizzle-orm';
 import { createEmbeddingText, generateEmbedding } from '../../lib/ai/embedding';
-import { generateTagsAndSummary } from '../../lib/ai/tagAndSummarize';
+import { generateTagsAndSummary, replaceTags } from '../../lib/ai/tagAndSummarize';
 import { db } from '../../lib/db';
 import { liveEvent } from '../../lib/db/liveEvent';
+import { noDescription, textUnchanged } from '../../lib/db/redoSummary';
 import { events } from '../../lib/db/schema';
 
 const CONCURRENCY = 5;
 
-async function main() {
-  const args = process.argv.slice(2);
-  const apply = args.includes('--apply');
-  const limitAt = args.indexOf('--limit');
-  const limit = limitAt === -1 ? 1000 : Number(args[limitAt + 1]);
-  if (!Number.isInteger(limit) || limit < 1) {
-    console.error('Usage: npx tsx scripts/ai/redo-bare-summaries.ts [--limit N] [--apply]');
-    process.exit(1);
+/** Returns the exit code. */
+export async function main(args: string[]): Promise<number> {
+  // Throws on an argument it doesn't know
+  const { values } = parseArgs({
+    args,
+    options: {
+      apply: { type: 'boolean', default: false },
+      limit: { type: 'string', default: '1000' },
+      after: { type: 'string' },
+    },
+  });
+  const { apply, after } = values;
+  const limit = Number(values.limit);
+  if (!Number.isInteger(limit) || limit < 1) throw new Error('--limit takes a whole number');
+  if (after) {
+    const [found] = await db.select({ id: events.id }).from(events).where(eq(events.id, after));
+    if (!found) throw new Error(`--after: no event ${after}`);
   }
 
-  const noDescription = sql`NULLIF(trim(${events.description}), '') IS NULL`;
   const rows = await db
     .select({
       id: events.id,
@@ -52,14 +64,17 @@ async function main() {
         noDescription,
         isNotNull(events.aiSummary),
         // Camp events' summaries come from the camp's own facts
-        ne(events.source, 'CAMPS')
+        ne(events.source, 'CAMPS'),
+        after
+          ? sql`(${events.startDate}, ${events.id}) > (SELECT start_date, id FROM events WHERE id = ${after})`
+          : undefined
       )
     )
-    .orderBy(asc(events.startDate))
+    .orderBy(asc(events.startDate), asc(events.id))
     .limit(limit);
 
   console.log(
-    `${rows.length} upcoming events have a summary but no description. ${apply ? 'APPLYING' : 'Dry run (add --apply to write)'}\n`
+    `${rows.length} upcoming events have a summary but no description. ${apply ? 'APPLYING' : 'Dry run (add --apply to write; this costs the same AI calls)'}\n`
   );
 
   const written: string[] = [];
@@ -67,42 +82,56 @@ async function main() {
   for (let i = 0; i < rows.length; i += CONCURRENCY) {
     await Promise.all(
       rows.slice(i, i + CONCURRENCY).map(async (event) => {
-        const result = await generateTagsAndSummary(event);
-        if (!result.ok || !result.summary) {
+        const line = `${event.id.slice(0, 8)} ${event.source} | ${event.title.slice(0, 60)}`;
+        const fail = (what: string) => {
           failed++;
-          console.log(`${event.id.slice(0, 8)} FAILED, left as is | ${event.title.slice(0, 60)}`);
+          console.log(`${line}\n    FAILED (${what}), left as is`);
+        };
+        const result = await generateTagsAndSummary(event);
+        if (!result.ok || !result.summary) return fail('summary');
+        const tags = replaceTags(event.tags, result.tags);
+        const change = `    was: ${event.aiSummary} [${event.tags?.join(', ') ?? ''}]\n    now: ${result.summary} [${tags.join(', ')}]`;
+        if (!apply) {
+          console.log(`${line}\n${change}`);
           return;
         }
-        console.log(
-          `${event.id.slice(0, 8)} ${event.source} | ${event.title.slice(0, 60)}\n    was: ${event.aiSummary} [${event.tags?.join(', ') ?? ''}]\n    now: ${result.summary} [${result.tags.join(', ')}]`
+        const embedding = await generateEmbedding(
+          createEmbeddingText(event.title, result.summary, tags, event.organizer)
         );
-        if (!apply) return;
-        const tags = result.tags.length > 0 ? result.tags : event.tags;
-        const updated = await db
+        if (!embedding) return fail('embedding');
+        const [updated] = await db
           .update(events)
-          .set({
-            aiSummary: result.summary,
-            tags,
-            // Null when Gemini fails, and the AI cron makes it
-            embedding: await generateEmbedding(
-              createEmbeddingText(event.title, result.summary, tags, event.organizer)
-            ),
-          })
-          // A scrape may have changed the row since it was read
-          .where(and(eq(events.id, event.id), eq(events.title, event.title), noDescription))
+          .set({ aiSummary: result.summary, tags, embedding })
+          .where(textUnchanged(event))
           .returning({ id: events.id });
-        written.push(...updated.map((row) => row.id.slice(0, 8)));
+        if (!updated) {
+          console.log(`${line}\n    changed meanwhile, left as is`);
+          return;
+        }
+        written.push(event.id.slice(0, 8));
+        console.log(`${line}\n${change}`);
       })
     );
   }
 
   console.log(`\n${rows.length} read, ${written.length} written, ${failed} failed.`);
+  if (rows.length === limit) {
+    console.log(`\nTo continue where this batch ended, add: --after ${rows[limit - 1].id}`);
+  }
   if (written.length > 0) {
     console.log(
       `\nTo score them again:\nnpx tsx scripts/ai/rescore-events.ts ${written.join(' ')} --apply`
     );
   }
-  process.exit(failed > 0 ? 1 : 0);
+  return failed > 0 ? 1 : 0;
 }
 
-void main();
+// Not when a test imports it
+if (require.main === module) {
+  main(process.argv.slice(2))
+    .then((code) => process.exit(code))
+    .catch((error: unknown) => {
+      console.error(error instanceof Error ? error.message : error);
+      process.exit(1);
+    });
+}

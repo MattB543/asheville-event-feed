@@ -18,6 +18,7 @@ const scraped = (over: Partial<ScrapedEvent> = {}): ScrapedEvent => ({
   imageUrl: 'https://example.com/poster.jpg',
   ...over,
 });
+const inDays = (days: number) => new Date(Date.now() + days * 24 * 60 * 60 * 1000);
 const stored = async () => (await db.select().from(events).where(eq(events.url, URL)))[0];
 
 describe('saving a scraped event', () => {
@@ -81,8 +82,17 @@ describe('saving a scraped event', () => {
     expect(row.score).toBeNull();
   });
 
+  it('never replaces a real description with a blank one', async () => {
+    await upsertScrapedEvent(scraped({ description: 'Jazz' }));
+    await upsertScrapedEvent(scraped({ description: ' \n            \n ' }));
+    expect((await stored()).description).toBe('Jazz');
+  });
+
   it('has the summary written again when the first description arrives, and only then', async () => {
-    await upsertScrapedEvent(scraped({ description: ' \n      ' }));
+    const startDate = inDays(7);
+    await upsertScrapedEvent(scraped({ startDate }));
+    // As older scrapes stored it
+    await db.update(events).set({ description: ' \n      ' }).where(eq(events.url, URL));
     const withSummary = () =>
       db
         .update(events)
@@ -95,10 +105,10 @@ describe('saving a scraped event', () => {
         .where(eq(events.url, URL));
     await withSummary();
 
-    await upsertScrapedEvent(scraped({ description: undefined }));
+    await upsertScrapedEvent(scraped({ startDate, description: undefined }));
     expect((await stored()).aiSummary).toBe('Live music.');
 
-    await upsertScrapedEvent(scraped({ description: 'Jazz' }));
+    await upsertScrapedEvent(scraped({ startDate, description: 'Jazz' }));
     expect(await stored()).toMatchObject({
       description: 'Jazz',
       aiSummary: null,
@@ -109,9 +119,18 @@ describe('saving a scraped event', () => {
 
     await withSummary();
     await upsertScrapedEvent(
-      scraped({ description: 'Pickers trade tunes by the fire until ten.' })
+      scraped({ startDate, description: 'Pickers trade tunes by the fire until ten.' })
     );
     expect((await stored()).aiSummary).toBe('Live music.');
+  });
+
+  it('keeps the old summary when the event starts before the AI would write it again', async () => {
+    const startDate = inDays(0.1);
+    await upsertScrapedEvent(scraped({ startDate, description: undefined }));
+    await db.update(events).set({ aiSummary: 'Live music.' }).where(eq(events.url, URL));
+
+    await upsertScrapedEvent(scraped({ startDate, description: 'Jazz' }));
+    expect(await stored()).toMatchObject({ description: 'Jazz', aiSummary: 'Live music.' });
   });
 
   it('keeps our copy of a Facebook image over the fresh Facebook link', async () => {

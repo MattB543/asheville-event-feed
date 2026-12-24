@@ -8,6 +8,7 @@
 import { db } from '../db';
 import { events } from '../db/schema';
 import { and, ne, gte, lte, sql, or, isNull } from 'drizzle-orm';
+import { getRecurringEventScore, type EventScoreResult } from './scoring';
 
 export interface WeeklyRecurringCheck {
   isWeeklyRecurring: boolean;
@@ -119,4 +120,24 @@ export async function checkWeeklyRecurring(
       matchingEventIds: [],
     };
   }
+}
+
+/** The fixed low score a daily or weekly event gets, or null when the AI should score it. */
+export async function recurringScore(event: {
+  id: string;
+  title: string;
+  location: string | null;
+  organizer: string | null;
+  startDate: Date;
+  recurringType: string | null;
+}): Promise<EventScoreResult | null> {
+  if (event.recurringType === 'daily') return getRecurringEventScore('daily');
+  const { isWeeklyRecurring } = await checkWeeklyRecurring(
+    event.title,
+    event.location,
+    event.organizer,
+    event.id,
+    event.startDate
+  );
+  return isWeeklyRecurring ? getRecurringEventScore('weekly') : null;
 }

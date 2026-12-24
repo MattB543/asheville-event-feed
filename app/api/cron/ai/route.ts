@@ -2,16 +2,19 @@ import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { events, newsletterSettings } from '@/lib/db/schema';
 import { asc, eq, or, like, lte, sql, isNull, and, isNotNull, inArray } from 'drizzle-orm';
-import { generateTagsAndSummary, ONLINE_ALLOWED_SOURCES } from '@/lib/ai/tagAndSummarize';
+import {
+  generateTagsAndSummary,
+  ONLINE_ALLOWED_SOURCES,
+  replaceTags,
+} from '@/lib/ai/tagAndSummarize';
 import { generateEmbedding, createEmbeddingText } from '@/lib/ai/embedding';
 import {
   buildMissingScoreUpdate,
   generateEventScore,
   getFallbackEventScore,
   ScoringUnavailableError,
-  getRecurringEventScore,
 } from '@/lib/ai/scoring';
-import { checkWeeklyRecurring } from '@/lib/ai/recurringDetection';
+import { recurringScore } from '@/lib/ai/recurringDetection';
 import { findSimilarEvents } from '@/lib/db/similaritySearch';
 import { env } from '@/lib/config/env';
 import { isClaudeEnabled } from '@/lib/ai/provider-clients';
@@ -37,6 +40,8 @@ import { encodeUnsubscribeToken } from '@/lib/notifications/unsubscribe-token';
 import { listAuthUserContacts } from '@/lib/supabase/adminUsers';
 import { chunk, formatDuration } from '@/lib/utils/cron';
 import { liveEvent } from '@/lib/db/liveEvent';
+import { textUnchanged } from '@/lib/db/redoSummary';
+import { CAMPS_SOURCE } from '@/lib/utils/eventFilterMatch';
 
 export const maxDuration = 800; // 13+ minutes (requires Fluid Compute)
 
@@ -148,6 +153,7 @@ export async function GET(request: Request) {
         tags: events.tags,
         aiSummary: events.aiSummary,
         aiAttempts: events.aiAttempts,
+        score: events.score,
       })
       .from(events)
       .where(
@@ -211,7 +217,7 @@ export async function GET(request: Request) {
                   aiLastAttemptAt: attemptedAt,
                   aiNextAttemptAt: nextAttemptAt,
                 })
-                .where(eq(events.id, event.id));
+                .where(textUnchanged(event));
               if (extra && Object.keys(extra).length > 0) eventsChanged = true;
             };
 
@@ -232,8 +238,13 @@ export async function GET(request: Request) {
 
               // Update with results (only update fields that were empty)
               const updateData: { tags?: string[]; aiSummary?: string } = {};
-              if (needsTags && result.tags.length > 0) {
-                updateData.tags = result.tags;
+              // A scored event with no summary had it cleared to be written again (its first
+              // description arrived), and its tags were guessed from the same bare listing.
+              // Camps come with their own tags.
+              const redoTags =
+                needsSummary && event.score !== null && event.source !== CAMPS_SOURCE;
+              if ((needsTags || redoTags) && result.tags.length > 0) {
+                updateData.tags = replaceTags(event.tags, result.tags);
               }
               if (needsSummary && result.summary) {
                 updateData.aiSummary = result.summary;
@@ -268,7 +279,7 @@ export async function GET(request: Request) {
               const hideAsOnline =
                 result.onlineOnly && !ONLINE_ALLOWED_SOURCES.includes(event.source);
 
-              await db
+              const [written] = await db
                 .update(events)
                 .set({
                   ...updateData,
@@ -277,7 +288,12 @@ export async function GET(request: Request) {
                   aiLastAttemptAt: attemptedAt,
                   aiNextAttemptAt: null,
                 })
-                .where(eq(events.id, event.id));
+                .where(textUnchanged(event))
+                .returning({ id: events.id });
+              if (!written) {
+                console.log(`[AI] Changed meanwhile, left for the next run: "${event.title}"`);
+                return;
+              }
               eventsChanged = true;
 
               if (hideAsOnline) {
@@ -353,7 +369,17 @@ export async function GET(request: Request) {
               const embedding = await generateEmbedding(text);
 
               if (embedding) {
-                await db.update(events).set({ embedding }).where(eq(events.id, event.id));
+                await db
+                  .update(events)
+                  .set({ embedding })
+                  // An admin or a scrape may have changed the event meanwhile
+                  .where(
+                    and(
+                      eq(events.id, event.id),
+                      eq(events.title, event.title),
+                      eq(events.aiSummary, event.aiSummary!)
+                    )
+                  );
                 eventsChanged = true;
                 stats.embeddings.success++;
               } else {
@@ -432,10 +458,10 @@ export async function GET(request: Request) {
 
       for (const event of eventsNeedingScores) {
         try {
-          // Check if daily recurring (existing field)
-          if (event.recurringType === 'daily') {
-            const recurringScore = getRecurringEventScore('daily');
-            const updateData = buildMissingScoreUpdate(event, recurringScore);
+          // Daily and weekly events get a fixed score
+          const fixedScore = await recurringScore(event);
+          if (fixedScore) {
+            const updateData = buildMissingScoreUpdate(event, fixedScore);
             if (Object.keys(updateData).length > 0) {
               await db.update(events).set(updateData).where(eq(events.id, event.id));
               eventsChanged = true;
@@ -443,31 +469,7 @@ export async function GET(request: Request) {
 
             stats.scoring.skippedRecurring++;
             console.log(
-              `[AI] Auto-scored daily recurring: "${event.title.slice(0, 40)}..." = 5/30`
-            );
-            continue;
-          }
-
-          // Check if weekly recurring
-          const recurringCheck = await checkWeeklyRecurring(
-            event.title,
-            event.location,
-            event.organizer,
-            event.id,
-            event.startDate
-          );
-
-          if (recurringCheck.isWeeklyRecurring) {
-            const recurringScore = getRecurringEventScore('weekly');
-            const updateData = buildMissingScoreUpdate(event, recurringScore);
-            if (Object.keys(updateData).length > 0) {
-              await db.update(events).set(updateData).where(eq(events.id, event.id));
-              eventsChanged = true;
-            }
-
-            stats.scoring.skippedRecurring++;
-            console.log(
-              `[AI] Auto-scored weekly recurring (${recurringCheck.matchCount} matches): "${event.title.slice(0, 40)}..." = 5/30`
+              `[AI] Auto-scored recurring: "${event.title.slice(0, 40)}..." = ${fixedScore.score}/30 (${fixedScore.reason})`
             );
             continue;
           }

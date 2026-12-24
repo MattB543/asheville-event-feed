@@ -300,6 +300,16 @@ export async function generateTagsAndSummary(event: EventData): Promise<TagAndSu
 }
 
 /**
+ * The tags of an event that is tagged again: the new ones, plus the holiday tags it had, which
+ * scripts/tag-holiday.ts gives after a closer look. No new ones means the old ones stay.
+ */
+export function replaceTags(current: string[] | null, fresh: string[]): string[] {
+  if (fresh.length === 0) return current ?? [];
+  const holiday = (current ?? []).filter((tag) => HOLIDAYS.some((h) => h.tag === tag));
+  return [...new Set([...fresh, ...holiday])];
+}
+
+/**
  * Generate tags only using the combined pipeline.
  */
 export async function generateEventTags(event: EventData): Promise<string[]> {

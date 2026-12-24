@@ -2,7 +2,7 @@ import { and, eq, or, sql } from 'drizzle-orm';
 import { db } from './index';
 import { events } from './schema';
 import { liveEvent } from './liveEvent';
-import { REDO_SUMMARY } from './redoSummary';
+import { redoSummary } from './redoSummary';
 import { mergeFields, type DuplicateGroup, type MergedFields } from '@/lib/utils/deduplication';
 import { editedList } from '@/lib/events/edits';
 
@@ -96,10 +96,10 @@ export async function applyDuplicateGroup(
     }
     if (!merged || Object.keys(merged).length === 0) return { removed: removedIds.size };
     // The keeper's summary was written without the description it takes from a copy
-    const redo = merged.description && !keeper.description?.trim() ? REDO_SUMMARY : {};
+    const firstDescription = merged.description && !keeper.description?.trim();
     await tx
       .update(events)
-      .set({ ...merged, ...redo })
+      .set({ ...merged, ...(firstDescription && redoSummary(keeper.startDate)) })
       .where(eq(events.id, keeper.id));
     return { removed: removedIds.size, merged };
   });

@@ -19,7 +19,7 @@ export async function proxy(request: NextRequest) {
  * origins (see above). Both need a session, so it runs only when the request
  * carries a session cookie: `sb-<project ref>-auth-token`, or `.0`, `.1`, ... when Supabase
  * splits the session into chunks. That skips anonymous visitors and crawlers, which were most
- * of its ~375k daily invocations. The cookie is matched on the raw Cookie header because Next
+ * of its invocations. The cookie is matched on the raw Cookie header because Next
  * compares cookie keys literally and the ref differs per Supabase project.
  *
  * Signing in doesn't depend on it. Starting Google OAuth sets only the PKCE code-verifier

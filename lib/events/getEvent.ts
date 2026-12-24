@@ -1,8 +1,12 @@
+import { unstable_cache } from 'next/cache';
 import { db } from '@/lib/db';
 import { events } from '@/lib/db/schema';
-import { sql, type InferSelectModel } from 'drizzle-orm';
+import { and, asc, gte, sql, type InferSelectModel, type SQLWrapper } from 'drizzle-orm';
+import { liveEvent } from '@/lib/db/liveEvent';
 import { findSimilarEvents } from '@/lib/db/similaritySearch';
+import { isListed, sameEventKey, type NextDate } from '@/lib/events/discoverPicks';
 import { cleanTitle, generateEventSlug, parseEventSlug } from '@/lib/utils/slugify';
+import { getDateStringEastern, getDayBoundariesEastern } from '@/lib/utils/timezone';
 
 export type DbEvent = InferSelectModel<typeof events>;
 
@@ -49,7 +53,6 @@ export interface SerializedEvent {
   scoreUnique: number | null;
   scoreMagnitude: number | null;
   scoreReason: string | null;
-  scoreOverride: Record<string, unknown> | null; // ScoreOverride type from scoreCalculation.ts
 }
 
 /**
@@ -145,7 +148,66 @@ export async function getSimilarEvents(eventId: string, limit = 50): Promise<Sim
 }
 
 /**
- * Serialize a database event for client component props
+ * The soonest upcoming date of the same event (sameEventKey) after the one given. Asked of the
+ * database, since the similar events leave out any that has no embedding yet. Its dates from today
+ * on are cached, so the pages of all its past dates share one query.
+ */
+export async function getNextDate(
+  event: Pick<DbEvent, 'title' | 'location' | 'organizer' | 'startDate'>,
+  now = new Date()
+): Promise<NextDate | null> {
+  const key = sameEventKey(event);
+  if (!key) return null;
+  const today = getDateStringEastern(now);
+  const dates = await unstable_cache(
+    async () => {
+      // As sameEventKey reads a title. The no-break space isn't in Postgres's \s
+      const plainTitle = (title: SQLWrapper | string) =>
+        sql`lower(btrim(regexp_replace(${title}, '[\\s\\u00a0]+', ' ', 'g')))`;
+      const sameTitle = await db
+        .select({
+          id: events.id,
+          source: events.source,
+          title: events.title,
+          startDate: events.startDate,
+          timeUnknown: events.timeUnknown,
+          location: events.location,
+          organizer: events.organizer,
+          imageUrl: events.imageUrl,
+          tags: events.tags,
+          score: events.score,
+        })
+        .from(events)
+        .where(
+          and(
+            liveEvent,
+            gte(events.startDate, getDayBoundariesEastern(today).start),
+            sql`${plainTitle(events.title)} = ${plainTitle(event.title)}`
+          )
+        )
+        .orderBy(asc(events.startDate));
+      return sameTitle
+        .filter((row) => sameEventKey(row) === key && isListed(row))
+        .map((row) => ({ ...row, startDate: row.startDate.toISOString() }));
+    },
+    ['event-next-dates', key, today],
+    { tags: ['events'], revalidate: 3600 }
+  )();
+  return (
+    dates
+      .map((row) => ({ ...row, startDate: new Date(row.startDate) }))
+      .find(
+        ({ startDate, timeUnknown }) =>
+          startDate > event.startDate &&
+          // One of today's without a time may still be ahead
+          (startDate >= now || timeUnknown)
+      ) ?? null
+  );
+}
+
+/**
+ * Serialize a database event for client component props. Every visitor gets these, so an admin's
+ * adjustment of the score, with their user id and note, isn't among them (visibleOverride).
  */
 export function serializeEvent(event: DbEvent): SerializedEvent {
   return {
@@ -170,6 +232,5 @@ export function serializeEvent(event: DbEvent): SerializedEvent {
     scoreUnique: event.scoreUnique,
     scoreMagnitude: event.scoreMagnitude,
     scoreReason: event.scoreReason,
-    scoreOverride: event.scoreOverride as Record<string, unknown> | null,
   };
 }

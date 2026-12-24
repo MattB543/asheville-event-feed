@@ -29,7 +29,7 @@ import { matchesDefaultFilter } from '@/lib/config/defaultFilters';
 import { extractCity, isAshevilleArea } from '@/lib/utils/geo';
 import { isAshevilleZip } from '@/lib/config/zipNames';
 import { parsePrice, isFreeEvent } from '@/lib/utils/eventFilterMatch';
-import { addDaysToDateString } from '@/lib/utils/dateFilters';
+import { addDaysToDateString, getWeekendDays } from '@/lib/utils/dateFilters';
 import { campOptIn, liveEvent, notCampEvent } from '@/lib/db/liveEvent';
 
 // Verbose per-request query logging, dev only
@@ -38,6 +38,8 @@ const DEBUG_QUERY_LOGS = process.env.NODE_ENV !== 'production';
 // Type for events without server-side-only fields: the embedding vector, the AI and verify
 // retry bookkeeping columns and admin edit baselines, which only their writers read and which
 // nothing in the feed or UI consumes (selecting them would bloat every feed row for no benefit).
+// Nor scoreOverride: these rows go to every visitor's browser, and it has admins' user ids and
+// notes. `score` already counts it.
 export type DbEvent = Omit<
   InferSelectModel<typeof events>,
   | 'embedding'
@@ -47,6 +49,7 @@ export type DbEvent = Omit<
   | 'verifyAttempts'
   | 'verifyNextAttemptAt'
   | 'editedFields'
+  | 'scoreOverride'
 >;
 
 // Filter parameters accepted by the API
@@ -135,21 +138,13 @@ function parseCursor(cursor: string): { startDate: Date; id: string } | null {
 }
 
 // Helper to create cursor
-function createCursor(event: DbEvent): string {
+export function createCursor(event: DbEvent): string {
   return `${event.startDate.toISOString()}_${event.id}`;
 }
 
 // Get this weekend's boundaries (Fri-Sun) in Eastern timezone
 function getWeekendBoundaries(): { start: Date; end: Date } {
-  const todayStr = getTodayStringEastern();
-  const [year, month, day] = todayStr.split('-').map(Number);
-  const todayDate = new Date(year, month - 1, day);
-  const dayOfWeek = todayDate.getDay();
-
-  // Calculate Friday of this week (in Eastern)
-  const daysUntilFriday = dayOfWeek === 0 ? -2 : 5 - dayOfWeek;
-  const fridayStr = addDaysToDateString(todayStr, daysUntilFriday);
-  const sundayStr = addDaysToDateString(fridayStr, 2);
+  const [fridayStr, , sundayStr] = getWeekendDays();
 
   const { start } = getDayBoundariesEastern(fridayStr);
   const { end } = getDayBoundariesEastern(sundayStr);
@@ -436,7 +431,6 @@ export async function queryFilteredEvents(params: EventFilterParams): Promise<Ev
     scoreUnique: events.scoreUnique,
     scoreMagnitude: events.scoreMagnitude,
     scoreReason: events.scoreReason,
-    scoreOverride: events.scoreOverride,
     scoreAshevilleWeird: events.scoreAshevilleWeird,
     scoreSocial: events.scoreSocial,
     lastVerifiedAt: events.lastVerifiedAt,
@@ -785,7 +779,6 @@ const TOP30_SELECT_FIELDS = {
   scoreUnique: events.scoreUnique,
   scoreMagnitude: events.scoreMagnitude,
   scoreReason: events.scoreReason,
-  scoreOverride: events.scoreOverride,
   scoreAshevilleWeird: events.scoreAshevilleWeird,
   scoreSocial: events.scoreSocial,
   dedupedAt: events.dedupedAt,

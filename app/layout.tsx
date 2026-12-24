@@ -6,6 +6,7 @@ import { JsonLd } from '@/components/JsonLd';
 import { SITE_DESCRIPTION, SITE_NAME, SITE_OPEN_GRAPH, SITE_TITLE, SITE_URL } from '@/lib/seo/site';
 import { SeasonProvider } from '@/components/seasonal/useSeason';
 import { getSeasons } from '@/lib/db/queries/seasonSettings';
+import { feedFilteredScript } from '@/lib/events/feedFiltered';
 import { getTodayStringEastern } from '@/lib/utils/timezone';
 
 const inter = Inter({ subsets: ['latin'] });
@@ -134,6 +135,7 @@ export default async function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <script dangerouslySetInnerHTML={{ __html: navPickScript }} />
+        <script dangerouslySetInnerHTML={{ __html: feedFilteredScript }} />
         <JsonLd />
       </head>
       <body className={inter.className}>

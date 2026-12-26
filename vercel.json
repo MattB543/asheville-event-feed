@@ -60,6 +60,10 @@
     {
       "path": "/api/cron/food-truck-logos",
       "schedule": "0 14 * * 1"
+    },
+    {
+      "path": "/api/cron/traffic-report",
+      "schedule": "0 13 * * 1"
     }
   ]
 }

@@ -552,6 +552,10 @@ export async function sendVerificationNotification(
   return postToSlack(blocks, 'verification notification');
 }
 
+/** Escapes Slack's control characters in text from outside: no injected links or mentions */
+const escape = (value: string) =>
+  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
 async function postToSlack(blocks: SlackBlock[], label: string): Promise<boolean> {
   try {
     const response = await fetchWithRetry(
@@ -651,9 +655,7 @@ export async function sendLetterSignatureNotification(signature: {
   pendingCount: number;
 }): Promise<boolean> {
   if (!isSlackEnabled()) return false;
-  // Signers type these, so escape Slack's control characters (no injected links or mentions)
-  const escape = (value: string) =>
-    value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  // Signers type these, so no injected links or mentions
   const signer = [signature.name, signature.neighborhood, signature.role]
     .filter((part): part is string => !!part)
     .map(escape)
@@ -669,5 +671,34 @@ export async function sendLetterSignatureNotification(signature: {
       },
     ],
     'letter signature notification'
+  );
+}
+
+/** A pull request was merged: its title, linked, and a plain summary of what it changes */
+export async function sendPrSummaryNotification(
+  pr: { number: number; title: string; url: string },
+  summary: string
+): Promise<boolean> {
+  if (!isSlackEnabled()) return false;
+  return postToSlack(
+    [
+      {
+        type: 'section',
+        text: {
+          type: 'mrkdwn',
+          text: `:shipit: *<${pr.url}|#${pr.number} ${escape(pr.title)}>*\n${escape(summary)}`,
+        },
+      },
+    ],
+    'PR summary'
+  );
+}
+
+/** Last week's traffic moved a lot: the numbers, what moved, and a guess at why */
+export async function sendTrafficReportNotification(text: string): Promise<boolean> {
+  if (!isSlackEnabled()) return false;
+  return postToSlack(
+    [{ type: 'section', text: { type: 'mrkdwn', text: escape(text) } }],
+    'traffic report'
   );
 }

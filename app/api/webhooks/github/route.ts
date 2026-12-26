@@ -58,11 +58,13 @@ export async function POST(request: NextRequest) {
     mergedAt: pr.merged_at,
   };
   after(async () => {
-    const summary = await summarizePr(merged);
-    if (!summary || !(await sendPrSummaryNotification(merged, summary))) {
-      console.error(
-        `[GitHubWebhook] #${merged.number} was not ${summary ? 'posted' : 'summarized'}`
-      );
+    // Without a summary the merge is still posted, so none goes unmentioned
+    const summary = await summarizePr(merged).catch((error: unknown) => {
+      console.error(`[GitHubWebhook] #${merged.number} could not be summarized:`, error);
+      return null;
+    });
+    if (!(await sendPrSummaryNotification(merged, summary ?? '• Summary unavailable.'))) {
+      console.error(`[GitHubWebhook] #${merged.number} was not posted`);
     }
   });
   return NextResponse.json({ accepted: merged.number });

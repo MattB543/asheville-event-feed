@@ -674,9 +674,9 @@ export async function sendLetterSignatureNotification(signature: {
   );
 }
 
-/** A pull request was merged: its title, linked, and a plain summary of what it changes */
+/** A pull request was merged: its title, linked, who made it, and a plain summary of what it changes */
 export async function sendPrSummaryNotification(
-  pr: { number: number; title: string; url: string },
+  pr: { number: number; title: string; url: string; author: string },
   summary: string
 ): Promise<boolean> {
   if (!isSlackEnabled()) return false;
@@ -686,7 +686,7 @@ export async function sendPrSummaryNotification(
         type: 'section',
         text: {
           type: 'mrkdwn',
-          text: `:shipit: *<${pr.url}|#${pr.number} ${escape(pr.title)}>*\n${escape(summary)}`,
+          text: `:shipit: *<${pr.url}|#${pr.number} ${escape(pr.title)}>*\nby ${escape(pr.author || 'someone')}\n${escape(summary)}`,
         },
       },
     ],

@@ -1239,15 +1239,14 @@ email, which still go to accounts.
   once and then posts its title, linked, with 1-3 plain lines Claude writes from its description.
   A post that fails is only logged; GitHub's delivery still shows success.
 - **Traffic**: `/api/cron/traffic-report` compares last Monday-to-Sunday's PostHog visitors on
-  www.avlgo.com with the week before and posts only when they moved 20% and 200 or more: the
+  www.avlgo.com with the week before and posts only when they moved 20% and 100 or more: the
   numbers (written by code), the pages (event pages counted together) and referring sites that moved
   most, and Claude's guesses at why, from those and the PRs merged in the two weeks. Needs
   `POSTHOG_PERSONAL_API_KEY` (a personal key that can read queries; the site's own key only sends)
-  and `POSTHOG_PROJECT_ID`, else it skips. Crawlers posing as desktop Chrome (mostly US, China,
-  Singapore, Hong Kong) open single event pages with no referrer, 30k of 31k "visitors" in the week
-  of Dec 7, 2026, and PostHog's bot filter doesn't catch them. So a visitor counts only once they
-  came from a link, used a phone or opened a page other than an event's: about 1,400 a week in
-  late 2026.
+  and `POSTHOG_PROJECT_ID`, else it skips. Bots were 30k of 31k "visitors" in the week of
+  Dec 7, 2026, so the queries apply the project's "internal and test users" filter (PostHog's
+  settings; `{filters}` in the SQL), the one its charts use: 500 to 950 visitors a week in
+  December 2026. Change what counts as a bot there, not here.
 
 ### Local News (`/news`)
 

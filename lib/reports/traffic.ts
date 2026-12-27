@@ -6,7 +6,7 @@ import { hogql } from './posthog';
 
 /** A week moved this much, both as a share and in visitors, before it's worth a post */
 const NOTABLE_SHARE = 0.2;
-const NOTABLE_VISITORS = 200;
+const NOTABLE_VISITORS = 100;
 const MOVERS = 6;
 
 export interface Mover {
@@ -42,17 +42,12 @@ export function isNotable({ before, after }: TrafficWeeks): boolean {
 export async function readTrafficWeeks(today = getTodayStringEastern()): Promise<TrafficWeeks> {
   const { start, middle, end } = lastTwoWeeks(today);
   const day = `toDate(toTimeZone(timestamp, 'America/New_York'))`;
-  const pageviews = `event = '$pageview' AND properties.$host = 'www.avlgo.com' AND ${day} BETWEEN toDate('${start}') AND toDate('${end}')`;
-  const eventPage = `match(properties.$pathname, '^/events/.*-20[0-9][0-9]-')`;
-  // Crawlers posing as desktop Chrome open event pages only, with no referrer, so a visitor counts
-  // once they came from a link, used a phone or opened any other page
-  const people = `SELECT person_id FROM events WHERE ${pageviews} GROUP BY person_id HAVING max(properties.$referring_domain != '$direct') OR max(properties.$device_type != 'Desktop') OR max(NOT ${eventPage})`;
-  const within = `${pageviews} AND person_id IN (${people})`;
+  const pageviews = `event = '$pageview' AND properties.$host = 'www.avlgo.com' AND ${day} BETWEEN toDate('${start}') AND toDate('${end}') AND {filters}`;
   const split = `uniqIf(person_id, ${day} < toDate('${middle}')) AS before, uniqIf(person_id, ${day} >= toDate('${middle}')) AS after`;
   const movers = async (column: string): Promise<Mover[]> =>
     (
       await hogql(
-        `SELECT ${column} AS name, ${split} FROM events WHERE ${within} GROUP BY name ORDER BY abs(after - before) DESC LIMIT ${MOVERS}`
+        `SELECT ${column} AS name, ${split} FROM events WHERE ${pageviews} GROUP BY name ORDER BY abs(after - before) DESC LIMIT ${MOVERS}`
       )
     ).map(([name, before, after]) => ({
       name: typeof name === 'string' && name ? name : '(none)',
@@ -61,7 +56,7 @@ export async function readTrafficWeeks(today = getTodayStringEastern()): Promise
     }));
 
   const [[totals], pages, sources] = await Promise.all([
-    hogql(`SELECT ${split} FROM events WHERE ${within}`),
+    hogql(`SELECT ${split} FROM events WHERE ${pageviews}`),
     // Event pages one at a time are thousands of rows of one or two visitors, so they count as one
     movers(
       `replaceRegexpOne(properties.$pathname, '^/([^/]+)/[^/]*-20[0-9][0-9]-[0-9][0-9]-[0-9][0-9][^/]*$', '/\\\\1/(each one)')`

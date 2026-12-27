@@ -12,9 +12,12 @@ describe('traffic report', () => {
   });
 
   it('posts only for a big move, both as a share and in visitors', () => {
-    expect(isNotable(weeks(13750, 12670))).toBe(false);
-    expect(isNotable(weeks(6658, 12917))).toBe(true);
-    expect(isNotable(weeks(31223, 13750))).toBe(true);
-    expect(isNotable(weeks(500, 650))).toBe(false);
+    expect(isNotable(weeks(945, 710))).toBe(true);
+    expect(isNotable(weeks(557, 710))).toBe(true);
+    expect(isNotable(weeks(557, 510))).toBe(false);
+    // 200 visitors, but only 10%
+    expect(isNotable(weeks(2000, 2200))).toBe(false);
+    // 30%, but only 90 visitors
+    expect(isNotable(weeks(300, 390))).toBe(false);
   });
 });

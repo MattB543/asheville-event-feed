@@ -1,5 +1,5 @@
 import type { NextRequest } from 'next/server';
-import { isClaudeEnabled } from '@/lib/ai/provider-clients';
+import { isOpenRouterEnabled, shouldRetryModelError } from '@/lib/ai/provider-clients';
 import { createChatModel } from '@/lib/ai/chat/model';
 import { runEventChat } from '@/lib/ai/chat/runner';
 import {
@@ -57,8 +57,7 @@ export async function POST(request: NextRequest) {
       { status: 429 }
     );
   }
-  const claudeEnabled = isClaudeEnabled();
-  if (!claudeEnabled && !process.env.OPENROUTER_API_KEY) {
+  if (!isOpenRouterEnabled()) {
     return Response.json({ error: 'Chat feature is not configured' }, { status: 503 });
   }
   let value: unknown;
@@ -86,15 +85,12 @@ export async function POST(request: NextRequest) {
           controller.enqueue(encoder.encode(`data: ${JSON.stringify(frame)}\n\n`));
       };
       try {
-        const providers = claudeEnabled
-          ? ['claude' as const, ...(process.env.OPENROUTER_API_KEY ? ['openrouter' as const] : [])]
-          : ['openrouter' as const];
         let succeeded = false;
-        for (const provider of providers) {
+        for (let attempt = 0; attempt < 2; attempt++) {
           try {
             await runEventChat({
               ...body,
-              model: createChatModel(provider, signal),
+              model: createChatModel(signal),
               onSearch: ({ filters }, count, followUp) => {
                 send({
                   type: 'searchState',
@@ -122,9 +118,9 @@ export async function POST(request: NextRequest) {
             succeeded = true;
             break;
           } catch (error) {
-            console.error(`[Chat API] ${provider} failed:`, error);
-            // Switching providers after output starts would append a second answer.
-            if (sentTokens || signal.aborted) break;
+            console.error(`[Chat API] OpenRouter failed:`, error);
+            // Only retry a transient failure before the first answer token.
+            if (sentTokens || signal.aborted || !shouldRetryModelError(error)) break;
           }
         }
         if (!succeeded && !signal.aborted)

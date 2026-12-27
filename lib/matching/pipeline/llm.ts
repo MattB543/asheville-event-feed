@@ -1,8 +1,4 @@
-import {
-  claudeChatCompletion,
-  isClaudeEnabled,
-  parseJsonFromModel,
-} from '@/lib/ai/provider-clients';
+import { chatCompletion, isOpenRouterEnabled, parseJsonFromModel } from '@/lib/ai/provider-clients';
 
 interface JsonCallOptions {
   systemPrompt: string;
@@ -16,17 +12,17 @@ interface JsonCallOptions {
 const THINKING_ALLOWANCE = 8000;
 
 export async function callModelJson<T>(options: JsonCallOptions): Promise<T> {
-  if (!isClaudeEnabled()) {
-    throw new Error('Claude API is not configured (CLAUDE_API_KEY)');
+  if (!isOpenRouterEnabled()) {
+    throw new Error('OpenRouter API is not configured (OPENROUTER_API_KEY)');
   }
 
-  const response = await claudeChatCompletion(options.systemPrompt, options.userPrompt, {
+  const response = await chatCompletion(options.systemPrompt, options.userPrompt, {
     maxTokens: (options.maxCompletionTokens ?? 4000) + THINKING_ALLOWANCE,
     jsonMode: true,
     maxRetries: options.maxRetries ?? 3,
   });
   if (!response?.content.trim()) {
-    throw new Error(`Claude returned empty content (stop_reason=${response?.finishReason})`);
+    throw new Error(`OpenRouter returned empty content (finish_reason=${response?.finishReason})`);
   }
 
   const parsed = parseJsonFromModel<T>(response.content, 'object');

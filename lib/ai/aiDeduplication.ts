@@ -1,5 +1,5 @@
 /**
- * AI-powered event deduplication using Claude.
+ * AI-powered event deduplication using OpenRouter.
  *
  * This is a final deduplication step that asks the model for duplicates
  * that rule-based methods might miss, such as:
@@ -8,7 +8,7 @@
  * - Subtle duplicates requiring semantic understanding
  */
 
-import { claudeChatCompletion, isClaudeEnabled, parseJsonFromModel } from './provider-clients';
+import { chatCompletion, isOpenRouterEnabled, parseJsonFromModel } from './provider-clients';
 import { matchesDefaultFilter } from '../config/defaultFilters';
 import { isSeparateShowing } from '../utils/deduplication';
 import { getVenueForEvent } from '../utils/venues';
@@ -335,7 +335,7 @@ async function processDayEvents(date: string, events: EventForAIDedup[]): Promis
     }
 
     const aiCallStart = Date.now();
-    const response = await claudeChatCompletion(SYSTEM_PROMPT, userPrompt, {
+    const response = await chatCompletion(SYSTEM_PROMPT, userPrompt, {
       maxTokens: 16000, // The cap counts thinking too
       jsonMode: true,
       // A wrong verdict removes a live event
@@ -343,7 +343,7 @@ async function processDayEvents(date: string, events: EventForAIDedup[]): Promis
     });
 
     if (!response) {
-      const errMsg = `${date}: Claude API returned null (client not available)`;
+      const errMsg = `${date}: OpenRouter API returned null (client not available)`;
       console.error(`[AI Dedup] ${errMsg}`);
       result.error = 'AI client not available';
       return result;
@@ -351,7 +351,7 @@ async function processDayEvents(date: string, events: EventForAIDedup[]): Promis
 
     const aiCallDuration = ((Date.now() - aiCallStart) / 1000).toFixed(1);
     console.log(
-      `[AI Dedup] ${date}: Claude API responded in ${aiCallDuration}s (${response.usage.totalTokens} tokens)`
+      `[AI Dedup] ${date}: OpenRouter API responded in ${aiCallDuration}s (${response.usage.totalTokens} tokens)`
     );
 
     // Save output to file for debugging (if debugDir is set)
@@ -371,8 +371,8 @@ async function processDayEvents(date: string, events: EventForAIDedup[]): Promis
     result.tokensUsed = response.usage.totalTokens;
 
     // A declined or cut-off reply isn't "no duplicates that day": say so
-    if (response.finishReason !== 'end_turn') {
-      result.error = `Claude stopped early (${response.finishReason})`;
+    if (response.finishReason !== 'stop') {
+      result.error = `OpenRouter stopped early (${response.finishReason})`;
       console.error(`[AI Dedup] ${date}: ${result.error}`);
       return result;
     }
@@ -380,7 +380,7 @@ async function processDayEvents(date: string, events: EventForAIDedup[]): Promis
     // Nor is a reply that isn't the JSON asked for
     const reply = parseJsonFromModel<Parameters<typeof readGroups>[0]>(response.content, 'object');
     if (reply === null) {
-      result.error = 'Claude reply was not valid JSON';
+      result.error = 'OpenRouter reply was not valid JSON';
       console.error(`[AI Dedup] ${date}: ${result.error}`);
       return result;
     }
@@ -431,9 +431,9 @@ export async function runAIDeduplication(
   };
 
   // Check if AI is available
-  if (!isClaudeEnabled()) {
+  if (!isOpenRouterEnabled()) {
     result.success = false;
-    const errMsg = 'Claude API not configured';
+    const errMsg = 'OpenRouter API not configured';
     console.error(`[AI Dedup] ${errMsg}`);
     result.errors.push(errMsg);
     return result;
@@ -527,5 +527,5 @@ export async function runAIDeduplication(
  * Check if AI deduplication is available.
  */
 export function isAIDeduplicationAvailable(): boolean {
-  return isClaudeEnabled();
+  return isOpenRouterEnabled();
 }

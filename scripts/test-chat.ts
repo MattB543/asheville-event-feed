@@ -305,11 +305,8 @@ async function live() {
   );
   console.log('Live checks passed for searches beyond two weeks and event detail lookup.');
 
-  const providers = process.argv.includes('--openrouter')
-    ? ['openrouter' as const]
-    : ['claude' as const];
-  for (const provider of providers) {
-    const realModel = createChatModel(provider, AbortSignal.timeout(180000));
+  {
+    const realModel = createChatModel(AbortSignal.timeout(180000));
     const searches: EventFilterParams[] = [];
     let text = '';
     const session = createChatToolSession({}, undefined, {
@@ -358,7 +355,7 @@ async function live() {
     );
     assert(text.length > 0);
     console.log(
-      `${provider} live model smoke test passed:`,
+      `OpenRouter live model smoke test passed:`,
       JSON.stringify(searchFilters),
       text.slice(0, 500)
     );
@@ -396,7 +393,7 @@ async function live() {
     );
     assert(followUp.venue?.toLowerCase().includes('orange peel'));
     console.log(
-      `${provider} follow-up smoke test passed (May 2027, preserving Friday, venue and budget).`
+      `OpenRouter follow-up smoke test passed (May 2027, preserving Friday, venue and budget).`
     );
   }
 }

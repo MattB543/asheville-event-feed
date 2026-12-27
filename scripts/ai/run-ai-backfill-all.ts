@@ -11,7 +11,7 @@ import {
 } from '@/lib/ai/scoring';
 import { checkWeeklyRecurring } from '@/lib/ai/recurringDetection';
 import { findSimilarEvents } from '@/lib/db/similaritySearch';
-import { isClaudeEnabled } from '@/lib/ai/provider-clients';
+import { isOpenRouterEnabled } from '@/lib/ai/provider-clients';
 
 const BATCH_SIZE_COMBINED = 30;
 const BATCH_SIZE_EMBEDDINGS = 30;
@@ -385,8 +385,8 @@ async function processScoringPass(stats: Stats): Promise<number> {
 }
 
 async function main() {
-  if (!isClaudeEnabled()) {
-    console.error('Claude API not enabled (CLAUDE_API_KEY required)');
+  if (!isOpenRouterEnabled()) {
+    console.error('OpenRouter API not enabled (OPENROUTER_API_KEY required)');
     process.exit(1);
   }
 

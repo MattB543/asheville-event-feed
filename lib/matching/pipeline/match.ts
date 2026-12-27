@@ -1,7 +1,7 @@
 import { db } from '@/lib/db';
 import { matchingTopMatches } from '@/lib/db/schema';
 import { callModelJson } from '@/lib/matching/pipeline/llm';
-import { getClaudeModel } from '@/lib/ai/provider-clients';
+import { OPENROUTER_MODEL } from '@/lib/ai/provider-clients';
 import type { CandidateCard, MatchEntry } from '@/lib/matching/pipeline/types';
 
 const MATCH_PROMPT_VERSION = 'tedx-match-v4';
@@ -222,7 +222,7 @@ export async function generateTopMatches(
     const results = await Promise.allSettled(
       batch.map(async ({ target, candidates }) => {
         const matches = await generateOneMatchSetWithRepair(target, candidates);
-        const model = getClaudeModel();
+        const model = OPENROUTER_MODEL;
 
         await db
           .insert(matchingTopMatches)

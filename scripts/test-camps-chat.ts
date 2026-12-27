@@ -1,8 +1,7 @@
 /**
  * Camps chat tests: npm run test:camps-chat. Runs the search suite (scripts/test-camps-search.ts)
  * first, then the runtime's offline checks with fake models and sessions: no database, no model.
- * `-- --live` adds read-only database checks and paid model smoke tests through the real route
- * (Claude only; `-- --live --openrouter` for the OpenRouter fallback alone).
+ * `-- --live` adds read-only database checks and paid model smoke tests through the real OpenRouter route.
  */
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -14,18 +13,13 @@ import type {
 } from 'openai/resources/chat/completions';
 import type { NextRequest } from 'next/server';
 import { runCampSearchTests } from './test-camps-search';
-import { createChatModel, DEFAULT_OPENROUTER_CHAT_MODEL } from '../lib/ai/chat/model';
+import { createChatModel } from '../lib/ai/chat/model';
 import { CHAT_TOOLS } from '../lib/ai/chat/tools';
 import type { ChatModel } from '../lib/ai/chat/runner';
-import { isClaudeEnabled } from '../lib/ai/provider-clients';
+import { isOpenRouterEnabled } from '../lib/ai/provider-clients';
 import { directoryContext } from '../lib/camps/chat/context';
 import { buildCampChatPrompt } from '../lib/camps/chat/prompt';
-import {
-  campChatStream,
-  parseCampChatRequest,
-  runCampChat,
-  type ChatProvider,
-} from '../lib/camps/chat/runner';
+import { campChatStream, parseCampChatRequest, runCampChat } from '../lib/camps/chat/runner';
 import { createCampToolSession } from '../lib/camps/chat/tools';
 import { parseCampSearchFilters } from '../lib/camps/chat/validation';
 import type {
@@ -253,7 +247,6 @@ async function withEnv<T>(values: Record<string, string | undefined>, fn: () => 
     apply(saved);
   }
 }
-const NO_CLAUDE = { CLAUDE_API_KEY: undefined, ANTHROPIC_API_KEY: undefined };
 
 let ipCounter = 0;
 function post(body: string | ReadableStream<Uint8Array>, ip = `198.51.100.${++ipCounter}`) {
@@ -461,7 +454,7 @@ function requestTests() {
 async function routeTests() {
   const valid = JSON.stringify({ messages: [{ role: 'user', content: 'hi' }], directory: 7 });
   // The route answers 503 before reading a body when no provider is configured.
-  const configured = isClaudeEnabled() || !!process.env.OPENROUTER_API_KEY;
+  const configured = isOpenRouterEnabled();
   await withEnv(configured ? {} : { OPENROUTER_API_KEY: 'offline-test' }, async () => {
     assert.equal((await post('{not json')).status, 400);
     assert.equal((await post(valid)).status, 400);
@@ -486,7 +479,7 @@ async function routeTests() {
     assert.equal(limited.status, 429);
     assert.match(((await limited.json()) as { error: string }).error, /wait a moment/);
   });
-  await withEnv({ ...NO_CLAUDE, OPENROUTER_API_KEY: undefined }, async () => {
+  await withEnv({ OPENROUTER_API_KEY: undefined }, async () => {
     assert.equal((await post(valid)).status, 503);
   });
 }
@@ -503,18 +496,6 @@ async function modelFactoryTests() {
       title: new Headers(init.headers).get('x-title'),
       body: JSON.parse(String(init.body)) as Record<string, unknown>,
     });
-    if (url.startsWith('https://api.anthropic.com/')) {
-      return Response.json({
-        id: 'msg_test',
-        type: 'message',
-        role: 'assistant',
-        model: 'test',
-        content: [{ type: 'text', text: 'READY' }],
-        stop_reason: 'end_turn',
-        stop_sequence: null,
-        usage: { input_tokens: 1, output_tokens: 1 },
-      });
-    }
     return Response.json({
       id: 'test',
       object: 'chat.completion',
@@ -523,8 +504,8 @@ async function modelFactoryTests() {
       choices: [
         {
           index: 0,
-          finish_reason: 'stop',
-          message: { role: 'assistant', content: 'READY', refusal: null },
+          finish_reason: 'tool_calls',
+          message: toolCalls(['search_events', {}]),
         },
       ],
     });
@@ -537,72 +518,28 @@ async function modelFactoryTests() {
   ];
   const signal = new AbortController().signal;
   try {
-    // Dummy credentials only where none are set; real ones stay, and nothing leaves the process.
-    await withEnv(
-      {
-        ...(process.env.OPENROUTER_API_KEY ? {} : { OPENROUTER_API_KEY: 'offline-test' }),
-        ...(isClaudeEnabled() ? {} : { CLAUDE_API_KEY: 'offline-test' }),
-      },
-      async () => {
-        await createChatModel('openrouter', signal).plan([{ role: 'user', content: 'hi' }], true);
-        await createChatModel('openrouter', signal, { tools: campTools, title: 'Camp test' }).plan(
-          [{ role: 'user', content: 'hi' }],
-          false
-        );
-        await createChatModel('claude', signal).plan([{ role: 'user', content: 'hi' }], false);
-        // Claude can't be forced to call a tool: a reply without one is asked again, once, and
-        // a second one fails the plan so the route can try the fallback.
-        await assert.rejects(
-          createChatModel('claude', signal, { tools: campTools }).plan(
-            [
-              { role: 'system', content: 'Find camps.' },
-              { role: 'user', content: 'hi' },
-            ],
-            true
-          ),
-          /did not call a tool/
-        );
-      }
-    );
+    await withEnv({ OPENROUTER_API_KEY: 'offline-test' }, async () => {
+      await createChatModel(signal).plan([{ role: 'user', content: 'hi' }], true);
+      await createChatModel(signal, { tools: campTools, title: 'Camp test' }).plan(
+        [{ role: 'user', content: 'hi' }],
+        false
+      );
+    });
   } finally {
     intercept = null;
   }
-  assert.equal(requests.length, 5);
-  const [eventsRouter, campsRouter, eventsClaude, campsClaude, campsClaudeAgain] = requests;
+  assert.equal(requests.length, 2);
+  const [eventsRouter, campsRouter] = requests;
   assert(eventsRouter.url.startsWith('https://openrouter.ai/'));
-  assert.deepEqual(eventsRouter.body.tools, CHAT_TOOLS, 'Two arguments keep the event tools.');
+  assert.deepEqual(eventsRouter.body.tools, CHAT_TOOLS, 'Event tools are the default.');
   assert.equal(eventsRouter.title, 'AVL GO Event Finder');
-  assert.equal(
-    eventsRouter.body.model,
-    process.env.OPENROUTER_CHAT_MODEL || DEFAULT_OPENROUTER_CHAT_MODEL
-  );
-  assert.equal(DEFAULT_OPENROUTER_CHAT_MODEL, 'deepseek/deepseek-v4.1-flash');
+  for (const request of requests)
+    assert.equal(request.body.model, 'deepseek/deepseek-v4.1-flash-1214');
   assert.equal(eventsRouter.body.tool_choice, 'required');
   assert.equal(eventsRouter.body.parallel_tool_calls, false);
   assert.deepEqual(campsRouter.body.tools, campTools);
   assert.equal(campsRouter.title, 'Camp test');
   assert.equal(campsRouter.body.tool_choice, 'auto');
-  const toolNames = (body: Record<string, unknown>) =>
-    (body.tools as Array<{ name: string }>).map((tool) => tool.name);
-  assert(eventsClaude.url.startsWith('https://api.anthropic.com/'));
-  assert.equal(eventsClaude.body.model, process.env.CLAUDE_MODEL || 'claude-sonnet-5-5');
-  assert.deepEqual(
-    toolNames(eventsClaude.body),
-    CHAT_TOOLS.map((tool) => (tool.type === 'function' ? tool.function.name : ''))
-  );
-  assert.deepEqual(eventsClaude.body.tool_choice, {
-    type: 'auto',
-    disable_parallel_tool_use: true,
-  });
-  assert.deepEqual(toolNames(campsClaude.body), ['search_camps'], 'Both providers get the tools.');
-  assert.equal((campsClaude.body.system as Array<{ text: string }>)[0].text, 'Find camps.');
-  assert.deepEqual(campsClaude.body.messages, [{ role: 'user', content: 'hi' }]);
-  const again = campsClaudeAgain.body.messages as Array<{ role: string }>;
-  assert.deepEqual(
-    again.map((message) => message.role),
-    ['user', 'system'],
-    'A reply with no tool call is asked again with a system message.'
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -794,7 +731,7 @@ async function runnerTests() {
 }
 
 // ---------------------------------------------------------------------------
-// SSE stream: fallback, errors, timeout, stop
+// SSE stream: retry, errors, timeout, stop
 // ---------------------------------------------------------------------------
 
 async function streamTests() {
@@ -806,22 +743,19 @@ async function streamTests() {
     };
   };
   const stream = (
-    attempts: Partial<
-      Record<
-        ChatProvider,
-        (signal: AbortSignal) => { model: ChatModel; session: CampToolSession } | Promise<never>
-      >
+    attempts: Array<
+      (signal: AbortSignal) => { model: ChatModel; session: CampToolSession } | Promise<never>
     >,
     options: { requestSignal?: AbortSignal; timeoutMs?: number } = {}
   ) => {
-    const tried: ChatProvider[] = [];
+    const tried: number[] = [];
     const body = campChatStream({
-      providers: ['claude', 'openrouter'],
       requestSignal: options.requestSignal ?? new AbortController().signal,
       timeoutMs: options.timeoutMs,
-      attempt: async (provider, signal, callbacks) => {
-        tried.push(provider);
-        const setup = await attempts[provider]!(signal);
+      attempt: async (signal, callbacks) => {
+        const attempt = attempts[tried.length];
+        tried.push(tried.length + 1);
+        const setup = await attempt(signal);
         await runCampChat({
           messages: [{ role: 'user', content: 'hi' }],
           systemPrompt: 'test',
@@ -839,74 +773,71 @@ async function streamTests() {
       throw new Error('provider down');
     };
 
-  // Fallback before any token: the failed attempt's evidence never reaches the browser
+  // Retry before any token: the failed attempt's evidence never reaches the browser
   {
-    const { body, tried } = stream({
-      claude: () => answering('from-claude', failing()),
-      openrouter: () => answering('from-openrouter', ['Hello', ' there']),
-    });
+    const { body, tried } = stream([
+      () => answering('first-try', failing()),
+      () => answering('second-try', ['Hello', ' there']),
+    ]);
     const frames = await readFrames(body);
-    assert.deepEqual(tried, ['claude', 'openrouter']);
+    assert.deepEqual(tried, [1, 2]);
     const evidence = frames.filter(isEvidence);
     assert.equal(evidence.length, 1);
-    assert.equal(evidence[0].data.camps[0].slug, 'from-openrouter');
+    assert.equal(evidence[0].data.camps[0].slug, 'second-try');
     assert(isEvidence(frames[0]), 'Evidence comes right before the answer tokens.');
     assert.equal(tokenText(frames), 'Hello there');
     assert(!frames.some(isError));
     assert.equal(frames.at(-1), '[DONE]');
   }
 
-  // An empty answer also falls back
+  // An empty answer is retried
   {
-    const { body, tried } = stream({
-      claude: () => answering('from-claude', []),
-      openrouter: () => answering('from-openrouter', ['Hi']),
-    });
+    const { body, tried } = stream([
+      () => answering('first-try', []),
+      () => answering('second-try', ['Hi']),
+    ]);
     const frames = await readFrames(body);
-    assert.deepEqual(tried, ['claude', 'openrouter']);
+    assert.deepEqual(tried, [1, 2]);
     assert.equal(tokenText(frames), 'Hi');
   }
 
   // A failure after tokens: no second answer, an error, then [DONE]
   {
-    const { body, tried } = stream({
-      claude: () =>
-        answering('from-claude', async function* () {
+    const { body, tried } = stream([
+      () =>
+        answering('first-try', async function* () {
           yield 'Partial';
           throw new Error('connection reset');
         }),
-      openrouter: () => answering('from-openrouter', ['Second answer']),
-    });
+      () => answering('second-try', ['Second answer']),
+    ]);
     const frames = await readFrames(body);
-    assert.deepEqual(tried, ['claude']);
+    assert.deepEqual(tried, [1]);
     assert.equal(tokenText(frames), 'Partial');
     assert.match(frames.filter(isError)[0].data, /cut off/);
     assert.equal(frames.at(-1), '[DONE]');
   }
 
-  // Every provider fails before answering
+  // Both attempts fail before answering
   {
-    const { body } = stream({
-      claude: () => answering('a', failing()),
-      openrouter: () => answering('b', failing()),
-    });
+    const { body } = stream([() => answering('a', failing()), () => answering('b', failing())]);
     const frames = await readFrames(body);
     assert(!frames.some(isEvidence));
     assert.match(frames.filter(isError)[0].data, /Unable to complete the camp search/);
     assert.equal(frames.at(-1), '[DONE]');
   }
 
-  // The 240-second limit (shortened here): an error, no fallback after it
+  // The 240-second limit (shortened here): an error, no retry after it
   {
     // AbortSignal.timeout doesn't keep Node running on its own
     const keepAlive = setInterval(() => {}, 1000);
     const { body, tried } = stream(
-      { claude: (signal) => untilAborted(signal), openrouter: () => answering('b', ['late']) },
+      [(signal) => untilAborted(signal), () => answering('b', ['late'])],
       { timeoutMs: 30 }
     );
     const frames = await readFrames(body);
     clearInterval(keepAlive);
-    assert.deepEqual(tried, ['claude']);
+    assert.deepEqual(tried, [1]);
     assert.match(frames.filter(isError)[0].data, /took too long/);
     assert.equal(frames.at(-1), '[DONE]');
   }
@@ -916,20 +847,20 @@ async function streamTests() {
     const request = new AbortController();
     let aborted = false;
     const { body, tried } = stream(
-      {
-        claude: (signal) => {
+      [
+        (signal) => {
           setTimeout(() => request.abort(), 5);
           return untilAborted(signal).finally(() => {
             aborted = true;
           });
         },
-        openrouter: () => answering('b', ['never']),
-      },
+        () => answering('b', ['never']),
+      ],
       { requestSignal: request.signal }
     );
     const frames = await readFrames(body);
     assert(aborted);
-    assert.deepEqual(tried, ['claude']);
+    assert.deepEqual(tried, [1]);
     assert.deepEqual(frames, []);
   }
 
@@ -937,12 +868,12 @@ async function streamTests() {
   {
     let aborted: () => void = () => {};
     const done = new Promise<void>((resolve) => (aborted = resolve));
-    const { body } = stream({
-      claude: (signal) => {
+    const { body } = stream([
+      (signal) => {
         signal.addEventListener('abort', () => aborted(), { once: true });
         return untilAborted(signal);
       },
-    });
+    ]);
     const reader = body.getReader();
     await reader.cancel();
     await done;
@@ -1017,7 +948,7 @@ async function offline() {
   await streamTests();
   await sessionTests();
   console.log(
-    'Offline camps chat checks passed (directory context, prompt, request limits, model factory, tool loop, stream fallback/timeout/stop, follow-up state).'
+    'Offline camps chat checks passed (directory context, prompt, request limits, model factory, tool loop, stream retry/timeout/stop, follow-up state).'
   );
 }
 
@@ -1045,17 +976,9 @@ async function ask(messages: ChatMessage[], lastSearch: CampSearchFilters | null
 const mentions = (values: Array<string | null> | null | undefined, pattern: RegExp) =>
   (values ?? []).some((value) => value !== null && pattern.test(value));
 
-async function live(provider: ChatProvider) {
-  // Only this provider is configured, so a fallback can't hide a failure.
-  const env =
-    provider === 'claude'
-      ? { OPENROUTER_API_KEY: undefined }
-      : { ...NO_CLAUDE, OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY };
-  assert(
-    provider === 'claude' ? isClaudeEnabled() : process.env.OPENROUTER_API_KEY,
-    `${provider} is not configured`
-  );
-  await withEnv(env, async () => {
+async function live() {
+  assert(isOpenRouterEnabled(), 'OpenRouter is not configured');
+  {
     const horses =
       'My 7-year-old loves horses. We need 8-5 care the week of June 15, under $300/week, near West Asheville.';
     const first = await ask([{ role: 'user', content: horses }], null);
@@ -1073,7 +996,7 @@ async function live(provider: ChatProvider) {
     assert(
       mentions(a.keywords, /horse|equestrian|riding|pony/i) || a.categories?.includes('horses')
     );
-    console.log(`${provider} horses:`, JSON.stringify(a), first.text.slice(0, 300));
+    console.log(`OpenRouter horses:`, JSON.stringify(a), first.text.slice(0, 300));
 
     const after = await ask(
       [
@@ -1091,7 +1014,7 @@ async function live(provider: ChatProvider) {
     assert.deepEqual(b.near, a.near);
     assert.equal(b.dropoffBy, a.dropoffBy);
     assert.equal(b.pickupAtOrAfter, a.pickupAtOrAfter);
-    console.log(`${provider} week after:`, JSON.stringify(b));
+    console.log(`OpenRouter week after:`, JSON.stringify(b));
 
     // The modal's first example must find real pottery camps.
     const pottery = await ask(
@@ -1106,7 +1029,7 @@ async function live(provider: ChatProvider) {
     assert(mentions(p.keywords, /pottery|clay|ceramic/i));
     assert(pottery.evidence.searches[0].totalMatches >= 5, 'The pottery example finds camps.');
     console.log(
-      `${provider} pottery: ${pottery.evidence.searches[0].totalMatches} matches`,
+      `OpenRouter pottery: ${pottery.evidence.searches[0].totalMatches} matches`,
       JSON.stringify(p),
       pottery.text.slice(0, 300)
     );
@@ -1123,7 +1046,7 @@ async function live(provider: ChatProvider) {
       mentions(coding.keywords, /cod|program|computer|robot/i) ||
         coding.categories?.includes('stem')
     );
-    console.log(`${provider} coding:`, JSON.stringify(coding));
+    console.log(`OpenRouter coding:`, JSON.stringify(coding));
 
     const sibling = (
       await ask(
@@ -1136,7 +1059,7 @@ async function live(provider: ChatProvider) {
     assert(
       sibling.needs?.includes('extended_care') || mentions(sibling.keywords, /after|extended|care/i)
     );
-    console.log(`${provider} sibling:`, JSON.stringify(sibling));
+    console.log(`OpenRouter sibling:`, JSON.stringify(sibling));
 
     const twins = (
       await ask(
@@ -1157,7 +1080,7 @@ async function live(provider: ChatProvider) {
     assert.equal(twins.dates?.start, '2027-07-01');
     assert.equal(twins.dates?.end, '2027-07-31');
     assert(mentions(twins.keywords, /art/i) || twins.categories?.includes('arts'));
-    console.log(`${provider} twins:`, JSON.stringify(twins));
+    console.log(`OpenRouter twins:`, JSON.stringify(twins));
 
     const opening = (
       await ask(
@@ -1166,16 +1089,16 @@ async function live(provider: ChatProvider) {
       )
     ).requested;
     assert.equal(opening.registrationOpens?.to, '2027-01-14');
-    console.log(`${provider} registration:`, JSON.stringify(opening));
-  });
-  console.log(`${provider} live camps chat smoke checks passed.`);
+    console.log(`OpenRouter registration:`, JSON.stringify(opening));
+  }
+  console.log(`OpenRouter live camps chat smoke checks passed.`);
 }
 
 async function main() {
   const isLive = process.argv.includes('--live');
   await runCampSearchTests({ live: isLive });
   await offline();
-  if (isLive) await live(process.argv.includes('--openrouter') ? 'openrouter' : 'claude');
+  if (isLive) await live();
 }
 
 main()

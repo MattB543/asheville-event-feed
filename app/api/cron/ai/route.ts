@@ -17,7 +17,7 @@ import {
 import { recurringScore } from '@/lib/ai/recurringDetection';
 import { findSimilarEvents } from '@/lib/db/similaritySearch';
 import { env } from '@/lib/config/env';
-import { isClaudeEnabled } from '@/lib/ai/provider-clients';
+import { isOpenRouterEnabled } from '@/lib/ai/provider-clients';
 import { verifyAuthToken } from '@/lib/utils/auth';
 import { invalidateEventsCache } from '@/lib/cache/invalidation';
 import { startCronJob, completeCronJob, failCronJob } from '@/lib/cron/jobTracker';
@@ -84,7 +84,7 @@ function isWithinTop30QuietHours(date: Date): boolean {
 // Schedule: Every 6 hours at :10 (runs 10 minutes after the scrape job)
 //
 // Processing Flow:
-// 1. Combined Pass: Generate tags + summary in one Claude call
+// 1. Combined Pass: Generate tags + summary in one OpenRouter call
 // 2. Embeddings Pass: Generate Gemini embeddings for events with summaries
 // 3. Scoring Pass: Score events using similar events context (daily/weekly skip AI)
 // 4. Images Pass: Set default fallback images
@@ -94,11 +94,11 @@ export async function GET(request: Request) {
     return new NextResponse('Unauthorized', { status: 401 });
   }
 
-  if (!isClaudeEnabled()) {
+  if (!isOpenRouterEnabled()) {
     return NextResponse.json(
       {
         success: false,
-        error: 'Claude API not enabled (CLAUDE_API_KEY required)',
+        error: 'OpenRouter API not enabled (OPENROUTER_API_KEY required)',
       },
       { status: 400 }
     );
@@ -138,7 +138,7 @@ export async function GET(request: Request) {
     threeMonthsFromNow.setMonth(threeMonthsFromNow.getMonth() + 3);
 
     // ═══════════════════════════════════════════════════════════════
-    // 1. COMBINED PASS: Tags + Summary in one Claude call
+    // 1. COMBINED PASS: Tags + Summary in one OpenRouter call
     // ═══════════════════════════════════════════════════════════════
     console.log('[AI] Finding events needing tags or summaries (next 3 months)...');
     const eventsNeedingProcessing = await db
@@ -533,9 +533,9 @@ export async function GET(request: Request) {
         } catch (err) {
           stats.scoring.failed++;
           if (err instanceof ScoringUnavailableError) {
-            // Claude couldn't be reached. A fallback score is permanent, so these events stay
+            // OpenRouter couldn't be reached. A fallback score is permanent, so these events stay
             // unscored for the next run, and this run stops asking.
-            console.error(`[AI] Scoring stopped, Claude unavailable: ${err.message}`);
+            console.error(`[AI] Scoring stopped, OpenRouter unavailable: ${err.message}`);
             break;
           }
           const isContentFilter =

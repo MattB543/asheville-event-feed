@@ -19,7 +19,7 @@ import {
   TOP30_CATEGORY_SCORE,
   type RankedTop30Category,
 } from '@/lib/db/queries/events';
-import { claudeChatCompletion, parseJsonFromModel } from '@/lib/ai/provider-clients';
+import { chatCompletion, parseJsonFromModel } from '@/lib/ai/provider-clients';
 import {
   getEventOccurrences,
   mergeTop30CategoryEvents,
@@ -41,7 +41,7 @@ const RANKED = 50;
 // An answer with fewer than this share of the picks asked for is thrown away
 const MIN_RANKED_SHARE = 0.8;
 
-/** The shape of the reply; Claude holds its answer to it */
+/** Structured output schema for the ranked candidates. */
 const RANKING_SCHEMA = {
   type: 'object',
   properties: { ranking: { type: 'array', items: { type: 'integer' } } },
@@ -228,7 +228,7 @@ export async function rankTop30Category(
     })
   );
 
-  const response = await claudeChatCompletion(
+  const response = await chatCompletion(
     systemPrompt(category, count),
     `${entries.length} candidates:\n${lines.join('\n')}`,
     {
@@ -240,9 +240,8 @@ export async function rankTop30Category(
       maxRetries: 2,
     }
   );
-  if (!response) throw new Error('Claude API is not configured');
-  if (response.finishReason === 'max_tokens')
-    throw new Error(`${category}: the answer was cut off`);
+  if (!response) throw new Error('OpenRouter API is not configured');
+  if (response.finishReason === 'length') throw new Error(`${category}: the answer was cut off`);
 
   const parsed = parseJsonFromModel<{ ranking?: unknown }>(response.content, 'object');
   const numbers = Array.isArray(parsed?.ranking) ? parsed.ranking : [];

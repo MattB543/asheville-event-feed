@@ -22,7 +22,7 @@ until set up. Never say that nothing needs doing. Reply with the lines only.`;
 /** A PR's description, minus the attribution footer every one of them ends with */
 const description = (body: string) => body.replace(/\n*🤖 Generated with[^\n]*\s*$/u, '').trim();
 
-/** The few lines Slack gets for one merged PR, or null when Claude gives nothing usable */
+/** The few lines Slack gets for one merged PR, or null when OpenRouter gives nothing usable */
 export async function summarizePr(pr: MergedPr): Promise<string | null> {
   return askForBullets(
     SYSTEM,

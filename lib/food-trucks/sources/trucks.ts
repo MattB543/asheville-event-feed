@@ -53,7 +53,7 @@ const fromPage =
   async ({ today, signal }, pageUrl) =>
     parse(await fetchText(url ?? pageUrl, signal), today, pageUrl);
 
-/** Claude reads the page's text */
+/** OpenRouter reads the page's text */
 const fromText =
   (extract: (html: string) => string): Read =>
   async (range, pageUrl, truckName) => {
@@ -61,7 +61,7 @@ const fromText =
     return readSchedule({ truckName, text }, range);
   };
 
-/** Claude reads the page's pictures */
+/** OpenRouter reads the page's pictures */
 const fromImages =
   (find: (html: string, pageUrl: string, today: string) => string[]): Read =>
   async (range, pageUrl, truckName) => {

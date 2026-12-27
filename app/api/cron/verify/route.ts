@@ -84,7 +84,7 @@ export async function GET(request: Request) {
 
     // Check if verification is enabled
     if (!isVerificationEnabled()) {
-      const message = 'Verification not enabled - check CLAUDE_API_KEY';
+      const message = 'Verification not enabled - check OPENROUTER_API_KEY';
       console.warn(`[Verify] ${message}`);
       await completeCronJob(runId, { skipped: true, reason: message });
       return NextResponse.json({ success: true, skipped: true, reason: message });

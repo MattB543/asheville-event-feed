@@ -3,7 +3,7 @@ import { GET as scrapeCron } from '../app/api/cron/scrape/route';
 import { GET as cleanupCron } from '../app/api/cron/cleanup/route';
 import { GET as dedupCron } from '../app/api/cron/dedup/route';
 import { GET as aiCron } from '../app/api/cron/ai/route';
-import { isClaudeEnabled } from '../lib/ai/provider-clients';
+import { isOpenRouterEnabled } from '../lib/ai/provider-clients';
 import { scrapeLittleAnimals } from '../lib/scrapers/littleanimals';
 import { db } from '../lib/db';
 import { events } from '../lib/db/schema';
@@ -172,10 +172,12 @@ async function main() {
     throw new Error('Dedup step failed. Aborting.');
   }
 
-  // A fresh local setup has no Claude keys; the AI route answers 400 then, so skip
+  // A fresh local setup has no OpenRouter keys; the AI route answers 400 then, so skip
   // it the way dedup skips itself rather than failing a scrape that worked
-  if (!isClaudeEnabled()) {
-    console.log('[Runner] ai skipped: Claude API not configured (no tags, summaries or scores)');
+  if (!isOpenRouterEnabled()) {
+    console.log(
+      '[Runner] ai skipped: OpenRouter API not configured (no tags, summaries or scores)'
+    );
   } else {
     const aiResult = await runRouteStep('ai', '/api/cron/ai', aiCron);
     results.push(aiResult);

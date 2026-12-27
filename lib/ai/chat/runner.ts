@@ -14,7 +14,7 @@ export interface ChatModel {
   stream: (messages: ChatCompletionMessageParam[]) => Promise<AsyncIterable<string>>;
 }
 
-/** Provider-agnostic tool loop; neither provider can bypass validated database tools. */
+/** Run all searches through validated database tools. */
 export async function runEventChat(options: {
   messages: ChatMessage[];
   filters: ChatFilters;

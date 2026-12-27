@@ -44,7 +44,7 @@ const response = (text = ''): ResponsesResult => ({
   usage: { inputTokens: 10, cachedInputTokens: 5, outputTokens: 2, reasoningTokens: 1 },
   status: 'completed',
   ms: 100,
-  model: 'claude',
+  model: 'deepseek/deepseek-v4.1-flash-1214',
 });
 const run = (value: ProviderExtraction): ExtractionRun => ({
   extraction: value,

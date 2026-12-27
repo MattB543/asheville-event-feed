@@ -1,5 +1,5 @@
 import type { NextRequest } from 'next/server';
-import { isClaudeEnabled } from '@/lib/ai/provider-clients';
+import { isOpenRouterEnabled } from '@/lib/ai/provider-clients';
 import { createChatModel } from '@/lib/ai/chat/model';
 import { directoryContext } from '@/lib/camps/chat/context';
 import { buildCampChatPrompt } from '@/lib/camps/chat/prompt';
@@ -43,8 +43,7 @@ export async function POST(request: NextRequest) {
   if (isRateLimited(`camps-chat-hour:${ip}`, 60, 60 * 60 * 1000)) {
     return Response.json({ error: 'Please try again later.' }, { status: 429 });
   }
-  const claudeEnabled = isClaudeEnabled();
-  if (!claudeEnabled && !process.env.OPENROUTER_API_KEY) {
+  if (!isOpenRouterEnabled()) {
     return Response.json({ error: 'Chat feature is not configured' }, { status: 503 });
   }
   const text = await readBody(request);
@@ -58,7 +57,7 @@ export async function POST(request: NextRequest) {
   const body = parseCampChatRequest(value);
   if (!body) return Response.json({ error: 'Invalid request body' }, { status: 400 });
 
-  // One clock for the prompt, every search and the fallback.
+  // One clock for the prompt, every search and any retry.
   const now = new Date();
   const systemPrompt = buildCampChatPrompt({
     now,
@@ -66,19 +65,16 @@ export async function POST(request: NextRequest) {
     lastSearch: body.lastSearch,
   });
   const stream = campChatStream({
-    providers: claudeEnabled
-      ? ['claude', ...(process.env.OPENROUTER_API_KEY ? (['openrouter'] as const) : [])]
-      : ['openrouter'],
     requestSignal: request.signal,
-    attempt: (provider, signal, callbacks) =>
+    attempt: (signal, callbacks) =>
       runCampChat({
         messages: body.messages,
         systemPrompt,
-        model: createChatModel(provider, signal, {
+        model: createChatModel(signal, {
           tools: CAMP_CHAT_TOOLS,
           title: 'AVL GO Camp Finder',
         }),
-        // A fresh session each attempt: a failed provider's searches never reach the cards.
+        // A fresh session each attempt: a failed attempt's searches never reach the cards.
         session: createCampToolSession({ now, previousSearch: body.lastSearch }),
         signal,
         ...callbacks,

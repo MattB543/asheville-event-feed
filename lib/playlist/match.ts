@@ -1,8 +1,4 @@
-import {
-  claudeChatCompletion,
-  isClaudeEnabled,
-  parseJsonFromModel,
-} from '@/lib/ai/provider-clients';
+import { chatCompletion, isOpenRouterEnabled, parseJsonFromModel } from '@/lib/ai/provider-clients';
 import { normalizeName } from '@/lib/utils/venueName';
 import { getTrack, searchTracks, type SpotifyArtist, type SpotifyTrack } from './spotify';
 
@@ -63,13 +59,13 @@ Return ONLY a JSON object {"results": [...]} with one entry per input, in the sa
 
 /** Whether the playlist's AI calls can run */
 export function isClassifierEnabled(): boolean {
-  return isClaudeEnabled();
+  return isOpenRouterEnabled();
 }
 
 /** One AI call answered in JSON */
 export async function playlistAiText(system: string, user: string): Promise<string> {
   // One batched call for every title, so it gets longer than the default per try
-  const reply = await claudeChatCompletion(system, user, {
+  const reply = await chatCompletion(system, user, {
     jsonMode: true,
     effort: 'low',
     timeoutMs: 120_000,

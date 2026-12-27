@@ -9,7 +9,7 @@ const embed = vi.fn((): Promise<number[] | null> => Promise.resolve(null));
 
 vi.mock('@/lib/ai/provider-clients', async (original) => ({
   ...(await original<object>()),
-  isClaudeEnabled: () => true,
+  isOpenRouterEnabled: () => true,
 }));
 vi.mock('@/lib/ai/tagAndSummarize', async (original) => ({
   ...(await original<object>()),

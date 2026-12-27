@@ -15,7 +15,7 @@ import { events } from '@/lib/db/schema';
 import { redoSummary } from '@/lib/db/redoSummary';
 import type { EditedFields } from '@/lib/events/edits';
 import { DEAD_STALE_HOURS, DEAD_STATUSES, isOverDeadCap } from '@/lib/utils/deadLinks';
-import { claudeChatCompletion, isClaudeEnabled, parseJsonFromModel } from './provider-clients';
+import { chatCompletion, isOpenRouterEnabled, parseJsonFromModel } from './provider-clients';
 
 /**
  * Sources that have useful external event URLs worth verifying.
@@ -213,10 +213,10 @@ class JinaRateLimitError extends Error {}
 
 /**
  * Check if event verification is available. Jina needs no key (see
- * fetchPageContent), so only Claude has to be configured.
+ * fetchPageContent), so only OpenRouter has to be configured.
  */
 export function isVerificationEnabled(): boolean {
-  return isClaudeEnabled();
+  return isOpenRouterEnabled();
 }
 
 /** Set once Jina refuses JINA_API_KEY, so later fetches go keyless without a wasted request. */
@@ -374,8 +374,8 @@ export async function verifyEventWithAI(
     confidence: 0,
   };
 
-  if (!isClaudeEnabled()) {
-    result.error = 'Claude API not configured';
+  if (!isOpenRouterEnabled()) {
+    result.error = 'OpenRouter API not configured';
     return result;
   }
 
@@ -424,7 +424,7 @@ Analyze the page content and determine if this event is still active and accurat
 
   const aiStart = Date.now();
   try {
-    const aiResponse = await claudeChatCompletion(SYSTEM_PROMPT, userPrompt, {
+    const aiResponse = await chatCompletion(SYSTEM_PROMPT, userPrompt, {
       maxTokens: 10000, // The cap counts thinking too
       jsonMode: true,
       // A wrong verdict hides an event or marks it dead

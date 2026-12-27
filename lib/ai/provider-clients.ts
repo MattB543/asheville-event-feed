@@ -1,7 +1,11 @@
-import Anthropic, { AnthropicError } from '@anthropic-ai/sdk';
+import OpenAI, { OpenAIError } from 'openai';
+import type { ChatCompletionContentPart } from 'openai/resources/chat/completions';
+import { SITE_URL } from '../seo/site';
 import { GoogleGenerativeAI, type GenerativeModel } from '@google/generative-ai';
 import { env, isAIEnabled as checkAIEnabled } from '../config/env';
 import { withRetry } from '../utils/retry';
+
+export { isOpenRouterEnabled } from '../config/env';
 
 // ============================================================================
 // JSON PARSING UTILITIES
@@ -116,7 +120,7 @@ export function getModel(): GenerativeModel | null {
 /**
  * Lazily get or create the vision model used for image understanding.
  *
- * Kept separate from `getModel()` so the tagging/summarization path stays on
+ * Kept separate from `getModel()` so the résumé parser stays on
  * gemini-2.5-flash while vision work runs on a newer model. Overridable via
  * `GEMINI_VISION_MODEL` so a bad model id is an env fix, not a deploy.
  * Returns null when no API key is configured - callers must handle it.
@@ -167,42 +171,18 @@ export function isAIEnabled(): boolean {
 }
 
 // ============================================================================
-// CLAUDE (ANTHROPIC) CLIENT
+// OPENROUTER CLIENT
 // ============================================================================
 
-/** Every text call on the site uses this model unless CLAUDE_MODEL names another. */
-export const DEFAULT_CLAUDE_MODEL = 'claude-sonnet-5-5';
-
-export type ClaudeEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-
-/**
- * Sent with every request: when Claude declines one for policy reasons, Anthropic reruns it on
- * the model it recommends for that case, inside the same call. A model with no such fallback
- * just runs alone.
- */
-export const CLAUDE_REFUSAL_FALLBACK = {
-  betas: ['server-side-fallback-2026-07-01'],
-  fallbacks: 'default',
-} satisfies Pick<Anthropic.Beta.MessageCreateParams, 'betas' | 'fallbacks'>;
-
-let claudeClient: Anthropic | null = null;
-
-function getClaudeApiKey(): string | undefined {
-  return process.env.CLAUDE_API_KEY || process.env.ANTHROPIC_API_KEY;
-}
-
-/** Whether the Claude API key is set (CLAUDE_API_KEY, or ANTHROPIC_API_KEY). */
-export function isClaudeEnabled(): boolean {
-  return !!getClaudeApiKey();
-}
+export const OPENROUTER_MODEL = 'deepseek/deepseek-v4.1-flash-1214';
+export type ModelEffort = 'low' | 'medium' | 'high';
 
 const HALF_PAIR = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
 
 /**
  * A JSON request body with every half of a surrogate pair replaced by U+FFFD.
- * `text.slice(0, 500)` that cuts an emoji in two leaves one half behind, and Claude
- * answers such a request with 400 "The request body is not valid JSON" (Azure took
- * it). JSON.stringify writes a lone half as a \udXXX escape and a whole pair as the
+ * A text slice can cut an emoji in two. JSON.stringify writes a lone half
+ * as a \udXXX escape and a whole pair as the
  * characters themselves, so a body without that escape is returned as it came.
  */
 export function wellFormedJsonBody(body: string): string {
@@ -218,16 +198,15 @@ export function wellFormedJsonBody(body: string): string {
   }
 }
 
-/**
- * The shared client, or null without a key. Retries are the caller's: the SDK's are
- * off. Every request body goes through wellFormedJsonBody.
- */
-export function getClaudeClient(): Anthropic | null {
-  if (claudeClient) return claudeClient;
-  const apiKey = getClaudeApiKey();
+/** Never let the OpenAI SDK fall back to an unrelated OPENAI_API_KEY. */
+export function getOpenRouterClient(): OpenAI | null {
+  const apiKey = env.OPENROUTER_API_KEY;
   if (!apiKey) return null;
-  claudeClient = new Anthropic({
+  return new OpenAI({
     apiKey,
+    baseURL: 'https://openrouter.ai/api/v1',
+    defaultHeaders: { 'HTTP-Referer': SITE_URL, 'X-Title': 'AVL GO' },
+    // Callers have their own retry budgets and deadlines.
     maxRetries: 0,
     fetch: (input, init) =>
       fetch(
@@ -235,22 +214,16 @@ export function getClaudeClient(): Anthropic | null {
         typeof init?.body === 'string' ? { ...init, body: wellFormedJsonBody(init.body) } : init
       ),
   });
-  return claudeClient;
 }
 
-export function getClaudeModel(): string {
-  return process.env.CLAUDE_MODEL || DEFAULT_CLAUDE_MODEL;
-}
-
-/** Default cap on thinking plus the answer: thinking can't be turned off and counts toward it. */
 const DEFAULT_MAX_TOKENS = 16000;
 
 /** Default per-attempt deadline. The SDK's own default is 10 minutes, which
  *  can swallow an entire cron budget on a single hung call. */
-export const DEFAULT_CLAUDE_TIMEOUT_MS = 90_000;
+export const DEFAULT_MODEL_TIMEOUT_MS = 90_000;
 
 /** A reply that didn't finish inside its deadline. */
-export class ClaudeTimeoutError extends Error {}
+export class ModelTimeoutError extends Error {}
 
 /**
  * Whether a failed call says nothing about what was sent: the key, the bill,
@@ -258,20 +231,18 @@ export class ClaudeTimeoutError extends Error {}
  * a permanent verdict on failure (a fallback score) use it to hold off.
  */
 export function isModelUnavailableError(error: unknown): boolean {
-  if (error instanceof ClaudeTimeoutError) return true;
-  if (!(error instanceof AnthropicError)) return false;
+  if (error instanceof ModelTimeoutError) return true;
+  if (!(error instanceof OpenAIError)) return false;
   const status = getErrorStatusCode(error);
   // 400, 413 and 422 are about the request itself
   return status !== 400 && status !== 413 && status !== 422;
 }
 
 /**
- * Runs a streamed request under a deadline for the whole reply. The SDK's own
- * `timeout` only covers the wait for the response headers; once a stream has
- * opened it can run on for as long as it sends something every 5 minutes.
+ * Enforce a deadline through the entire response body, even after headers arrive.
  * `outer` is the caller's own signal: its abort passes through untouched.
  */
-export async function withClaudeDeadline<T>(
+export async function withModelDeadline<T>(
   ms: number,
   run: (signal: AbortSignal) => Promise<T>,
   outer?: AbortSignal
@@ -281,7 +252,7 @@ export async function withClaudeDeadline<T>(
     return await run(outer ? AbortSignal.any([outer, deadline]) : deadline);
   } catch (error) {
     if (deadline.aborted && !outer?.aborted) {
-      throw new ClaudeTimeoutError(`Claude request timed out after ${Math.round(ms / 1000)}s`);
+      throw new ModelTimeoutError(`OpenRouter request timed out after ${Math.round(ms / 1000)}s`);
     }
     throw error;
   }
@@ -310,203 +281,159 @@ export function shouldRetryModelError(error: unknown): boolean {
   return status === 408 || status === 409 || status === 429 || status >= 500;
 }
 
-export interface ClaudeChatCompletionOptions {
-  /** max_tokens, thinking included (default: 16000) */
+export interface ChatCompletionOptions {
   maxTokens?: number;
-  /** Ask for one JSON object and nothing else */
+  /** Ask for one JSON object and nothing else. */
   jsonMode?: boolean;
-  /**
-   * A JSON schema the reply must match (Claude's structured outputs), for a
-   * reply that has to parse every time. Every object in it needs
-   * `additionalProperties: false` and all its properties `required`.
-   */
+  /** A strict structured output schema takes precedence over JSON mode. */
   jsonSchema?: Record<string, unknown>;
-  /** Total attempts, including the first and a re-ask for a JSON reply that didn't parse (default: 3) */
+  /** Total attempts, including the first and one retry for invalid JSON. */
   maxRetries?: number;
-  /** Per-attempt deadline in ms (default: 90s) */
   timeoutMs?: number;
-  /** Model to call (default: CLAUDE_MODEL, else claude-sonnet-5-5) */
-  model?: string;
-  /**
-   * How hard the model thinks (default: low, Anthropic's starting point for
-   * classification and extraction). Calls that remove or rank rows pass medium.
-   */
-  effort?: ClaudeEffort;
-  /** The caller's own: once aborted, the call stops and isn't retried */
+  effort?: ModelEffort;
   signal?: AbortSignal;
 }
 
-export interface ClaudeChatCompletionResult {
+export interface ChatCompletionResult {
   content: string;
-  /** Claude's stop_reason: 'end_turn' | 'max_tokens' | 'refusal' | ... - lets
-   *  callers tell a truncated or declined response apart from a parse failure. */
   finishReason: string | null;
-  usage: {
-    /** Every prompt token, whether read from the cache or not */
-    inputTokens: number;
-    /** Thinking included */
-    outputTokens: number;
-    totalTokens: number;
-  };
+  usage: { inputTokens: number; outputTokens: number; totalTokens: number };
 }
 
-/** Claude has no JSON mode without a schema; its prompts already describe the object. */
-const JSON_ONLY = 'Respond with one JSON object and nothing else: no prose, no code fences.';
-
-/** The reply's text. Thinking blocks come first and are skipped. */
-export function claudeText(message: Pick<Anthropic.Beta.BetaMessage, 'content'>): string {
-  return message.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
+/** Some routes accept structured output settings but omit the schema during tool use. */
+export function jsonInstructions(prompt: string, schema?: Record<string, unknown>): string {
+  const shape = schema
+    ? ` Match this JSON Schema exactly, including nullable fields.\n${JSON.stringify(schema)}`
+    : '';
+  return `${prompt}\n\nReturn only one JSON object, without code fences or citation markers.${shape}`;
 }
 
-function claudeUsage(usages: Anthropic.Beta.BetaUsage[]): ClaudeChatCompletionResult['usage'] {
-  let inputTokens = 0;
-  let outputTokens = 0;
-  for (const usage of usages) {
-    inputTokens +=
-      usage.input_tokens +
-      (usage.cache_creation_input_tokens ?? 0) +
-      (usage.cache_read_input_tokens ?? 0);
-    outputTokens += usage.output_tokens;
-  }
-  return { inputTokens, outputTokens, totalTokens: inputTokens + outputTokens };
+/** OpenRouter can send an error in a 200 response if a provider fails after headers. */
+export function checkRouterError(reply: unknown): void {
+  if (!reply || typeof reply !== 'object' || !('error' in reply) || !reply.error) return;
+  const error = reply.error as { code?: unknown; message?: string };
+  const status = Number(error.code);
+  throw new OpenAI.APIError(
+    status >= 400 && status < 600 ? status : 502,
+    error,
+    error.message ?? 'OpenRouter request failed',
+    undefined
+  );
 }
 
-/** A finished reply that was meant to be JSON and doesn't parse: worth asking for once more. */
 class UnparsedJsonReply extends Error {
-  constructor(readonly reply: Anthropic.Beta.BetaMessage) {
-    super('Claude reply was not valid JSON');
+  constructor(readonly result: ChatCompletionResult) {
+    super('OpenRouter reply was not valid JSON');
   }
 }
 
-/**
- * One system prompt and one user message to Claude.
- *
- * Retries throttling/5xx with backoff and enforces its own deadline on each
- * attempt; SDK-level retries are disabled so the two don't multiply. The system prompt
- * is marked for caching: a cron sends the same one for every event, and a
- * cached read costs a twentieth of a fresh one. Streamed, so a large maxTokens
- * can't trip the SDK's limit on non-streaming requests.
- */
-export async function claudeChatCompletion(
+export async function chatCompletion(
   systemPrompt: string,
-  userContent: string | Anthropic.Beta.BetaContentBlockParam[],
-  options?: ClaudeChatCompletionOptions
-): Promise<ClaudeChatCompletionResult | null> {
-  const client = getClaudeClient();
-  if (!client) {
-    console.warn('[Claude] Client not configured');
-    return null;
-  }
+  userContent: string | ChatCompletionContentPart[],
+  options: ChatCompletionOptions = {}
+): Promise<ChatCompletionResult | null> {
+  const client = getOpenRouterClient();
+  if (!client) return null;
 
-  const timeoutMs = options?.timeoutMs ?? DEFAULT_CLAUDE_TIMEOUT_MS;
-  const askOnce = () =>
-    withClaudeDeadline(
-      timeoutMs,
+  const timeout = options.timeoutMs ?? DEFAULT_MODEL_TIMEOUT_MS;
+  const usage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
+  let invalidReplies = 0;
+  const ask = async (): Promise<ChatCompletionResult> => {
+    const reply = await withModelDeadline(
+      timeout,
       (signal) =>
-        client.beta.messages
-          .stream(
-            {
-              model: options?.model ?? getClaudeModel(),
-              max_tokens: options?.maxTokens ?? DEFAULT_MAX_TOKENS,
-              system: [
-                {
-                  type: 'text',
-                  text: options?.jsonMode ? `${systemPrompt}\n\n${JSON_ONLY}` : systemPrompt,
-                  cache_control: { type: 'ephemeral' },
-                },
-              ],
-              messages: [{ role: 'user', content: userContent }],
-              output_config: {
-                effort: options?.effort ?? 'low',
-                ...(options?.jsonSchema
-                  ? { format: { type: 'json_schema', schema: options.jsonSchema } }
-                  : {}),
+        client.chat.completions.create(
+          {
+            model: OPENROUTER_MODEL,
+            messages: [
+              {
+                role: 'system',
+                content:
+                  options.jsonMode || options.jsonSchema
+                    ? jsonInstructions(systemPrompt, options.jsonSchema)
+                    : systemPrompt,
               },
-              ...CLAUDE_REFUSAL_FALLBACK,
-            },
-            { signal, timeout: timeoutMs }
-          )
-          .finalMessage(),
-      options?.signal
+              { role: 'user', content: userContent },
+            ],
+            max_tokens: options.maxTokens ?? DEFAULT_MAX_TOKENS,
+            reasoning_effort: options.effort ?? 'low',
+            response_format: options.jsonSchema
+              ? {
+                  type: 'json_schema',
+                  json_schema: { name: 'result', strict: true, schema: options.jsonSchema },
+                }
+              : options.jsonMode
+                ? { type: 'json_object' }
+                : undefined,
+          },
+          { signal, timeout }
+        ),
+      options.signal
     );
+    checkRouterError(reply);
+    const choice = reply.choices?.[0];
+    checkRouterError(choice);
+    if (
+      !choice?.message ||
+      !choice.finish_reason ||
+      !['stop', 'content_filter', 'length'].includes(choice.finish_reason)
+    ) {
+      throw new OpenAIError('OpenRouter returned no completed choice');
+    }
+    usage.inputTokens += reply.usage?.prompt_tokens ?? 0;
+    usage.outputTokens += reply.usage?.completion_tokens ?? 0;
+    usage.totalTokens = usage.inputTokens + usage.outputTokens;
+    if (process.env.OPENROUTER_LOG_USAGE) console.log('[OpenRouter usage]', reply.usage);
 
-  // Nothing constrains the reply to JSON the way Azure's JSON mode did, and the
-  // model does on occasion mistype it (a stray quote in a long list). Such a reply
-  // is asked for once more, as one of the call's attempts; if that was the last
-  // attempt, or the second reply is no better, the caller gets the reply as it is.
-  const unparsed: Anthropic.Beta.BetaMessage[] = [];
-  let message: Anthropic.Beta.BetaMessage;
+    const finishReason = choice.message.refusal ? 'content_filter' : choice.finish_reason;
+    const content = finishReason === 'content_filter' ? '' : (choice.message.content ?? '');
+    const result = { content, finishReason, usage };
+    if (
+      (options.jsonMode || options.jsonSchema) &&
+      finishReason === 'stop' &&
+      parseJsonFromModel(content, 'object') === null
+    ) {
+      invalidReplies++;
+      throw new UnparsedJsonReply(result);
+    }
+    return result;
+  };
+
   try {
-    message = await withRetry(
-      async () => {
-        const reply = await askOnce();
-        if (
-          options?.jsonMode &&
-          reply.stop_reason === 'end_turn' &&
-          // 'object': a broken reply can still hold a whole array or string somewhere inside
-          parseJsonFromModel(claudeText(reply), 'object') === null
-        ) {
-          unparsed.push(reply);
-          throw new UnparsedJsonReply(reply);
-        }
-        return reply;
-      },
-      {
-        maxRetries: options?.maxRetries ?? 3,
-        baseDelay: 2000,
-        maxDelay: 20000,
-        shouldRetry: (error) =>
-          !options?.signal?.aborted &&
-          (error instanceof UnparsedJsonReply
-            ? unparsed.length === 1
-            : shouldRetryModelError(error)),
-      }
-    );
-  } catch (error) {
-    if (!(error instanceof UnparsedJsonReply)) throw error;
-    message = error.reply;
-  }
-  const usages = [...new Set([...unparsed, message])].map((reply) => reply.usage);
-
-  // CLAUDE_LOG_USAGE=1 prints each call's tokens, for working out what a job costs
-  if (process.env.CLAUDE_LOG_USAGE) console.log('[Claude usage]', JSON.stringify(usages));
-
-  const content = claudeText(message);
-  if (!content) {
-    console.warn('[Claude] Empty response:', {
-      stopReason: message.stop_reason,
-      stopDetails: message.stop_details,
-      outputTokens: message.usage.output_tokens,
+    return await withRetry(ask, {
+      maxRetries: options.maxRetries ?? 3,
+      baseDelay: 2000,
+      maxDelay: 20000,
+      shouldRetry: (error) =>
+        !options.signal?.aborted &&
+        (error instanceof UnparsedJsonReply ? invalidReplies === 1 : shouldRetryModelError(error)),
     });
+  } catch (error) {
+    if (error instanceof UnparsedJsonReply) return error.result;
+    throw error;
   }
-
-  return { content, finishReason: message.stop_reason, usage: claudeUsage(usages) };
 }
 
-const CLAUDE_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'] as const;
-type ClaudeImageType = (typeof CLAUDE_IMAGE_TYPES)[number];
+export function imagePart(url: string): ChatCompletionContentPart {
+  const match = /^data:([^;]+);base64,./.exec(url);
+  if (!match || !['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(match[1])) {
+    throw new Error(`Unsupported image type: ${match?.[1] ?? 'unknown'}`);
+  }
+  return { type: 'image_url', image_url: { url } };
+}
 
-/**
- * A text prompt with images (base64 data URLs) to Claude.
- * Returns the response content and token usage.
- */
-export async function claudeVisionChatCompletion(
+export function visionChatCompletion(
   systemPrompt: string,
   textPrompt: string,
   imageDataUrls: string[],
   options?: { maxTokens?: number }
-): Promise<Pick<ClaudeChatCompletionResult, 'content' | 'usage'> | null> {
-  const images = imageDataUrls.map((url): Anthropic.Beta.BetaImageBlockParam => {
-    const match = /^data:([^;]+);base64,([\s\S]+)$/.exec(url);
-    const mediaType = CLAUDE_IMAGE_TYPES.find((type) => type === match?.[1]);
-    if (!match || !mediaType) throw new Error(`Unsupported image type: ${match?.[1] ?? 'unknown'}`);
-    return {
-      type: 'image',
-      source: { type: 'base64', media_type: mediaType satisfies ClaudeImageType, data: match[2] },
-    };
-  });
-  return claudeChatCompletion(systemPrompt, [...images, { type: 'text', text: textPrompt }], {
-    maxTokens: options?.maxTokens,
-    timeoutMs: 180_000,
-  });
+): Promise<ChatCompletionResult | null> {
+  return chatCompletion(
+    systemPrompt,
+    [...imageDataUrls.map(imagePart), { type: 'text', text: textPrompt }],
+    {
+      maxTokens: options?.maxTokens,
+      timeoutMs: 180_000,
+    }
+  );
 }

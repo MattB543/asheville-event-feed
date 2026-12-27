@@ -81,7 +81,7 @@ describe('readSchedule', () => {
     expect(found.map(({ placeName }) => placeName)).toEqual(stops.map(({ place }) => place));
   });
 
-  it('names a place the same whether or not Claude copies the words in brackets', async () => {
+  it('names a place the same whether or not OpenRouter copies the words in brackets', async () => {
     const page = 'HOME BASE (Across from Waynesville Tire)\nThursday 12/24/26';
     for (const place of ['Home Base', 'Home Base (Across from Waynesville Tire)']) {
       await expect(

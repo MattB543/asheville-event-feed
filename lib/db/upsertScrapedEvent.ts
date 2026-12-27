@@ -50,6 +50,8 @@ export async function upsertScrapedEvent(event: ScrapedEvent): Promise<{ inserte
       title: event.title,
       description,
       startDate: event.startDate,
+      recurringType: event.recurringType ?? null,
+      recurringEndDate: event.recurringType ? (event.recurringEndDate ?? null) : null,
       location: event.location,
       zip: event.zip,
       organizer: event.organizer,
@@ -73,9 +75,11 @@ export async function upsertScrapedEvent(event: ScrapedEvent): Promise<{ inserte
         // shorter text
         description: sql`CASE WHEN ${newEvent} OR ${firstDescription} OR length(coalesce(${description}::text, '')) > length(coalesce(${events.description}, '')) THEN ${description}::text ELSE ${events.description} END`,
         startDate: event.startDate,
+        recurringType: event.recurringType ?? null,
+        recurringEndDate: event.recurringType ? (event.recurringEndDate ?? null) : null,
         // Moves with startDate, so a placeholder time never reads as a real one (or
         // the reverse). Many scrapers never set it; their undefined keeps the row's value.
-        timeUnknown: sql`COALESCE(${event.timeUnknown ?? null}::boolean, ${events.timeUnknown})`,
+        timeUnknown: sql`COALESCE(${event.timeUnknown ?? null}::boolean, CASE WHEN ${newEvent} THEN false ELSE ${events.timeUnknown} END)`,
         location: unlessEdited(
           'location',
           events.location,

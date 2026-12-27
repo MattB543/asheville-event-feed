@@ -123,12 +123,6 @@ function buildQueryParams(filters: EventFilters, cursor?: string): URLSearchPara
   if (filters.selectedZips.length > 0) {
     params.set('zips', filters.selectedZips.join(','));
   }
-  if (filters.blockedHosts.length > 0) {
-    params.set('blockedHosts', filters.blockedHosts.join(','));
-  }
-  if (filters.blockedKeywords.length > 0) {
-    params.set('blockedKeywords', filters.blockedKeywords.join(','));
-  }
   if (filters.showDailyEvents) {
     params.set('showDailyEvents', 'true');
   }
@@ -164,13 +158,19 @@ async function fetchEvents(filters: EventFilters, cursor?: string): Promise<Even
     );
   }
 
-  // Use POST for complex filters (hidden fingerprints)
-  if (filters.hiddenFingerprints.length > 0) {
+  // Preserve commas within a single organizer or keyword.
+  if (
+    filters.hiddenFingerprints.length ||
+    filters.blockedHosts.length ||
+    filters.blockedKeywords.length
+  ) {
     const response = await fetch(`/api/events?${params.toString()}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         hiddenFingerprints: filters.hiddenFingerprints,
+        blockedHosts: filters.blockedHosts,
+        blockedKeywords: filters.blockedKeywords,
       }),
     });
 

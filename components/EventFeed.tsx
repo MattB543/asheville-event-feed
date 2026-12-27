@@ -282,6 +282,8 @@ interface UrlFilters {
   tagsInclude?: string[];
   tagsExclude?: string[];
   selectedLocations?: string[];
+  selectedZips?: string[];
+  showDailyEvents?: boolean;
 }
 
 function getInitialFiltersFromUrl(): {
@@ -303,6 +305,9 @@ function getInitialFiltersFromUrl(): {
     params.has('tagsInclude') ||
     params.has('tagsExclude') ||
     params.has('locations') ||
+    params.has('zips') ||
+    params.has('showDailyEvents') ||
+    params.has('days') ||
     params.has('dateStart');
 
   if (!hasFilters) {
@@ -333,6 +338,7 @@ function getInitialFiltersFromUrl(): {
         .map(Number)
         .filter((n) => !isNaN(n) && n >= 0 && n <= 6) || [];
     filters.selectedDays = days;
+    if (!filters.dateFilter && days.length) filters.dateFilter = 'dayOfWeek';
   }
 
   // Times
@@ -387,6 +393,13 @@ function getInitialFiltersFromUrl(): {
     filters.selectedLocations = params.get('locations')?.split(',').filter(Boolean) || [];
   }
 
+  if (params.has('zips'))
+    filters.selectedZips = params
+      .get('zips')!
+      .split(',')
+      .filter((z) => /^\d{5}$/.test(z));
+  const daily = params.get('showDailyEvents');
+  if (daily === 'true' || daily === 'false') filters.showDailyEvents = daily === 'true';
   return { filters, hasFilters: true };
 }
 
@@ -565,12 +578,12 @@ export default function EventFeed({
   const [selectedLocations, setSelectedLocations] = useState<string[]>(
     () => urlFilters.selectedLocations ?? getStorageItem('selectedLocations', [])
   );
-  const [selectedZips, setSelectedZips] = useState<string[]>(() =>
-    getStorageItem('selectedZips', [])
+  const [selectedZips, setSelectedZips] = useState<string[]>(
+    () => urlFilters.selectedZips ?? getStorageItem('selectedZips', [])
   );
   // Daily events filter - default to hiding daily events
-  const [showDailyEvents, setShowDailyEvents] = useState<boolean>(() =>
-    getStorageItem('showDailyEvents', false)
+  const [showDailyEvents, setShowDailyEvents] = useState<boolean>(
+    () => urlFilters.showDailyEvents ?? getStorageItem('showDailyEvents', false)
   );
 
   // Track which date groups show all events (session only)
@@ -685,6 +698,8 @@ export default function EventFeed({
 
   const {
     events: apiEvents,
+    error: feedError,
+    refetch: retryFeed,
     metadata: queryMetadata,
     totalCount,
     hasMore,
@@ -850,7 +865,7 @@ export default function EventFeed({
         void fetchNextPage();
       }
     },
-    { enabled: hasMore && !isFetchingNextPage }
+    { enabled: hasMore && !isFetchingNextPage && !feedError }
   );
 
   // Show loading indicator when fetching
@@ -1682,12 +1697,12 @@ export default function EventFeed({
     if (tagFilters.exclude.length > 0) params.set('tagsExclude', tagFilters.exclude.join(','));
 
     // Client-side filters that need to be passed to export
-    if (blockedHosts.length > 0) params.set('blockedHosts', blockedHosts.join(','));
-    if (blockedKeywords.length > 0) params.set('blockedKeywords', blockedKeywords.join(','));
+    for (const host of blockedHosts) params.append('blockedHost', host);
+    for (const keyword of blockedKeywords) params.append('blockedKeyword', keyword);
     if (hiddenEvents.length > 0) params.set('hiddenEvents', JSON.stringify(hiddenEvents));
     if (selectedLocations.length > 0) params.set('locations', selectedLocations.join(','));
     if (selectedZips.length > 0) params.set('zips', selectedZips.join(','));
-    if (showDailyEvents) params.set('showDailyEvents', 'true');
+    params.set('showDailyEvents', String(showDailyEvents));
 
     const queryString = params.toString();
     return queryString ? `?${queryString}` : '';
@@ -2679,14 +2694,25 @@ export default function EventFeed({
           </div>
 
           {/* events, not filteredEvents: camps dropped above mean a new query is on its way */}
-          {events.length === 0 && !isFetching && (
+          {feedError && !isFetching && (
+            <div role="alert" className="py-8 text-center">
+              Couldn’t load {events.length ? 'more ' : ''}events.{' '}
+              <button
+                className="underline"
+                onClick={() => void (events.length && hasMore ? fetchNextPage() : retryFeed())}
+              >
+                Try again
+              </button>
+            </div>
+          )}
+          {events.length === 0 && !isFetching && !feedError && (
             <div className="text-center py-20 text-gray-500 dark:text-gray-400">
               No events found matching your criteria.
             </div>
           )}
 
           {/* Infinite scroll trigger + Show more button */}
-          {hasMore && (
+          {hasMore && !feedError && (
             <div ref={loadMoreRef} className="py-8 flex flex-col items-center justify-center gap-4">
               {isFetchingNextPage ? (
                 <div className="flex items-center gap-2 text-gray-500 dark:text-gray-400">

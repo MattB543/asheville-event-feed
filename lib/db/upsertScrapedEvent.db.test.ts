@@ -26,6 +26,17 @@ describe('saving a scraped event', () => {
     await db.execute(sql`TRUNCATE events CASCADE`);
   });
 
+  it('saves daily recurrence, refreshes the end date and clears it on a one-off', async () => {
+    const first = inDays(20),
+      last = inDays(30);
+    for (const recurringEndDate of [first, last]) {
+      await upsertScrapedEvent(scraped({ recurringType: 'daily', recurringEndDate }));
+      expect(await stored()).toMatchObject({ recurringType: 'daily', recurringEndDate });
+    }
+    await upsertScrapedEvent(scraped());
+    expect(await stored()).toMatchObject({ recurringType: null, recurringEndDate: null });
+  });
+
   it('inserts a new URL, then updates it on the next scrape', async () => {
     expect(await upsertScrapedEvent(scraped())).toEqual({ inserted: true });
     expect(await upsertScrapedEvent(scraped({ location: 'New Venue' }))).toEqual({

@@ -143,9 +143,15 @@ export async function GET(request: Request) {
 
     // Client-side filters
     const blockedHostsParam = searchParams.get('blockedHosts');
-    const blockedHosts = blockedHostsParam ? blockedHostsParam.split(',') : [];
+    const blockedHosts = [
+      ...searchParams.getAll('blockedHost'),
+      ...(blockedHostsParam?.split(',') ?? []),
+    ].filter(Boolean);
     const blockedKeywordsParam = searchParams.get('blockedKeywords');
-    const blockedKeywords = blockedKeywordsParam ? blockedKeywordsParam.split(',') : [];
+    const blockedKeywords = [
+      ...searchParams.getAll('blockedKeyword'),
+      ...(blockedKeywordsParam?.split(',') ?? []),
+    ].filter(Boolean);
     const hiddenEventsParam = searchParams.get('hiddenEvents');
     const hiddenEvents = parseHiddenEvents(hiddenEventsParam);
     const useDefaultFilters = searchParams.get('useDefaultFilters') !== 'false';

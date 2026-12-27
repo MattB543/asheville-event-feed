@@ -356,7 +356,7 @@ function formatEvent(event: StaticAgeEvent): ScrapedEvent | null {
     price: formatPrice(event.price, event.dayOfPrice),
     url,
     imageUrl: getImageUrl(event),
-    recurringType: event.isReoccurring ? 'daily' : undefined,
+    // isReoccurring gives no cadence. Only confirmed daily listings use the daily filter.
   };
 }
 

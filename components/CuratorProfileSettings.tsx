@@ -23,6 +23,8 @@ interface CuratorProfileSettingsProps {
 
 export default function CuratorProfileSettings({ email, avatarUrl }: CuratorProfileSettingsProps) {
   const [profile, setProfile] = useState<CuratorProfile | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reload, setReload] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -37,9 +39,15 @@ export default function CuratorProfileSettings({ email, avatarUrl }: CuratorProf
 
   // Fetch existing profile on mount
   useEffect(() => {
+    let active = true;
     void fetch('/api/curator/settings')
-      .then((res) => res.json())
+      .then((res) => {
+        if (!res.ok) throw new Error('Could not load profile');
+        return res.json();
+      })
       .then((data: { profile?: CuratorProfile }) => {
+        if (!active) return;
+        if (!data || !('profile' in data)) throw new Error('Missing profile');
         if (data.profile) {
           setProfile(data.profile);
           setDisplayName(data.profile.displayName);
@@ -54,13 +62,18 @@ export default function CuratorProfileSettings({ email, avatarUrl }: CuratorProf
         setIsLoading(false);
       })
       .catch((err: unknown) => {
+        if (!active) return;
         console.error('Failed to load profile:', err);
-        setDisplayName(email.split('@')[0]);
+        setLoadFailed(true);
         setIsLoading(false);
       });
-  }, [email]);
+    return () => {
+      active = false;
+    };
+  }, [email, reload]);
 
   const handleSave = async () => {
+    if (loadFailed || isLoading) return;
     setIsSaving(true);
     try {
       const trimmedTitle = title.trim();
@@ -100,6 +113,22 @@ export default function CuratorProfileSettings({ email, avatarUrl }: CuratorProf
     }
   };
 
+  if (loadFailed)
+    return (
+      <div role="alert" className="py-4">
+        Couldn’t load your curator profile.{' '}
+        <button
+          className="underline"
+          onClick={() => {
+            setIsLoading(true);
+            setLoadFailed(false);
+            setReload((x) => x + 1);
+          }}
+        >
+          Try again
+        </button>
+      </div>
+    );
   if (isLoading) {
     return (
       <div className="bg-white dark:bg-gray-900 rounded-xl shadow-lg border border-gray-200 dark:border-gray-800 p-6">

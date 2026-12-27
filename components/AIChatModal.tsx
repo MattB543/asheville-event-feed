@@ -62,7 +62,7 @@ function formatActiveFilters(filters: ActiveFilters): string {
       `Dates: ${filters.dateFilter === 'custom' ? `${filters.customDateRange.start || 'today'} through ${filters.customDateRange.end || 'all upcoming dates'}` : filters.dateFilter === 'dayOfWeek' ? 'selected weekdays' : filters.dateFilter}`
     );
   }
-  if (filters.selectedDays.length > 0)
+  if (filters.dateFilter === 'dayOfWeek' && filters.selectedDays.length > 0)
     lines.push(
       `Days: ${filters.selectedDays.map((day) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day]).join(', ')}`
     );
@@ -120,6 +120,7 @@ export default function AIChatModal({
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
+  const [retryText, setRetryText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loadingMessageIndex, setLoadingMessageIndex] = useState(0);
   const [currentSearch, setCurrentSearch] = useState<ChatSearchState | null>(null);
@@ -159,6 +160,7 @@ export default function AIChatModal({
       setMessages([{ role: 'assistant', content: initialMessage }]);
       setInput('');
       setError(null);
+      setIsLoading(false);
       setIsStreaming(false);
       setCurrentSearch(null);
       setSearchCount(null);
@@ -190,6 +192,7 @@ export default function AIChatModal({
 
     if (!reader) throw new Error('No response body');
 
+    let finished = false;
     let assistantContent = '';
     let hasStartedStreaming = false;
     // Frames can be split across reads - keep the trailing partial line for the next chunk
@@ -215,7 +218,8 @@ export default function AIChatModal({
           const data = line.slice(6); // Remove "data: " prefix
 
           // Check for stream end
-          if (data === '[DONE]') {
+          if (data.trim() === '[DONE]') {
+            finished = true;
             continue;
           }
 
@@ -296,12 +300,13 @@ export default function AIChatModal({
 
       if (done) break;
     }
+    if (!finished || !assistantContent.trim()) throw new Error('The answer was interrupted.');
   }, []);
 
   const sendMessage = useCallback(
     async (messageText?: string) => {
       const text = messageText || input.trim();
-      if (!text || isLoading) return;
+      if (!text || isLoading || isStreaming) return;
 
       const userMessage: ChatMessage = { role: 'user', content: text };
       const newMessages = [...messages, userMessage];
@@ -313,7 +318,8 @@ export default function AIChatModal({
       shouldScrollRef.current = true; // Scroll to show user's message
 
       // Create new AbortController for this request
-      abortControllerRef.current = new AbortController();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
 
       try {
         const response = await fetch('/api/chat', {
@@ -323,7 +329,8 @@ export default function AIChatModal({
             messages: messages
               .filter((m) => m.role !== 'system')
               .slice(1)
-              .concat(userMessage), // Skip initial greeting and system messages
+              .concat(userMessage)
+              .slice(-59), // Skip initial greeting and system messages
             filters: {
               search: activeFilters.search || undefined,
               priceFilter: activeFilters.priceFilter,
@@ -339,7 +346,8 @@ export default function AIChatModal({
                 activeFilters.dateFilter === 'custom'
                   ? activeFilters.customDateRange.end || undefined
                   : undefined,
-              days: activeFilters.selectedDays,
+              days:
+                activeFilters.dateFilter === 'dayOfWeek' ? activeFilters.selectedDays : undefined,
               times: activeFilters.selectedTimes,
               maxPrice:
                 activeFilters.priceFilter === 'custom'
@@ -353,7 +361,7 @@ export default function AIChatModal({
             },
             currentSearch,
           }),
-          signal: abortControllerRef.current.signal,
+          signal: controller.signal,
         });
 
         // Check for non-streaming error responses
@@ -369,28 +377,25 @@ export default function AIChatModal({
 
         // Process answer tokens and save validated search state for follow-ups.
         await processStream(response);
-      } catch (err) {
-        if (err instanceof Error && err.name === 'AbortError') {
-          // Stream was cancelled by user - don't show error
+      } catch {
+        if (controller !== abortControllerRef.current) return;
+        // Restore only completed turns and the search used before this request.
+        setMessages(messages);
+        setCurrentSearch(currentSearch);
+        if (controller.signal.aborted) {
+          setInput(text);
           return;
         }
-
-        const errorMessage = err instanceof Error ? err.message : 'Something went wrong';
-        setError(errorMessage);
-        // Add error message to chat
-        setMessages((prev) => [
-          ...prev,
-          {
-            role: 'assistant',
-            content: `Sorry, I encountered an error: ${errorMessage}. Please try again.`,
-          },
-        ]);
+        setRetryText(text);
+        setError('Couldn’t finish the answer.');
       } finally {
-        setIsLoading(false);
-        setIsStreaming(false);
+        if (controller === abortControllerRef.current) {
+          setIsLoading(false);
+          setIsStreaming(false);
+        }
       }
     },
-    [input, isLoading, messages, activeFilters, currentSearch, processStream]
+    [input, isLoading, isStreaming, messages, activeFilters, currentSearch, processStream]
   );
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -520,9 +525,11 @@ export default function AIChatModal({
           )}
 
           {error && !isLoading && !isStreaming && (
-            <div className="flex justify-center">
+            <div role="alert" className="text-center break-words">
+              <div>{retryText}</div>
+              {error}{' '}
               <button
-                onClick={() => void sendMessage()}
+                onClick={() => void sendMessage(retryText)}
                 className="text-sm text-brand-600 dark:text-brand-400 hover:text-brand-800 dark:hover:text-brand-300 underline cursor-pointer"
               >
                 Try again

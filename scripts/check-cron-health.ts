@@ -320,11 +320,11 @@ async function enrichment() {
   hr();
   // Live rows only: the AI cron skips hidden, deduped and dead rows, so counting
   // them would report a backlog that never drains.
-  const [row] = await sql<{ total: number; missing: number; retry_capped: number }[]>`
+  const [row] = await sql<{ total: number; missing: number; repeated_failures: number }[]>`
     select count(*)::int as total,
            count(*) filter (where score is null or embedding is null or ai_summary is null)::int as missing,
            count(*) filter (where (score is null or embedding is null or ai_summary is null)
-                              and ai_attempts >= 3)::int as retry_capped
+                              and ai_attempts >= 3)::int as repeated_failures
     from events
     where start_date >= now() and start_date <= now() + interval '3 months'
       and hidden is not true and deduped_at is null and dead_at is null`;
@@ -332,14 +332,14 @@ async function enrichment() {
   const pct = row.total ? ((1 - row.missing / row.total) * 100).toFixed(1) : '100.0';
   console.log(`In window:      ${row.total}`);
   console.log(`Enriched:       ${pct}%`);
-  console.log(`Missing:        ${row.missing}  (of which ${row.retry_capped} are retry-capped)`);
-  if (row.retry_capped > 10) {
-    problems.push(`${row.retry_capped} events are retry-capped and will never be enriched.`);
+  console.log(
+    `Missing:        ${row.missing}  (of which ${row.repeated_failures} have failed at least three times)`
+  );
+  if (row.repeated_failures > 10) {
+    problems.push(`${row.repeated_failures} events have failed enrichment at least three times.`);
   }
-  if (row.missing - row.retry_capped > 200) {
-    problems.push(
-      `${row.missing - row.retry_capped} events awaiting enrichment — AI cron may be behind.`
-    );
+  if (row.missing > 200) {
+    problems.push(`${row.missing} events awaiting enrichment — AI cron may be behind.`);
   }
 }
 

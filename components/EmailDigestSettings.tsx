@@ -74,16 +74,20 @@ export default function EmailDigestSettings({ email }: EmailDigestSettingsProps)
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [curators, setCurators] = useState<PublicCurator[]>([]);
   const [curatorSearch, setCuratorSearch] = useState('');
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reload, setReload] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isSavingFilters, setIsSavingFilters] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
+    let active = true;
     async function loadSettings() {
       try {
         const res = await fetch('/api/email-digest/settings');
-        if (res.ok) {
+        if (!res.ok) throw new Error('Failed to load settings');
+        {
           const data = (await res.json()) as {
             frequency?: NewsletterFrequency;
             daySelection?: NewsletterDaySelection;
@@ -94,6 +98,8 @@ export default function EmailDigestSettings({ email }: EmailDigestSettingsProps)
             filters?: NewsletterFilters;
             updatedAt?: string;
           };
+          if (!active) return;
+          if (!data.frequency) throw new Error('Missing settings');
           setFrequency(data.frequency ?? 'none');
           setDaySelection(data.daySelection ?? 'everyday');
           setSelectedDays(data.selectedDays ?? []);
@@ -104,6 +110,7 @@ export default function EmailDigestSettings({ email }: EmailDigestSettingsProps)
           setUpdatedAt(data.updatedAt ?? null);
         }
       } catch (error) {
+        if (active) setLoadFailed(true);
         console.error('Failed to load newsletter settings:', error);
       }
     }
@@ -113,15 +120,20 @@ export default function EmailDigestSettings({ email }: EmailDigestSettingsProps)
         const res = await fetch('/api/curator/public');
         if (res.ok) {
           const data = (await res.json()) as { curators?: PublicCurator[] };
-          setCurators(data.curators ?? []);
+          if (active) setCurators(data.curators ?? []);
         }
       } catch (error) {
         console.error('Failed to load curators:', error);
       }
     }
 
-    void Promise.all([loadSettings(), loadCurators()]).finally(() => setIsLoading(false));
-  }, []);
+    void Promise.all([loadSettings(), loadCurators()]).finally(() => {
+      if (active) setIsLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [reload]);
 
   const filteredCurators = useMemo(() => {
     if (!curatorSearch.trim()) return curators;
@@ -159,6 +171,7 @@ export default function EmailDigestSettings({ email }: EmailDigestSettingsProps)
   }, [weekendEditionEnabled, weekendEdition]);
 
   const handleSave = async () => {
+    if (loadFailed || isLoading) return;
     setIsSaving(true);
     setMessage(null);
 
@@ -199,6 +212,7 @@ export default function EmailDigestSettings({ email }: EmailDigestSettingsProps)
   };
 
   const handleSaveCurrentFilters = async () => {
+    if (loadFailed || isLoading) return;
     setIsSavingFilters(true);
     setMessage(null);
 
@@ -294,6 +308,22 @@ export default function EmailDigestSettings({ email }: EmailDigestSettingsProps)
     return summary;
   }, [savedFilters]);
 
+  if (loadFailed)
+    return (
+      <div role="alert" className="py-4">
+        Couldn’t load your newsletter settings.{' '}
+        <button
+          className="underline"
+          onClick={() => {
+            setIsLoading(true);
+            setLoadFailed(false);
+            setReload((x) => x + 1);
+          }}
+        >
+          Try again
+        </button>
+      </div>
+    );
   if (isLoading) {
     return (
       <div className="bg-white dark:bg-gray-900 rounded-xl shadow-lg border border-gray-200 dark:border-gray-800 p-6">

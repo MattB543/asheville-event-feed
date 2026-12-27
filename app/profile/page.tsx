@@ -1,3 +1,4 @@
+import { encodeUnsubscribeToken } from '@/lib/notifications/unsubscribe-token';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import Link from 'next/link';
@@ -8,7 +9,12 @@ import EmailDigestSettings from '@/components/EmailDigestSettings';
 import { MATCHING_OPEN, getMatchingProgramConfig } from '@/lib/matching/programs';
 import { getSafeProgram, listMatchingProfilesForUser } from '@/lib/matching/utils';
 
-export default async function ProfilePage() {
+export default async function ProfilePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ unsubscribe?: string }>;
+}) {
+  const wantsUnsubscribe = (await searchParams).unsubscribe === 'true';
   const supabase = await createClient();
 
   // Server-side protection - always use getUser() not getSession()
@@ -18,8 +24,14 @@ export default async function ProfilePage() {
   } = await supabase.auth.getUser();
 
   if (error || !user) {
-    redirect('/login');
+    redirect(
+      wantsUnsubscribe ? '/login?next=' + encodeURIComponent('/profile?unsubscribe=true') : '/login'
+    );
   }
+
+  // Older digest messages linked here without a token. Confirm against the signed-in account.
+  if (wantsUnsubscribe)
+    redirect('/api/email-digest/unsubscribe?token=' + encodeUnsubscribeToken(user.id, 'digest'));
 
   let matchingProfileEntries: Awaited<ReturnType<typeof listMatchingProfilesForUser>> = [];
   try {

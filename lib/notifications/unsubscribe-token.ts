@@ -1,5 +1,5 @@
 /**
- * HMAC-signed unsubscribe tokens for Top 30 emails.
+ * HMAC-signed unsubscribe tokens for account emails.
  *
  * Lives here rather than in the unsubscribe route so the cron routes that mint
  * tokens don't have to import a route module (which drags that route's whole
@@ -12,7 +12,7 @@ import { env } from '@/lib/config/env';
 // Token expiry: 90 days in milliseconds
 const TOKEN_EXPIRY_MS = 90 * 24 * 60 * 60 * 1000;
 
-const TOKEN_PURPOSE = 'top30-unsubscribe';
+export type EmailTopic = 'top30' | 'digest';
 
 // Get signing secret (use CRON_SECRET as it's already required for the app)
 function getSigningSecret(): string {
@@ -39,16 +39,16 @@ function verifySignature(payload: string, signature: string): boolean {
 }
 
 // Encode a secure unsubscribe token with userId and expiry
-export function encodeUnsubscribeToken(userId: string): string {
+export function encodeUnsubscribeToken(userId: string, topic: EmailTopic = 'top30'): string {
   const expiry = Date.now() + TOKEN_EXPIRY_MS;
-  const payload = JSON.stringify({ userId, expiry, purpose: TOKEN_PURPOSE });
+  const payload = JSON.stringify({ userId, expiry, purpose: topic + '-unsubscribe' });
   const payloadBase64 = Buffer.from(payload).toString('base64url');
   const signature = createSignature(payload);
   return `${payloadBase64}.${signature}`;
 }
 
 // Decode and verify unsubscribe token
-export function decodeUnsubscribeToken(token: string): string | null {
+export function decodeUnsubscribeToken(token: string, topic: EmailTopic = 'top30'): string | null {
   try {
     const parts = token.split('.');
     if (parts.length !== 2) {
@@ -60,7 +60,6 @@ export function decodeUnsubscribeToken(token: string): string | null {
 
     // Verify signature
     if (!verifySignature(payload, signature)) {
-      console.log('[Top30] Invalid token signature');
       return null;
     }
 
@@ -68,14 +67,12 @@ export function decodeUnsubscribeToken(token: string): string | null {
     const data = JSON.parse(payload) as { userId: string; expiry: number; purpose: string };
 
     // Check purpose
-    if (data.purpose !== TOKEN_PURPOSE) {
-      console.log('[Top30] Invalid token purpose');
+    if (data.purpose !== topic + '-unsubscribe') {
       return null;
     }
 
     // Check expiry
     if (Date.now() > data.expiry) {
-      console.log('[Top30] Token expired');
       return null;
     }
 

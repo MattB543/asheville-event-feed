@@ -1,3 +1,4 @@
+import { encodeUnsubscribeToken } from '@/lib/notifications/unsubscribe-token';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import {
@@ -482,6 +483,7 @@ export async function GET(request: Request) {
 
     if (activeUsers.length === 0) {
       console.log('[Newsletter] No active users, exiting early');
+      await completeCronJob(runId, stats);
       const totalDuration = Date.now() - jobStartTime;
       return NextResponse.json({
         success: true,
@@ -501,6 +503,7 @@ export async function GET(request: Request) {
 
     if (authError) {
       console.error('[Newsletter] Failed to fetch auth users:', authError);
+      await failCronJob(runId, new Error('Failed to fetch auth users'));
       return NextResponse.json(
         { success: false, error: 'Failed to fetch user emails' },
         { status: 500 }
@@ -706,7 +709,7 @@ export async function GET(request: Request) {
       }
 
       const appUrl = env.NEXT_PUBLIC_APP_URL;
-      const unsubscribeUrl = `${appUrl}/profile?unsubscribe=true`;
+      const unsubscribeUrl = `${appUrl}/api/email-digest/unsubscribe?token=${encodeUnsubscribeToken(digestUser.userId, 'digest')}`;
 
       const htmlBody = generateDigestEmailHtml({
         recipientName: digestUser.name,

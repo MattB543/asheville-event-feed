@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 import { db } from './index';
 import { events } from './schema';
-import { restoreUrbanDharmaUrls } from './urbanDharmaUrls';
+import { restoreCalendarUrls } from './calendarUrls';
 import { upsertScrapedEvent } from './upsertScrapedEvent';
 import type { ScrapedEvent } from '@/lib/scrapers/types';
 
@@ -46,11 +46,37 @@ describe('saving a scraped event', () => {
         startDate,
       });
     const rows = [session('other'), session('series')];
-    await restoreUrbanDharmaUrls(rows);
+    await restoreCalendarUrls(rows);
     expect(rows.map((row) => row.url)).toEqual([URL + '#other', url]);
     for (const row of rows) await upsertScrapedEvent(row);
     expect(await db.select({ id: events.id }).from(events)).toHaveLength(2);
   });
+
+  it.each([
+    ['UDHARMA', 'udharma-gc-demo', 'udharma-gc-demo-2027-01-02', '2027-01-02T00:00Z'],
+    ['ASHEVILLE_ON_BIKES', 'aob-demo@google.com', 'aob-ical-demo', '2027-01-02T00:00Z'],
+    ['ASHEVILLE_ON_BIKES', 'aob-demo@google.com', 'aob-ical-demo-2027-01-02', '2027-01-01T05:00Z'],
+  ] as const)(
+    'updates the legacy all-day calendar row for %s (%s) instead of duplicating it',
+    async (source, oldId, sourceId, oldDate) => {
+      const startDate = new Date(oldDate);
+      const url = URL + '#2027-01-02-' + startDate.getTime();
+      await upsertScrapedEvent(
+        scraped({ source, sourceId: oldId + '-' + startDate.getTime(), url, startDate })
+      );
+      const current = scraped({
+        source,
+        sourceId,
+        url: URL + '#new',
+        timeUnknown: true,
+        startDate: new Date('2027-01-02T05:00Z'),
+      });
+      await restoreCalendarUrls([current]);
+      expect(current.url).toBe(url);
+      expect(await upsertScrapedEvent(current)).toEqual({ inserted: false });
+      expect((await db.select().from(events)).map((e) => e.startDate)).toEqual([current.startDate]);
+    }
+  );
 
   it('clears only derived scores when a listing changes its daily cadence', async () => {
     await upsertScrapedEvent(scraped());

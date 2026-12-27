@@ -37,7 +37,7 @@ import type { ScrapedEvent } from '@/lib/scrapers/types';
 import { env, isFacebookEnabled, isLocalScrapeRuntime } from '@/lib/config/env';
 import { findDuplicates, getIdsToRemove } from '@/lib/utils/deduplication';
 import { applyDuplicateGroup } from '@/lib/db/dedupWrites';
-import { restoreUrbanDharmaUrls } from '@/lib/db/urbanDharmaUrls';
+import { restoreCalendarUrls } from '@/lib/db/calendarUrls';
 import { upsertScrapedEvent } from '@/lib/db/upsertScrapedEvent';
 import { copyFacebookImages } from '@/lib/events/facebookImages';
 import { verifyAuthToken } from '@/lib/utils/auth';
@@ -362,7 +362,7 @@ export async function GET(request: Request) {
     // Two sources can list one URL (AVL Today links to venues' own event pages). Writing both
     // would flip the row between their titles and times on every run, and the upsert reads a new
     // title as a new event, dropping its AI work and admin edits. Keep the later source's copy.
-    await restoreUrbanDharmaUrls(allEvents);
+    await restoreCalendarUrls(allEvents);
     const eventsToSave = [...new Map(allEvents.map((event) => [event.url, event])).values()];
 
     // Upsert phase

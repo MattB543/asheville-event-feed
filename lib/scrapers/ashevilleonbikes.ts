@@ -85,15 +85,15 @@ function extractUrlFromDescription(description: string | undefined): string | un
   return undefined;
 }
 
-function buildEventUrl(uid: string, startDate: Date, description?: string): string {
+function buildEventUrl(id: string, description?: string): string {
   const extracted = extractUrlFromDescription(description);
   const baseUrl = extracted && isGoodEventUrl(extracted) ? extracted : EVENTS_PAGE_URL;
-  const dateFragment = startDate.toISOString().split('T')[0];
-  return `${baseUrl}#${uid}-${dateFragment}-${startDate.getTime()}`;
+  return baseUrl + '#' + encodeURIComponent(id);
 }
 
 function buildScrapedEvent(
   event: CalendarEntry,
+  id: string,
   startDate: Date,
   timeUnknown: boolean
 ): ScrapedEvent | null {
@@ -101,8 +101,8 @@ function buildScrapedEvent(
   const title = decodeHtmlEntities(event.summary);
   const description = normalizeText(event.description);
   const location = normalizeText(event.location);
-  const url = buildEventUrl(event.uid || 'aob', startDate, event.description);
-  const sourceId = `aob-${event.uid || 'aob'}-${startDate.getTime()}`;
+  const url = buildEventUrl(id, event.description);
+  const sourceId = 'aob-ical-' + id;
 
   return {
     sourceId,
@@ -271,8 +271,8 @@ export async function scrapeAshevilleOnBikes(): Promise<ScrapedEvent[]> {
     const horizon = new Date(now.getTime() + LOOKAHEAD_DAYS * 86400000);
     const occurrences = await expandCalendar(icsData, now, horizon, { includeAllDay: true });
     const calendarEvents: ScrapedEvent[] = [];
-    for (const { entry, startDate } of occurrences) {
-      const formatted = buildScrapedEvent(entry, startDate, entry.start?.dateOnly === true);
+    for (const { entry, id, startDate } of occurrences) {
+      const formatted = buildScrapedEvent(entry, id, startDate, entry.start?.dateOnly === true);
       if (formatted) calendarEvents.push(formatted);
     }
 

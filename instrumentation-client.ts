@@ -7,7 +7,8 @@ const isPrivate = window.location.pathname.startsWith('/emails/manage');
 // Local setups have no key; skip analytics rather than log an error on every page
 if (process.env.NEXT_PUBLIC_POSTHOG_KEY && !isPrivate) {
   posthog.init(process.env.NEXT_PUBLIC_POSTHOG_KEY, {
-    api_host: '/avl-data',
+    // Direct requests keep the site's session cookies out of analytics traffic.
+    api_host: 'https://us.i.posthog.com',
     ui_host: 'https://us.posthog.com',
     person_profiles: 'identified_only',
     // Clicks between our own pages too; `true` counts only full page loads. Opening an event's

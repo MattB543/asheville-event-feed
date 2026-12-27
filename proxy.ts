@@ -31,7 +31,6 @@ export async function proxy(request: NextRequest) {
  *
  * Paths it never runs on, signed in or not:
  * - _next/static, _next/image, favicon.ico and public assets (images, fonts, etc.)
- * - avl-data/ (the PostHog proxy rewrite)
  * - embed/ (the partner banner script nathan.avlgo.com loads; that page is same-site, so
  *   signed-in visitors' cookies come along on every load)
  * - api/city-status (anonymous, polled every minute by every open tab, CDN-cached:
@@ -52,7 +51,7 @@ export const config = {
   matcher: [
     {
       source:
-        '/((?!_next/static|_next/image|favicon.ico|avl-data/|embed/|api/city-status|developers/?$|openapi\\.json/?$|llms\\.txt/?$|sitemap\\.xml/?$|robots\\.txt/?$|api/export/(?:json|markdown)/?$|api/camps/export/(?:json|markdown)/?$|api/camps/calendar/|api/camps/(?:cards|dates)/?$|api/camps/[^/]+/view/?$|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|woff|woff2|txt|webmanifest)$).*)',
+        '/((?!_next/static|_next/image|favicon.ico|embed/|api/city-status|developers/?$|openapi\\.json/?$|llms\\.txt/?$|sitemap\\.xml/?$|robots\\.txt/?$|api/export/(?:json|markdown)/?$|api/camps/export/(?:json|markdown)/?$|api/camps/calendar/|api/camps/(?:cards|dates)/?$|api/camps/[^/]+/view/?$|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|woff|woff2|txt|webmanifest)$).*)',
       has: [
         {
           type: 'header',

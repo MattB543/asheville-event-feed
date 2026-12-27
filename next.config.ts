@@ -15,18 +15,6 @@ const nextConfig: NextConfig = {
     `${HTML_LIMITED_BOT_UA_RE.source}|Googlebot|GPTBot|OAI-SearchBot|ChatGPT-User|ClaudeBot|Claude-Web|PerplexityBot|meta-externalagent`,
     'i'
   ),
-  async rewrites() {
-    return [
-      {
-        source: '/avl-data/static/:path*',
-        destination: 'https://us-assets.i.posthog.com/static/:path*',
-      },
-      {
-        source: '/avl-data/:path*',
-        destination: 'https://us.i.posthog.com/:path*',
-      },
-    ];
-  },
   async redirects() {
     return [
       {

@@ -81,13 +81,6 @@ const JOB_METADATA: Record<CronJobName, { displayName: string; description: stri
   },
 };
 
-// This page is public, and how many people get emails isn't
-const PRIVATE_RESULTS: ReadonlySet<CronJobName> = new Set([
-  'email-alerts',
-  'email-digest',
-  'top30-weekly',
-]);
-
 // Type guard to check if a string is a valid CronJobName
 function isValidJobName(name: string): name is CronJobName {
   return (CRON_JOB_NAMES as readonly string[]).includes(name);
@@ -193,7 +186,7 @@ export interface CronJobStatusResponse {
     status: CronJobStatus;
     durationMs: number | null;
     durationFormatted: string | null;
-    result: Record<string, unknown> | null;
+    result: null;
   } | null;
   nextRun: {
     at: string;
@@ -240,7 +233,8 @@ export async function GET() {
               status: latestRun.status,
               durationMs: latestRun.durationMs,
               durationFormatted: latestRun.durationMs ? formatDuration(latestRun.durationMs) : null,
-              result: PRIVATE_RESULTS.has(jobName) ? null : latestRun.result,
+              // Job diagnostics can contain private values. Preserve the public response shape.
+              result: null,
             }
           : null,
         nextRun: {
@@ -259,6 +253,9 @@ export async function GET() {
     return NextResponse.json(response);
   } catch (error) {
     console.error('[Cron Status] Error:', error);
-    return NextResponse.json({ success: false, error: String(error) }, { status: 500 });
+    return NextResponse.json(
+      { success: false, error: 'Could not load job status' },
+      { status: 500 }
+    );
   }
 }

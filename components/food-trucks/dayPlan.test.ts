@@ -42,6 +42,7 @@ const data = (trucks: FoodTruck[], stops: TruckStop[] = []): FoodTrucksData => (
   stops,
   updatedAt: null,
   logos: {},
+  reviews: {},
 });
 const at = (date: string, time: string) => ({ date, time });
 /** Each truck at its usual spot: its key, the hours of the visit it leads with, and that visit's state */

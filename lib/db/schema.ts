@@ -14,11 +14,13 @@ import {
   customType,
   primaryKey,
   doublePrecision,
+  real,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import type { CampCard } from '../camps/contract';
 import type { EditedFields } from '../events/edits';
 import type { AlertFilters } from '../emails/filters';
+import type { ReviewSite } from '../food-trucks/types';
 
 export const events = pgTable(
   'events',
@@ -1068,6 +1070,21 @@ export const foodTruckLogos = pgTable(
   },
   (table) => ({
     foodTruckLogosTruckIdx: index('food_truck_logos_truck_idx').on(table.truckKey),
+  })
+);
+
+// A truck's review score on one site, read every three weeks (scripts/food-trucks/reviews.ts)
+export const foodTruckReviews = pgTable(
+  'food_truck_reviews',
+  {
+    truckKey: text('truck_key').notNull(),
+    site: text('site').$type<ReviewSite>().notNull(), // 'google' | 'facebook'
+    score: real('score').notNull(), // Stars out of 5 on Google, % who recommend it on Facebook
+    count: integer('count').notNull(),
+    checkedAt: timestamp('checked_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.truckKey, table.site] }),
   })
 );
 

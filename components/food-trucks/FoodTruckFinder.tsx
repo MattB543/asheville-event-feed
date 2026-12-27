@@ -36,6 +36,7 @@ import { dayParts, formatDay, formatHours, otherTown, setUrlParams } from './for
 import { nextVisits, rareTip, rareTrucks } from './rare';
 import { daysOut, findCard, otherMatches, searchWords, type TruckRow } from './search';
 import TruckDirectory from './TruckDirectory';
+import { CardStars } from './TruckReviews';
 import TruckSheet, { pillClass } from './TruckSheet';
 import './food-trucks.css';
 
@@ -500,7 +501,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
       )}
 
       {live.length > 0 ? (
-        <CardGrid items={live} logos={data.logos} onOpen={openCard} />
+        <CardGrid items={live} data={data} onOpen={openCard} />
       ) : (
         <EmptyDay
           message={
@@ -544,7 +545,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
           </button>
           {showDone && (
             <div className="mt-2">
-              <CardGrid items={done} logos={data.logos} onOpen={openCard} />
+              <CardGrid items={done} data={data} onOpen={openCard} />
             </div>
           )}
         </>
@@ -562,7 +563,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
             These are their usual hours. Many trucks close or change them on {holidayName(date)}, so
             check before you go.
           </p>
-          <CardGrid items={unconfirmed} logos={data.logos} onOpen={openCard} />
+          <CardGrid items={unconfirmed} data={data} onOpen={openCard} />
         </section>
       )}
 
@@ -658,6 +659,7 @@ export default function FoodTruckFinder({ data, initialNow }: FoodTruckFinderPro
           card={sheetCard}
           place={sheet.place}
           logos={data.logos}
+          reviews={data.reviews}
           date={sheet.date}
           now={now}
           holiday={planFor(sheet.date).holiday}
@@ -677,11 +679,11 @@ interface Listed {
 
 function CardGrid({
   items,
-  logos,
+  data: { logos, reviews },
   onOpen,
 }: {
   items: Listed[];
-  logos: Record<string, TruckLogo>;
+  data: FoodTrucksData;
   onOpen: (item: Listed) => void;
 }) {
   return (
@@ -710,6 +712,7 @@ function CardGrid({
                 <span className="mt-0.5 text-[17px] leading-tight font-bold text-gray-900 dark:text-gray-100">
                   {card.name}
                 </span>
+                {card.truck && <CardStars reviews={reviews[card.truck.key]} />}
                 {card.truck?.serves && (
                   <span className="text-sm text-gray-600 dark:text-gray-400">
                     {card.truck.serves}

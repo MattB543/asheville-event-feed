@@ -10,6 +10,9 @@
  * invalidation is try/caught), so no dev server is needed. The run is recorded
  * in cron_job_runs as a 'scrape' run with result.onlyLocal = true.
  *
+ * On Mondays, a third of the food trucks' review scores (scripts/food-trucks/reviews.ts), which need
+ * a visible Chrome. It records its own 'food-truck-reviews' run.
+ *
  * Then the summer camps refresh (scripts/camps/refresh.ts --apply --webtrac):
  * the camp pages only a browser can read, whatever the daily Vercel run left
  * due, and the weekly WebTrac catalog re-read. It gets what's left of the
@@ -91,8 +94,19 @@ async function main() {
     console.log(`[run-local-events] Standalone Facebook exited ${rerun.status}`);
   }
 
+  const reviewsOk = new Date().getDay() !== 1 || runTruckReviews();
   const campsOk = runCampsRefresh(started);
-  process.exit(scrapers.some((s) => !s.ok) || !campsOk ? 1 : 0);
+  process.exit(scrapers.some((s) => !s.ok) || !reviewsOk || !campsOk ? 1 : 0);
+}
+
+/** False when a site refused or couldn't be read; the scores it did get are saved. */
+function runTruckReviews(): boolean {
+  const tsx = path.resolve('node_modules/tsx/dist/cli.mjs');
+  const reviews = spawnSync(process.execPath, [tsx, 'scripts/food-trucks/reviews.ts', '--live'], {
+    stdio: 'inherit',
+  });
+  console.log(`[run-local-events] Food truck reviews exited ${reviews.status}`);
+  return reviews.status === 0;
 }
 
 /** False when the camps refresh failed; its own cron_job_runs row has the detail. */

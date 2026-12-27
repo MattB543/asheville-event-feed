@@ -104,9 +104,12 @@ async function readSite(browser: Browser, site: ReviewSite, trucks: FoodTruck[])
         )
         .catch(() => {});
       const text = (await page.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ');
-      if (ready.test(text)) result.opened++;
-      const read = parse(text);
-      if (read) result.scores.push({ truck, site, read });
+      if (ready.test(text)) {
+        result.opened++;
+        // Never from a half-loaded page: the only score on it can be another business's
+        const read = parse(text);
+        if (read) result.scores.push({ truck, site, read });
+      }
       if (site === 'google' && /\bPermanently closed\b/.test(text)) result.closed.push(truck.name);
     } catch (error) {
       console.error(`${site} ${truck.key}: ${String(error).split('\n')[0]}`);

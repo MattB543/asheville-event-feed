@@ -13,6 +13,7 @@ describe('parseGoogle', () => {
       score: 4.8,
       count: 1743,
     });
+    expect(parseGoogle('Mehfil 4.8 (1.7K) Overview')).toEqual({ score: 4.8, count: 1700 });
   });
 
   it("doesn't take another business's score for a listing without reviews", () => {

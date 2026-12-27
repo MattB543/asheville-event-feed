@@ -56,7 +56,7 @@ const toCount = (text: string) =>
 export function parseGoogle(text: string): ReadScore | null {
   // Further down are other businesses, with scores of their own
   const top = text.split(/\bOverview\b/)[0];
-  const match = top.match(/\b([1-5]\.\d)\s*\(([\d,]+)\)/);
+  const match = top.match(/\b([1-5]\.\d)\s*\(([\d.,]+K?)\)/i);
   return match && { score: Number(match[1]), count: toCount(match[2]) };
 }
 

@@ -1,3 +1,4 @@
+import { pairedListings } from './pairedListings';
 /**
  * Orange Peel Scraper - Ticketmaster API + Website Scraping
  *
@@ -202,7 +203,7 @@ async function fetchWebsiteEvents(): Promise<ScrapedEvent[]> {
     return events;
   } catch (error) {
     console.error('[OrangePeel-Web] Error fetching events page:', error);
-    return [];
+    throw error;
   }
 }
 
@@ -285,7 +286,10 @@ export async function scrapeOrangePeel(): Promise<ScrapedEvent[]> {
   console.log('[OrangePeel] Starting hybrid scrape...');
 
   // 1. Primary: Ticketmaster API (better images for touring acts)
-  const tmEvents = await fetchTicketmasterEvents();
+  const [tmEvents, webEvents] = await pairedListings(
+    fetchTicketmasterEvents(),
+    fetchWebsiteEvents()
+  );
 
   // 2. Build index of existing events by date -> normalized titles
   const existingByDate = new Map<string, Set<string>>();
@@ -297,10 +301,7 @@ export async function scrapeOrangePeel(): Promise<ScrapedEvent[]> {
     existingByDate.get(dateKey)!.add(normalizeTitle(event.title));
   }
 
-  // 3. Secondary: Website scraping (for local events not on TM)
-  const webEvents = await fetchWebsiteEvents();
-
-  // 4. Filter website events to only new ones (not duplicates of TM events)
+  // 3. Filter website events to only new ones (not duplicates of TM events)
   const uniqueWebEvents: ScrapedEvent[] = [];
   let skipped = 0;
 

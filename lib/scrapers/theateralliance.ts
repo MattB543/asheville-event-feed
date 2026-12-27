@@ -245,6 +245,7 @@ export async function scrapeTheaterAlliance(): Promise<ScrapedEvent[]> {
         if (hasMore) await new Promise((r) => setTimeout(r, DELAY_MS));
       } catch (error) {
         console.error(`[TheaterAlliance] API page ${page} failed:`, error);
+        if (!wpEvents.length) throw error;
         break;
       }
     }
@@ -335,6 +336,6 @@ export async function scrapeTheaterAlliance(): Promise<ScrapedEvent[]> {
     return allEvents;
   } catch (error) {
     console.error('[TheaterAlliance] Scrape failed:', error);
-    return [];
+    throw error;
   }
 }

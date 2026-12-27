@@ -287,6 +287,7 @@ export async function scrapeExploreAsheville(): Promise<ScrapedEvent[]> {
       await new Promise((r) => setTimeout(r, DELAY_MS));
     } catch (error) {
       console.error(`[ExploreAsheville] Error fetching page ${page}:`, error);
+      if (!allEvents.length) throw error;
       break;
     }
   }

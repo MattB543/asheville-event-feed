@@ -722,6 +722,8 @@ async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | unde
 export interface VerificationRunStats {
   /** Events whose page was judged (by the AI, or as missing from its status) */
   eventsChecked: number;
+  /** Provider or fetch errors, including timeouts. */
+  eventsErrored: number;
   /** Events whose page couldn't be fetched */
   eventsSkipped: number;
   /** Events left for a later run because the deadline or a rate limit hit first */
@@ -752,6 +754,7 @@ export async function runVerification(
   const startTime = Date.now();
   const stats: VerificationRunStats = {
     eventsChecked: 0,
+    eventsErrored: 0,
     eventsSkipped: 0,
     eventsNotAttempted: 0,
     totalTokensUsed: 0,
@@ -825,7 +828,8 @@ export async function runVerification(
     } else {
       stats.eventsChecked++;
     }
-    if (!result.error) {
+    if (result.error) stats.eventsErrored++;
+    else {
       judgedBySource.set(event.source, (judgedBySource.get(event.source) ?? 0) + 1);
       if (result.action === 'missing') {
         missingBySource.set(event.source, (missingBySource.get(event.source) ?? 0) + 1);

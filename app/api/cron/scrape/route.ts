@@ -571,6 +571,7 @@ export async function GET(request: Request) {
       updated: stats.upsert.updated,
       duplicatesRemoved: stats.dedup.removed,
       ...(onlyLocal && { onlyLocal: true }),
+      ...(onlySource && { onlySource }),
       skippedSources,
       pausedSources,
       scrapers: scraperStats,
@@ -588,6 +589,14 @@ export async function GET(request: Request) {
       facebookImages,
     };
 
+    if (
+      (failCount && !scraperStats.some((s) => s.ok)) ||
+      (stats.upsert.failed && !stats.upsert.success)
+    ) {
+      const message = 'All active scrapers or all event writes failed';
+      await failCronJob(runId, new Error(message), result);
+      return NextResponse.json({ success: false, error: message }, { status: 500 });
+    }
     await completeCronJob(runId, result);
 
     return NextResponse.json({

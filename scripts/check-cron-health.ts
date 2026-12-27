@@ -10,6 +10,7 @@
  * Exits 1 if anything looks wrong, so it can be wired into a check later.
  */
 import '../lib/config/env';
+import { missedSchedules } from '../lib/cron/schedules';
 import postgres from 'postgres';
 import { extractionOutage, type RefreshOutcome } from '../lib/camps/refresh';
 import { NEWS_SOURCES } from '../lib/news/registry';
@@ -22,13 +23,6 @@ type ScraperStat = { name: string; ok: boolean; events: number; ms: number; erro
 const problems: string[] = [];
 const hr = (c = '-') => console.log(c.repeat(74));
 const fmtAge = (h: number) => (h < 48 ? `${h.toFixed(1)}h` : `${(h / 24).toFixed(1)}d`);
-
-// Jobs whose schedule isn't evenly spaced: their longest normal gap, in hours
-const LONGEST_NORMAL_GAP: Record<string, number> = {
-  'food-trucks': 12,
-  'camps-refresh': 22,
-  'email-alerts': 23,
-};
 
 async function jobSummary() {
   console.log(`\nJOB RUNS — last ${DAYS} days`);
@@ -63,13 +57,18 @@ async function jobSummary() {
     )
     select job_name,
            count(*)::int as runs,
-           count(*) filter (where status <> 'success')::int as failed,
+           count(*) filter (where status = 'failed' or (status='running' and started_at < now() - interval '30 minutes'))::int as failed,
            to_char(max(started_at) at time zone 'UTC', 'MM-DD HH24:MI') as last_run,
            (extract(epoch from (now() - max(started_at))) / 3600)::float8 as age_hours,
            (percentile_cont(0.5) within group (order by gap_hours))::float8 as median_gap,
            max(gap_hours)::float8 as max_gap
     from gaps group by job_name order by job_name`;
 
+  const successes = await sql<{ job_name: string; started_at: Date }[]>`
+    select job_name, started_at from cron_job_runs
+    where status='success' and started_at >= now() - make_interval(days => ${Math.max(DAYS, 8) + 1})
+      and coalesce(result->>'onlyLocal','false') <> 'true' and result->>'onlySource' is null`;
+  problems.push(...missedSchedules(successes, new Date(), DAYS));
   if (rows.length === 0) {
     problems.push(`No cron runs recorded at all in the last ${DAYS} days.`);
     console.log('(no runs recorded)');
@@ -78,22 +77,16 @@ async function jobSummary() {
 
   for (const r of rows) {
     const median = r.median_gap ?? 0;
-    const max = r.max_gap ?? 0;
-    // A skipped run shows up as a gap well over the normal cadence.
-    const longest = LONGEST_NORMAL_GAP[r.job_name];
-    const missed = median > 0 && max > (longest ? longest * 1.25 : median * 1.75);
+
     const gapNote = median > 0 ? `${median.toFixed(1)}h typical` : 'n/a';
     console.log(
       r.job_name.padEnd(15) +
         String(r.runs).padEnd(7) +
         String(r.failed).padEnd(8) +
         `${r.last_run} (${fmtAge(r.age_hours)})`.padEnd(22) +
-        gapNote +
-        (missed ? `  <- MISSED RUN? max gap ${max.toFixed(1)}h` : '')
+        gapNote
     );
     if (r.failed > 0) problems.push(`${r.job_name}: ${r.failed} failed run(s).`);
-    if (missed)
-      problems.push(`${r.job_name}: gap of ${max.toFixed(1)}h vs ${median.toFixed(1)}h typical.`);
   }
 }
 

@@ -1,3 +1,4 @@
+import { pairedListings } from './pairedListings';
 import { type ScrapedEvent } from './types';
 import { fetchWithRetry } from '@/lib/utils/retry';
 import { expandCalendar } from './icalendar';
@@ -115,7 +116,7 @@ async function scrapeSpecialEvents(): Promise<ScrapedEvent[]> {
     return events;
   } catch (error) {
     console.error('[UDharma] Special events scrape failed:', error);
-    return [];
+    throw error;
   }
 }
 
@@ -190,7 +191,7 @@ async function scrapeGoogleCalendarEvents(): Promise<ScrapedEvent[]> {
     return events;
   } catch (error) {
     console.error('[UDharma] Google Calendar scrape failed:', error);
-    return [];
+    throw error;
   }
 }
 
@@ -198,10 +199,10 @@ export async function scrapeUDharma(): Promise<ScrapedEvent[]> {
   console.log('[UDharma] Starting scrape...');
 
   // Scrape both sources in parallel
-  const [specialEvents, calendarEvents] = await Promise.all([
+  const [specialEvents, calendarEvents] = await pairedListings(
     scrapeSpecialEvents(),
-    scrapeGoogleCalendarEvents(),
-  ]);
+    scrapeGoogleCalendarEvents()
+  );
 
   // Combine and deduplicate
   const allEvents: ScrapedEvent[] = [...specialEvents];

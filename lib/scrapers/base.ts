@@ -29,7 +29,12 @@ export async function fetchEventData(
     return await fetchWithRetry(url, { ...options, headers }, retryOptions);
   } catch (error) {
     const label = context ? `[${context}]` : '[Scraper]';
-    console.error(`${label} Fetch failed for ${url}:`, error);
+    console.error(
+      label,
+      'Listing request failed',
+      new URL(url).hostname,
+      error instanceof Error ? error.name : 'Error'
+    );
     throw error;
   }
 }

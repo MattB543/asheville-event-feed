@@ -251,6 +251,7 @@ export async function scrapeUncaEvents(options: UncaScrapeOptions = {}): Promise
       }
     } catch (error) {
       console.error(`[UNCA] Error fetching page ${page}:`, error);
+      if (!allEvents.length) throw error;
       break;
     }
   }

@@ -1,3 +1,4 @@
+import { pairedListings } from './pairedListings';
 import { type ScrapedEvent } from './types';
 import { fetchWithRetry } from '@/lib/utils/retry';
 import { decodeHtmlEntities } from '@/lib/utils/parsers';
@@ -171,20 +172,20 @@ async function fetchCrowdworkEvents(endpoint: string, type: string): Promise<Cro
 
     if (!response.ok) {
       console.error(`[MisfitImprov] ${type} API error: ${response.status} ${response.statusText}`);
-      return [];
+      throw new Error('Crowdwork HTTP failure');
     }
 
     const data = (await response.json()) as CrowdworkResponse;
 
     if (data.status !== 200 || data.type !== 'success') {
       console.error(`[MisfitImprov] ${type} API returned error:`, data.message);
-      return [];
+      throw new Error('Crowdwork API failure');
     }
 
     return data.data || [];
   } catch (error) {
     console.error(`[MisfitImprov] Failed to fetch ${type}:`, error);
-    return [];
+    throw error;
   }
 }
 
@@ -198,10 +199,10 @@ export async function scrapeMisfitImprov(): Promise<ScrapedEvent[]> {
   console.log('[MisfitImprov] Starting scrape...');
 
   // Fetch shows and classes in parallel
-  const [shows, classes] = await Promise.all([
+  const [shows, classes] = await pairedListings(
     fetchCrowdworkEvents(SHOWS_ENDPOINT, 'shows'),
-    fetchCrowdworkEvents(CLASSES_ENDPOINT, 'classes'),
-  ]);
+    fetchCrowdworkEvents(CLASSES_ENDPOINT, 'classes')
+  );
 
   console.log(`[MisfitImprov] Fetched ${shows.length} shows, ${classes.length} classes`);
 

@@ -233,8 +233,9 @@ export async function fetchTicketmasterEvents(
         // Rate limit: 200ms between requests
         await new Promise((r) => setTimeout(r, 200));
       }
-    } catch (error) {
-      console.error(`[${config.logLabel}] API error:`, error);
+    } catch {
+      if (!events.length) throw new Error('Ticketmaster listing failed');
+      console.warn('Ticketmaster pagination failed. Keeping earlier pages.');
       hasMore = false;
     }
   }

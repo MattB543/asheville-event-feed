@@ -11,7 +11,6 @@ import { generateEmbedding, createEmbeddingText } from '@/lib/ai/embedding';
 import {
   buildMissingScoreUpdate,
   generateEventScore,
-  getFallbackEventScore,
   ScoringUnavailableError,
 } from '@/lib/ai/scoring';
 import { recurringScore } from '@/lib/ai/recurringDetection';
@@ -517,15 +516,7 @@ export async function GET(request: Request) {
             );
           } else {
             stats.scoring.failed++;
-            const fallbackScore = getFallbackEventScore('Fallback score: AI scoring failed');
-            const updateData = buildMissingScoreUpdate(event, fallbackScore);
-            if (Object.keys(updateData).length > 0) {
-              await db.update(events).set(updateData).where(eq(events.id, event.id));
-              eventsChanged = true;
-            }
-            console.warn(
-              `[AI] Fallback score applied for "${event.title.slice(0, 40)}..." - AI returned null [${similarEvents.length} similar]`
-            );
+            console.warn('[AI] No score returned. Leaving event eligible for retry.');
           }
 
           // Delay between scoring calls (more expensive)
@@ -538,30 +529,10 @@ export async function GET(request: Request) {
             console.error(`[AI] Scoring stopped, OpenRouter unavailable: ${err.message}`);
             break;
           }
-          const isContentFilter =
-            err instanceof Error &&
-            (err.message.includes('content_filter') ||
-              err.message.includes('content management policy'));
-          const fallbackScore = getFallbackEventScore(
-            isContentFilter
-              ? 'Fallback score: AI scoring blocked by content filter'
-              : 'Fallback score: AI scoring failed'
+          console.error(
+            '[AI] Scoring failed. Leaving event eligible for retry.',
+            err instanceof Error ? err.message : err
           );
-          const updateData = buildMissingScoreUpdate(event, fallbackScore);
-          if (Object.keys(updateData).length > 0) {
-            await db.update(events).set(updateData).where(eq(events.id, event.id));
-            eventsChanged = true;
-          }
-          if (isContentFilter) {
-            console.warn(
-              `[AI] Content filter blocked scoring for "${event.title.slice(0, 40)}..." - fallback applied`
-            );
-          } else {
-            console.error(
-              `[AI] Failed to score "${event.title.slice(0, 40)}...":`,
-              err instanceof Error ? err.message : err
-            );
-          }
         }
       }
 
@@ -969,6 +940,11 @@ export async function GET(request: Request) {
       },
     };
 
+    if (stats.scoring.failed && !stats.scoring.success) {
+      const message = 'All attempted AI scores failed';
+      await failCronJob(runId, new Error(message), result);
+      return NextResponse.json({ success: false, error: message }, { status: 500 });
+    }
     try {
       await completeCronJob(runId, result);
       console.log(`[AI] Cron job tracker updated (runId=${runId})`);

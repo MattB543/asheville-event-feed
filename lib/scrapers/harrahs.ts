@@ -1,3 +1,4 @@
+import { pairedListings } from './pairedListings';
 import { load } from 'cheerio';
 /**
  * Harrah's Cherokee Center Asheville Scraper - Ticketmaster API Version
@@ -222,7 +223,7 @@ async function fetchHTMLEvents(tmEvents: ScrapedEvent[]): Promise<ScrapedEvent[]
     return events;
   } catch (error) {
     console.error('[Harrahs-HTML] Error:', error);
-    return [];
+    throw error;
   }
 }
 
@@ -332,10 +333,7 @@ export async function scrapeHarrahs(): Promise<ScrapedEvent[]> {
   console.log('[Harrahs] Starting hybrid scrape...');
 
   // Primary: Ticketmaster API
-  const tmEvents = await fetchTicketmasterEvents();
-
-  // Secondary: HTML scraping for non-TM events + enriches TM events with descriptions
-  const htmlEvents = await fetchHTMLEvents(tmEvents);
+  const [tmEvents, htmlEvents] = await pairedListings(fetchTicketmasterEvents(), fetchHTMLEvents);
 
   // Combine and sort
   const allEvents = [...tmEvents, ...htmlEvents];

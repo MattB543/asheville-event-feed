@@ -22,6 +22,11 @@ vi.mock('@/lib/ai/embedding', async (original) => ({
   ...(await original<object>()),
   generateEmbedding: embed,
 }));
+const score = vi.fn(async (): Promise<null> => null);
+vi.mock('@/lib/ai/scoring', async (original) => ({
+  ...(await original<object>()),
+  generateEventScore: score,
+}));
 vi.mock('@/lib/cache/invalidation', () => ({ invalidateEventsCache: () => {} }));
 
 process.env.CRON_SECRET = 'a-secret-for-the-test';
@@ -56,6 +61,20 @@ describe('the AI job writing tags and summaries', () => {
     return row.id;
   }
   const read = async (id: string) => (await db.select().from(events).where(eq(events.id, id)))[0];
+
+  it('keeps scores retryable and reports a failed scoring pass', async () => {
+    const id = await insert({
+      aiSummary: 'Summary',
+      tags: ['Dining'],
+      embedding: Array(1536).fill(0.5),
+    });
+    for (const outcome of ['null', 'throw']) {
+      if (outcome === 'throw') score.mockRejectedValueOnce(new Error('temporary failure'));
+      expect((await runCron()).status).toBe(500);
+      expect(await read(id)).toMatchObject({ score: null, scoreReason: null });
+    }
+    expect(score).toHaveBeenCalledTimes(2);
+  });
 
   it('tags an event again when its summary is written again, keeping holiday tags', async () => {
     const id = await insert({ score: 12, tags: ['Dining', 'Christmas'] });

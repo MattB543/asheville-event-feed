@@ -3,7 +3,7 @@ import { GET, type CronStatusResponse } from './route';
 import { getLatestJobRuns } from '@/lib/cron/jobTracker';
 
 vi.mock('@/lib/cron/jobTracker', async (original) => ({
-  ...(await original<typeof import('@/lib/cron/jobTracker')>()),
+  ...(await original<object>()),
   getLatestJobRuns: vi.fn(),
 }));
 

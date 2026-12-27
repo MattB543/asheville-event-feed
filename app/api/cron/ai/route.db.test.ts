@@ -22,7 +22,7 @@ vi.mock('@/lib/ai/embedding', async (original) => ({
   ...(await original<object>()),
   generateEmbedding: embed,
 }));
-const score = vi.fn(async (): Promise<null> => null);
+const score = vi.fn((): Promise<null> => Promise.resolve(null));
 vi.mock('@/lib/ai/scoring', async (original) => ({
   ...(await original<object>()),
   generateEventScore: score,

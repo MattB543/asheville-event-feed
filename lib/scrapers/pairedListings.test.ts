@@ -9,7 +9,7 @@ it('distinguishes empty listings from outages and preserves partial data', async
   expect(await pairedListings(Promise.resolve([]), Promise.resolve([]))).toEqual([[], []]);
   await expect(pairedListings(failed(), failed())).rejects.toThrow('offline');
   await expect(pairedListings(failed(), Promise.resolve([]))).rejects.toThrow('offline');
-  expect(await pairedListings(failed(), async () => [1])).toEqual([[], [1]]);
+  expect(await pairedListings(failed(), () => Promise.resolve([1]))).toEqual([[], [1]]);
   expect(await pairedListings(Promise.resolve([1]), failed())).toEqual([[1], []]);
 });
 it('reports an unavailable listing to the job runner', async () => {

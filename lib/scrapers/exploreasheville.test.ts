@@ -1,9 +1,17 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { fetchEventDescription } from './exploreasheville';
+import { DEFAULT_FETCH_TIMEOUT_MS } from '../utils/retry';
 import { execFile } from 'node:child_process';
 vi.mock('node:child_process', async (original) => ({
-  ...(await original<typeof import('node:child_process')>()),
-  execFile: vi.fn((_file, _args, _options, done) => done(null, { stdout: '<html></html>' })),
+  ...(await original<object>()),
+  execFile: vi.fn(
+    (
+      _file: string,
+      _args: string[],
+      _options: unknown,
+      done: (err: null, result: { stdout: string }) => void
+    ) => done(null, { stdout: '<html></html>' })
+  ),
 }));
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -15,7 +23,7 @@ it('passes the same-site detail URL as one literal argument without shell or glo
   expect(execFile).toHaveBeenCalledWith(
     'curl',
     expect.arrayContaining(['--globoff', '--', 'https://www.exploreasheville.com' + path]),
-    expect.objectContaining({ timeout: expect.any(Number) }),
+    expect.objectContaining({ timeout: DEFAULT_FETCH_TIMEOUT_MS + 1000 }),
     expect.any(Function)
   );
 });

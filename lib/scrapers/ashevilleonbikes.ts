@@ -5,25 +5,12 @@
  * Parses events via node-ical and expands recurring events.
  */
 
-import * as ical from 'node-ical';
+import { expandCalendar, type CalendarEntry } from './icalendar';
 import { type ScrapedEvent } from './types';
 import { debugSave } from './base';
 import { fetchWithRetry } from '@/lib/utils/retry';
 import { decodeHtmlEntities, stripHtml, tryExtractPrice } from '@/lib/utils/parsers';
 import { parseAsEastern } from '@/lib/utils/timezone';
-
-interface ICalEvent {
-  type: string;
-  uid?: string;
-  summary?: string;
-  description?: string;
-  location?: string;
-  start?: Date;
-  end?: Date;
-  rrule?: {
-    between: (start: Date, end: Date, inc?: boolean) => Date[];
-  };
-}
 
 const GOOGLE_CALENDAR_URL =
   'https://calendar.google.com/calendar/ical/ashevilleonbikes.com_3eill8djvkjobuhb7hvh5luii0%40group.calendar.google.com/public/full.ics';
@@ -98,10 +85,6 @@ function extractUrlFromDescription(description: string | undefined): string | un
   return undefined;
 }
 
-function isDateOnly(date: Date | undefined): boolean {
-  return Boolean((date as (Date & { dateOnly?: boolean }) | undefined)?.dateOnly);
-}
-
 function buildEventUrl(uid: string, startDate: Date, description?: string): string {
   const extracted = extractUrlFromDescription(description);
   const baseUrl = extracted && isGoodEventUrl(extracted) ? extracted : EVENTS_PAGE_URL;
@@ -110,7 +93,7 @@ function buildEventUrl(uid: string, startDate: Date, description?: string): stri
 }
 
 function buildScrapedEvent(
-  event: ICalEvent,
+  event: CalendarEntry,
   startDate: Date,
   timeUnknown: boolean
 ): ScrapedEvent | null {
@@ -284,76 +267,13 @@ export async function scrapeAshevilleOnBikes(): Promise<ScrapedEvent[]> {
     const icsData = await calendarResponse.text();
     await debugSave('aob-01-raw.ics', icsData);
 
-    const parsedEvents = await ical.async.parseICS(icsData);
-    const eventCount = Object.keys(parsedEvents).filter(
-      (k) => parsedEvents[k].type === 'VEVENT'
-    ).length;
-    await debugSave('aob-02-parsed-count.txt', `${eventCount} VEVENT entries parsed`);
-
     const now = new Date();
-    const horizon = new Date(now.getTime() + LOOKAHEAD_DAYS * 24 * 60 * 60 * 1000);
+    const horizon = new Date(now.getTime() + LOOKAHEAD_DAYS * 86400000);
+    const occurrences = await expandCalendar(icsData, now, horizon, { includeAllDay: true });
     const calendarEvents: ScrapedEvent[] = [];
-    const seen = new Set<string>();
-
-    for (const key in parsedEvents) {
-      const event = parsedEvents[key] as ICalEvent;
-      if (event.type !== 'VEVENT' || !event.summary) continue;
-
-      const baseTimeUnknown = isDateOnly(event.start);
-
-      if (event.rrule) {
-        const originalStart = event.start ? new Date(event.start) : null;
-        if (!originalStart) continue;
-
-        const originalLocalTime = originalStart.toLocaleTimeString('en-US', {
-          timeZone: 'America/New_York',
-          hour12: false,
-          hour: '2-digit',
-          minute: '2-digit',
-        });
-        const [localHours, localMinutes] = originalLocalTime.split(':').map(Number);
-
-        const occurrences = event.rrule.between(now, horizon, true);
-        for (const occurrence of occurrences) {
-          const occDate = new Date(occurrence);
-          const occLocalDate = occDate.toLocaleDateString('en-US', {
-            timeZone: 'America/New_York',
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-          });
-          const [month, day, year] = occLocalDate.split('/').map(Number);
-          const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(
-            2,
-            '0'
-          )}`;
-          const timeStr = `${String(localHours).padStart(2, '0')}:${String(localMinutes).padStart(
-            2,
-            '0'
-          )}:00`;
-
-          const startDate = baseTimeUnknown
-            ? parseAsEastern(dateStr, '00:00:00')
-            : parseAsEastern(dateStr, timeStr);
-
-          const dedupKey = `${event.uid || key}-${startDate.toISOString()}`;
-          if (seen.has(dedupKey)) continue;
-          seen.add(dedupKey);
-
-          const formatted = buildScrapedEvent(event, startDate, baseTimeUnknown);
-          if (formatted) calendarEvents.push(formatted);
-        }
-      } else if (event.start) {
-        const startDate = new Date(event.start);
-        if (startDate < now || startDate > horizon) continue;
-
-        const dedupKey = `${event.uid || key}-${startDate.toISOString()}`;
-        if (seen.has(dedupKey)) continue;
-        seen.add(dedupKey);
-
-        const formatted = buildScrapedEvent(event, startDate, baseTimeUnknown);
-        if (formatted) calendarEvents.push(formatted);
-      }
+    for (const { entry, startDate } of occurrences) {
+      const formatted = buildScrapedEvent(entry, startDate, entry.start?.dateOnly === true);
+      if (formatted) calendarEvents.push(formatted);
     }
 
     const allEvents: ScrapedEvent[] = [];
@@ -376,6 +296,6 @@ export async function scrapeAshevilleOnBikes(): Promise<ScrapedEvent[]> {
     return allEvents;
   } catch (error) {
     console.error('[AshevilleOnBikes] Scrape failed:', error);
-    return [];
+    throw error;
   }
 }

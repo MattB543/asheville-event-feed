@@ -105,14 +105,14 @@ function matchesTimeOfDay(date: Date, times: TimeOfDay[]): boolean {
   });
 }
 
-function formatDate(date: Date): string {
+function formatDate(date: Date, unknown?: boolean | null): string {
   return date.toLocaleDateString('en-US', {
     weekday: 'long',
     year: 'numeric',
     month: 'long',
     day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
+    hour: unknown ? undefined : 'numeric',
+    minute: unknown ? undefined : '2-digit',
     timeZone: 'America/New_York',
   });
 }
@@ -315,7 +315,7 @@ export async function GET(request: Request) {
         lines.push('');
 
         // Date
-        lines.push(`**Date:** ${formatDate(new Date(event.startDate))}`);
+        lines.push(`**Date:** ${formatDate(new Date(event.startDate), event.timeUnknown)}`);
 
         // Location
         if (event.location) {

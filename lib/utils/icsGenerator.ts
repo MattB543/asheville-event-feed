@@ -1,3 +1,4 @@
+import { calendarDay } from './timezone';
 /**
  * ICS (iCalendar) File Generator
  *
@@ -10,9 +11,16 @@
 import { calendarDetails } from '@/lib/utils/calendarDetails';
 import { generateEventUrl } from '@/lib/utils/slugify';
 
+function dateLines(start: Date, end: Date, timeUnknown?: boolean | null) {
+  return timeUnknown
+    ? ['DTSTART;VALUE=DATE:' + calendarDay(start), 'DTEND;VALUE=DATE:' + calendarDay(start, true)]
+    : ['DTSTART:' + formatICSDate(start), 'DTEND:' + formatICSDate(end)];
+}
+
 interface ICSEventParams {
   title: string;
   startDate: Date;
+  timeUnknown?: boolean | null;
   endDate?: Date;
   description?: string | null;
   location?: string | null;
@@ -84,8 +92,7 @@ export function generateICSContent(params: ICSEventParams): string {
     'BEGIN:VEVENT',
     `UID:${generateUID()}`,
     `DTSTAMP:${formatICSDate(new Date())}`,
-    `DTSTART:${formatICSDate(startDate)}`,
-    `DTEND:${formatICSDate(endDate)}`,
+    ...dateLines(startDate, endDate, params.timeUnknown),
     `SUMMARY:${escapeICSText(params.title)}`,
   ];
 
@@ -114,6 +121,7 @@ export function generateICSContent(params: ICSEventParams): string {
 export function generateICSForEvent(event: {
   title: string;
   startDate: Date;
+  timeUnknown?: boolean | null;
   description?: string | null;
   location?: string | null;
   url?: string;
@@ -122,6 +130,7 @@ export function generateICSForEvent(event: {
   return generateICSContent({
     title: event.title,
     startDate: event.startDate,
+    timeUnknown: event.timeUnknown,
     description: event.description,
     location: event.location,
     url: event.url,
@@ -153,6 +162,7 @@ export function downloadICSFile(icsContent: string, filename: string): void {
 export function downloadEventAsICS(event: {
   title: string;
   startDate: Date;
+  timeUnknown?: boolean | null;
   description?: string | null;
   location?: string | null;
   url?: string;
@@ -176,6 +186,7 @@ export function generateTop30ICS(
     id: string;
     title: string;
     startDate: Date;
+    timeUnknown?: boolean | null;
     location?: string | null;
     aiSummary?: string | null;
     url: string;
@@ -212,24 +223,27 @@ export function generateTop30ICS(
       'BEGIN:VEVENT',
       `UID:${event.id}@avlgo.com`,
       `DTSTAMP:${formatICSDate(new Date())}`,
-      `DTSTART:${formatICSDate(startDate)}`,
-      `DTEND:${formatICSDate(endDate)}`,
+      ...dateLines(startDate, endDate, event.timeUnknown),
       `SUMMARY:${escapeICSText(`★ ${event.title}`)}`,
       `DESCRIPTION:${escapeICSText(description.trim())}`,
       `LOCATION:${escapeICSText(event.location || 'Asheville, NC')}`,
       `URL:${eventUrl}`,
-      // 24-hour reminder
-      'BEGIN:VALARM',
-      'ACTION:DISPLAY',
-      `DESCRIPTION:${escapeICSText(`In 24 hrs: ${event.title} (from AVL GO)`)}`,
-      'TRIGGER:-P1D',
-      'END:VALARM',
-      // 1-hour reminder
-      'BEGIN:VALARM',
-      'ACTION:DISPLAY',
-      `DESCRIPTION:${escapeICSText(`In 1 hr: ${event.title} (from AVL GO)`)}`,
-      'TRIGGER:-PT1H',
-      'END:VALARM',
+      ...(event.timeUnknown
+        ? []
+        : [
+            // 24-hour reminder
+            'BEGIN:VALARM',
+            'ACTION:DISPLAY',
+            `DESCRIPTION:${escapeICSText(`In 24 hrs: ${event.title} (from AVL GO)`)}`,
+            'TRIGGER:-P1D',
+            'END:VALARM',
+            // 1-hour reminder
+            'BEGIN:VALARM',
+            'ACTION:DISPLAY',
+            `DESCRIPTION:${escapeICSText(`In 1 hr: ${event.title} (from AVL GO)`)}`,
+            'TRIGGER:-PT1H',
+            'END:VALARM',
+          ]),
       'END:VEVENT'
     );
   }

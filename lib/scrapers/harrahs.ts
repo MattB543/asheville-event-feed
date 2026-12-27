@@ -1,3 +1,4 @@
+import { load } from 'cheerio';
 /**
  * Harrah's Cherokee Center Asheville Scraper - Ticketmaster API Version
  *
@@ -225,6 +226,40 @@ async function fetchHTMLEvents(tmEvents: ScrapedEvent[]): Promise<ScrapedEvent[]
   }
 }
 
+/** The calendar often has a midnight placeholder. Doors are a separate field. */
+export function harrahsTiming(html: string) {
+  const match = html.match(/dates=(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?/i);
+  if (!match) return null;
+  const [, year, month, day, hour, minute, second = '00', utc] = match;
+  const date = year + '-' + month + '-' + day;
+  const $ = load(html);
+  $('script,style').remove();
+  const show = $('body')
+    .text()
+    .match(/\bevent\s*time(?:\(s\)|s)?\s*:?\s*(1[012]|0?[1-9])(?::([0-5]\d))?\s*([ap])\.?m\.?/i);
+  if (show) {
+    const h = (Number(show[1]) % 12) + (show[3].toLowerCase() === 'p' ? 12 : 0);
+    return {
+      startDate: parseAsEastern(date, String(h).padStart(2, '0') + ':' + (show[2] ?? '00') + ':00'),
+      timeUnknown: false,
+    };
+  }
+  if (
+    hour &&
+    minute &&
+    Number(hour) < 24 &&
+    Number(minute) < 60 &&
+    (utc || hour + minute !== '0000')
+  ) {
+    const time = hour + ':' + minute + ':' + second;
+    return {
+      startDate: utc ? new Date(date + 'T' + time + 'Z') : parseAsEastern(date, time),
+      timeUnknown: false,
+    };
+  }
+  return { startDate: parseAsEastern(date, '00:00:00'), timeUnknown: true };
+}
+
 /**
  * Scrape a single event page (for non-Ticketmaster events)
  */
@@ -255,16 +290,8 @@ async function scrapeEventPage(url: string): Promise<ScrapedEvent | null> {
       .replace(/\s*-\s*HCCA$/i, '')
       .trim();
 
-    // Extract date from Google Calendar link
-    const gcalMatch = html.match(/dates=(\d{8})T/);
-    if (!gcalMatch) return null;
-
-    const dateStr = gcalMatch[1];
-    const year = dateStr.slice(0, 4);
-    const month = dateStr.slice(4, 6);
-    const day = dateStr.slice(6, 8);
-    // Parse as Eastern time to handle DST correctly
-    const startDate = parseAsEastern(`${year}-${month}-${day}`, '19:00:00');
+    const timing = harrahsTiming(html);
+    if (!timing) return null;
 
     // Extract description
     const descMatch = html.match(/<meta\s+name="description"\s+content="([^"]+)"/);
@@ -284,7 +311,7 @@ async function scrapeEventPage(url: string): Promise<ScrapedEvent | null> {
       source: 'HARRAHS',
       title,
       description,
-      startDate,
+      ...timing,
       location: "Harrah's Cherokee Center Asheville, 87 Haywood St, Asheville, NC",
       zip: '28801',
       organizer: "Harrah's Cherokee Center Asheville",

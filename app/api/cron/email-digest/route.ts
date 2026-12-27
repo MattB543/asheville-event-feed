@@ -619,6 +619,7 @@ export async function GET(request: Request) {
               id: events.id,
               title: events.title,
               startDate: events.startDate,
+              timeUnknown: events.timeUnknown,
               location: events.location,
               organizer: events.organizer,
               price: events.price,
@@ -692,6 +693,7 @@ export async function GET(request: Request) {
         id: event.id,
         title: event.title,
         startDate: event.startDate,
+        timeUnknown: event.timeUnknown,
         location: event.location,
         organizer: event.organizer,
         price: event.price,
@@ -805,6 +807,7 @@ interface DigestEvent {
   id: string;
   title: string;
   startDate: Date;
+  timeUnknown?: boolean | null;
   location?: string | null;
   organizer?: string | null;
   price?: string | null;

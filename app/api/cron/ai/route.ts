@@ -704,6 +704,7 @@ export async function GET(request: Request) {
                   id: event.id,
                   title: event.title,
                   startDate: event.startDate,
+                  timeUnknown: event.timeUnknown,
                   location: event.location,
                   organizer: event.organizer,
                   price: event.price,

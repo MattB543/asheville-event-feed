@@ -1,9 +1,8 @@
 import { type ScrapedEvent } from './types';
 import { fetchWithRetry } from '@/lib/utils/retry';
-import { parseAsEastern } from '@/lib/utils/timezone';
+import { expandCalendar } from './icalendar';
 import { stripHtml } from '@/lib/utils/parsers';
 import { debugSave } from './base';
-import * as ical from 'node-ical';
 
 // Squarespace API types
 interface SquarespaceEvent {
@@ -31,21 +30,6 @@ interface SquarespaceCollectionResponse {
 
 interface SquarespaceEventDetail {
   body?: string;
-}
-
-// iCal event type (from node-ical)
-interface ICalEvent {
-  type: string;
-  uid?: string;
-  summary?: string;
-  description?: string;
-  start?: Date;
-  end?: Date;
-  location?: string;
-  rrule?: {
-    between: (start: Date, end: Date, inc?: boolean) => Date[];
-  };
-  recurrences?: Record<string, ICalEvent>;
 }
 
 const BASE_URL = 'https://www.udharmanc.com';
@@ -174,127 +158,35 @@ async function scrapeGoogleCalendarEvents(): Promise<ScrapedEvent[]> {
     const now = new Date();
     const threeMonthsLater = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
 
-    const parsedEvents = await ical.async.parseICS(icsData);
-    const eventCount = Object.keys(parsedEvents).filter(
-      (k) => parsedEvents[k].type === 'VEVENT'
-    ).length;
-    await debugSave('03-parsed-ical.json', `${eventCount} VEVENT entries parsed`);
-
+    const occurrences = await expandCalendar(icsData, now, threeMonthsLater, {
+      includeAllDay: true,
+    });
     const events: ScrapedEvent[] = [];
-    const seenEvents = new Set<string>(); // For deduplication
-
-    for (const key in parsedEvents) {
-      const event = parsedEvents[key] as ICalEvent;
-
-      if (event.type !== 'VEVENT') continue;
-      if (!event.summary) continue;
-
-      const title = event.summary;
-
-      // Skip excluded events
-      if (shouldExclude(title)) continue;
-
-      const description = event.description ? stripHtml(event.description) : undefined;
-      const location = event.location || 'Urban Dharma, 697 Haywood Rd, Asheville, NC';
-      const zip = '28806';
-
-      // Handle recurring events using rrule
-      if (event.rrule) {
-        try {
-          // Get all occurrences in our date range
-          const occurrences = event.rrule.between(now, threeMonthsLater, true);
-
-          // Get the original event's local time in America/New_York
-          // node-ical parses the timezone correctly, so event.start is the correct instant
-          const originalStart = event.start ? new Date(event.start) : null;
-          if (!originalStart) continue;
-
-          // Extract the local time (hour:minute) in America/New_York timezone
-          // This works regardless of server timezone
-          const originalLocalTime = originalStart.toLocaleTimeString('en-US', {
-            timeZone: 'America/New_York',
-            hour12: false,
-            hour: '2-digit',
-            minute: '2-digit',
-          });
-          const [localHours, localMinutes] = originalLocalTime.split(':').map(Number);
-
-          for (const occurrence of occurrences) {
-            // Get the occurrence date components in America/New_York timezone
-            const occDate = new Date(occurrence);
-            const occLocalDate = occDate.toLocaleDateString('en-US', {
-              timeZone: 'America/New_York',
-              year: 'numeric',
-              month: '2-digit',
-              day: '2-digit',
-            });
-            const [month, day, year] = occLocalDate.split('/').map(Number);
-
-            // Create the target datetime in America/New_York and convert to UTC
-            const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-            const timeStr = `${String(localHours).padStart(2, '0')}:${String(localMinutes).padStart(2, '0')}:00`;
-            const startDate = parseAsEastern(dateStr, timeStr);
-
-            // Create dedup key (same title + same day)
-            const dedupKey = `${title}-${startDate.toISOString().split('T')[0]}`;
-            if (seenEvents.has(dedupKey)) continue;
-            seenEvents.add(dedupKey);
-
-            // Create unique URL with date fragment (DB uses URL as unique key)
-            const dateFragment = startDate.toISOString().split('T')[0];
-            events.push({
-              sourceId: `udharma-gc-${event.uid || key}-${startDate.getTime()}`,
-              source: 'UDHARMA',
-              title: title,
-              description: description,
-              startDate: startDate,
-              location: location,
-              zip: zip,
-              organizer: 'Urban Dharma',
-              price: 'Free',
-              url: `${BASE_URL}/events#${dateFragment}-${startDate.getTime()}`,
-              imageUrl: DEFAULT_IMAGE_URL,
-            });
-          }
-        } catch (rruleError) {
-          console.warn(`[UDharma] Failed to expand rrule for "${title}":`, rruleError);
-        }
-      } else if (event.start) {
-        // Non-recurring event
-        const startDate = new Date(event.start);
-
-        // Skip past events
-        if (startDate < now) continue;
-
-        // Skip events too far in the future
-        if (startDate > threeMonthsLater) continue;
-
-        // Create dedup key
-        const dedupKey = `${title}-${startDate.toISOString().split('T')[0]}`;
-        if (seenEvents.has(dedupKey)) continue;
-        seenEvents.add(dedupKey);
-
-        // Create unique URL with date fragment (DB uses URL as unique key)
-        const dateFragment = startDate.toISOString().split('T')[0];
-        events.push({
-          sourceId: `udharma-gc-${event.uid || key}`,
-          source: 'UDHARMA',
-          title: title,
-          description: description,
-          startDate: startDate,
-          location: location,
-          zip: zip,
-          organizer: 'Urban Dharma',
-          price: 'Free',
-          url: `${BASE_URL}/events#${dateFragment}-${startDate.getTime()}`,
-          imageUrl: DEFAULT_IMAGE_URL,
-        });
-      }
+    const urls = new Set<string>();
+    for (const { entry, id, startDate } of occurrences) {
+      const title = entry.summary;
+      if (!title || shouldExclude(title)) continue;
+      const day = startDate.toISOString().slice(0, 10);
+      const original = BASE_URL + '/events#' + day + '-' + startDate.getTime();
+      // Preserve the existing key for single sessions. Give simultaneous listings distinct URLs.
+      const url = urls.has(original) ? original + '-' + encodeURIComponent(id) : original;
+      if (urls.has(url)) continue;
+      urls.add(url);
+      events.push({
+        sourceId: 'udharma-gc-' + id,
+        source: 'UDHARMA',
+        title,
+        description: entry.description ? stripHtml(entry.description) : undefined,
+        startDate,
+        timeUnknown: entry.start?.dateOnly === true,
+        location: entry.location || 'Urban Dharma, 697 Haywood Rd, Asheville, NC',
+        zip: '28806',
+        organizer: 'Urban Dharma',
+        price: 'Free',
+        url,
+        imageUrl: DEFAULT_IMAGE_URL,
+      });
     }
-
-    console.log(
-      `[UDharma] Found ${events.length} future calendar events (from ${eventCount} base events)`
-    );
     return events;
   } catch (error) {
     console.error('[UDharma] Google Calendar scrape failed:', error);
@@ -313,11 +205,13 @@ export async function scrapeUDharma(): Promise<ScrapedEvent[]> {
 
   // Combine and deduplicate
   const allEvents: ScrapedEvent[] = [...specialEvents];
-  const specialTitles = new Set(specialEvents.map((e) => e.title.toLowerCase()));
+  const specialTitles = new Set(
+    specialEvents.map((e) => e.title.toLowerCase() + '|' + e.startDate.getTime())
+  );
 
   // Add calendar events that don't duplicate special events
   for (const calEvent of calendarEvents) {
-    if (!specialTitles.has(calEvent.title.toLowerCase())) {
+    if (!specialTitles.has(calEvent.title.toLowerCase() + '|' + calEvent.startDate.getTime())) {
       allEvents.push(calEvent);
     }
   }

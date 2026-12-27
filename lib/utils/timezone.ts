@@ -99,6 +99,26 @@ export function parseAsEastern(dateStr: string, timeStr: string = '19:00:00'): D
   return new Date(`${dateStr}T${timeStr}${getEasternOffset(guess)}`);
 }
 
+/** Event forms submit Asheville wall time. Preserve offsets sent by API clients. */
+export function parseSubmittedDate(raw: string): Date {
+  const value = raw.trim();
+  const local = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(:\d{2}(?:\.\d+)?)?)?$/.exec(value);
+  if (!local) return new Date(value);
+  const [, day, hm = '00:00', seconds = ':00'] = local;
+  if (!Number.isFinite(Date.parse(day + 'T' + hm + seconds + 'Z'))) return new Date(NaN);
+  const date = parseAsEastern(day, hm + seconds);
+  if (!Number.isFinite(date.getTime())) return new Date(NaN);
+  const clock = formatDateEastern(date, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  return getDateStringEastern(date) === day && clock === hm ? date : new Date(NaN);
+}
+
+/** Calendar services expect the day after the last all-day date as an exclusive end. */
+export function calendarDay(date: Date, next = false): string {
+  const day = new Date(getDateStringEastern(date) + 'T00:00:00Z');
+  if (next) day.setUTCDate(day.getUTCDate() + 1);
+  return day.toISOString().slice(0, 10).replaceAll('-', '');
+}
+
 /**
  * Parse a local datetime string in a specific timezone and return a UTC Date.
  * Useful for APIs that provide local timestamps without timezone offsets.

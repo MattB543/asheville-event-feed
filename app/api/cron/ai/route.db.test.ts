@@ -72,11 +72,9 @@ describe('the AI job writing tags and summaries', () => {
     for (const outcome of ['null', 'throw']) {
       if (outcome === 'throw') score.mockRejectedValueOnce(new Error('temporary failure'));
       expect((await runCron()).status).toBe(500);
-      expect(await read(id)).toMatchObject({
-        score: null,
-        scoreReason: null,
-        aiNextAttemptAt: expect.any(Date),
-      });
+      const row = await read(id);
+      expect(row).toMatchObject({ score: null, scoreReason: null });
+      expect(row.aiNextAttemptAt?.getTime()).toBeGreaterThan(Date.now());
       expect((await runCron()).status).toBe(200);
       await db
         .update(events)

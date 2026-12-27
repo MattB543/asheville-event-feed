@@ -1603,10 +1603,10 @@ function directoryTests() {
       .rows[0].unavailable,
     undefined
   );
-  // Last summer's same program on a full 2027 week is flagged too; at another site it isn't
+  // Last summer's row is superseded for the same program. A different site keeps its fallback.
   assert.deepEqual(
     toCardData(FULL_OVER_HISTORY, NOW).rows.map((row) => row.unavailable ?? false),
-    [true, true]
+    [true]
   );
   assert.deepEqual(
     toCardData(FULL_ELSEWHERE, NOW).rows.map((row) => row.unavailable ?? false),

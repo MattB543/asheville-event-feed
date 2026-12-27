@@ -36,7 +36,7 @@ import {
   registrationLine,
   rowKidFit,
   siteTown,
-  unavailableSessions,
+  scheduleSessions,
   supportKeys,
   toCardData,
   weeklyPrice,
@@ -127,7 +127,7 @@ interface IndexedRow {
   /** The session's own price, or else the card's tiers: never both. */
   tiers: IndexedTier[];
   status: AvailabilityStatus | null;
-  /** Can't stand for "Open" (unavailableSessions): full in 2027, or last summer's on a full week. */
+  /** The current session is full, waitlisted or closed. */
   unavailable: boolean;
   text: TextField[];
 }
@@ -330,11 +330,10 @@ function indexCamp(listing: CampListing): IndexedCamp {
   };
   const season = interval(card.season.start, card.season.end);
   const seasonDays = season ? daySpan(season.start, season.end) : null;
-  const unavailable = unavailableSessions(card.sessions);
 
   const rows: IndexedRow[] =
     card.sessions.length > 0
-      ? card.sessions.map((session, index) => {
+      ? scheduleSessions(card.sessions).map(({ session, index, year, unavailable }) => {
           const dates = interval(session.start, session.end);
           const own = !!session.ages || !!session.grades;
           return {
@@ -342,7 +341,7 @@ function indexCamp(listing: CampListing): IndexedCamp {
             label: session.label,
             start: dates?.start ?? null,
             end: dates?.end ?? null,
-            year: session.year,
+            year,
             days: dates ? daySpan(dates.start, dates.end) : null,
             eligibility: own
               ? { ages: range(session.ages), grades: range(session.grades) }
@@ -355,7 +354,7 @@ function indexCamp(listing: CampListing): IndexedCamp {
                 : []
               : cardTiers,
             status: session.status,
-            unavailable: unavailable.has(session),
+            unavailable,
             text: textField('sessions[].label', 2, session.label),
           };
         })
@@ -923,7 +922,7 @@ function witnessesOf(
     const hours = judgeHours(row, camp, prep);
     if (hours.verdict === 'fail') continue;
     // "Open": a 2027 session the camp marks full, waitlisted or closed isn't one, whatever
-    // another session or the camp as a whole says, nor is last summer's on that week
+    // another session or the camp as a whole says
     if (prep.filters.registration === 'open' && row.unavailable) continue;
     const rowFits = kids.map((kid) => rowKidFit(camp.eligibility, row.eligibility, kid));
     if (!takesKids(rowFits, prep)) continue;

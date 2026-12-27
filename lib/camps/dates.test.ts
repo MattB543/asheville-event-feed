@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { calendarFile, dateEvent, googleDateUrl } from '@/app/api/camps/ics';
 import listed from '@/data/camps/dates.json';
 import providerList from '@/data/camps/providers.json';
-import { calendarText, campDates, type ListedDate } from './dates';
+import type { CampCard } from './contract';
+import { calendarText, campDates, withListedTimes, type ListedDate } from './dates';
+import { registrationLine, validDate, validTime } from './display';
 
 type Camp = Parameters<typeof campDates>[0][number];
 type Milestone = Camp['card']['registration'][number];
@@ -127,11 +129,105 @@ describe('campDates', () => {
 
   it('shows the latest opening of a camp that opens in parts', () => {
     const rows = [
-      row('weeks', { name: 'Museum', kind: 'open', date: null }),
-      row('days', { name: 'Museum', what: 'Registration opens for single days' }),
+      row('weeks', { provider: 'museum', name: 'Museum', kind: 'open', date: null }),
+      row('days', {
+        provider: 'museum',
+        name: 'Museum',
+        what: 'Registration opens for single days',
+      }),
     ];
     const { open } = campDates([], at('2027-02-02T12:00:00-05:00'), rows);
     expect(open.map(({ what }) => what)).toEqual(['Registration opened Feb 1 for single days']);
+  });
+
+  it('keeps identically named camps at different providers separate', () => {
+    const rows = ['one', 'two'].map((id) => row(id, { name: 'Museum', kind: 'open', date: null }));
+    expect(ids(campDates([], DEC, rows).open)).toEqual(['one', 'two']);
+  });
+
+  it('keeps the checked provider entry when a subset opened on its own date', () => {
+    const camps = [
+      camp('one', 'p', [milestone('2026-08-27')]),
+      camp('two', 'p', [milestone('2026-08-27')]),
+      camp('three', 'p', [], null, 'available'),
+    ];
+    const rows = [row('p', { name: 'Provider p', kind: 'open', date: null })];
+    expect(ids(campDates(camps, DEC, rows).open)).toEqual(['p']);
+  });
+
+  it('links a provider-wide announcement to the directory when there are several programs', () => {
+    const camps = [camp('art', 'p', []), camp('music', 'p', [])];
+    const { ahead } = campDates(camps, DEC, [row('p', { kind: 'news' })]);
+    expect(ahead[0].href).toBe('/camps?q=Provider%20p');
+  });
+
+  it('links a provider-wide notice directly to its only listed program', () => {
+    const { ahead } = campDates([camp('only', 'p', [])], DEC, [row('p', { kind: 'news' })]);
+    expect(ahead[0].href).toBe('/camps/only');
+  });
+
+  it('keeps a separately opened group with the same provider name in either order', () => {
+    for (const other of ['2027-01-03', '2027-01-15']) {
+      const camps = [
+        camp('one', 'p', [milestone('2027-01-06')]),
+        camp('two', 'p', [milestone(other)]),
+        camp('three', 'p', [milestone(other)]),
+      ];
+      const rows = [row('p', { name: 'Provider p', camp: 'one', date: '2027-01-06' })];
+      const { open } = campDates(camps, at('2027-01-20T12:00:00-05:00'), rows);
+      expect(open.map((r) => r.date).sort()).toEqual(['2027-01-06', other].sort());
+    }
+  });
+
+  it('never borrows a sibling’s opening when a checked program has only a close date', () => {
+    const rows = [row('p', { camp: 'inspire', date: '2027-01-06' })];
+    const deadline = milestone('2027-03-04', { kind: 'closes' });
+    for (const registration of [[deadline], [milestone('2027-01-06'), deadline]]) {
+      const camps = [
+        camp('inspire', 'p', registration),
+        camp('other', 'p', [milestone('2027-01-06')], null, 'available'),
+      ];
+      const { open } = campDates(camps, at('2027-03-05T12:00:00-05:00'), rows);
+      expect(open.map((r) => r.href)).toEqual(['/camps/other']);
+    }
+  });
+
+  it('uses the checked public deadline on cards, calendars and the open list through its last minute', () => {
+    const date = '2027-03-04';
+    const rows = [
+      row('p', { camp: 'inspire', date: '2027-01-06' }),
+      row('close', { provider: 'p', camp: 'inspire', kind: 'deadline', time: '17:00', date }),
+    ];
+    for (const kind of ['closes', 'deadline'] as const) {
+      const c = camp('inspire', 'p', [
+        milestone('2027-01-06'),
+        milestone(date, { kind }),
+        milestone(date, { kind, audience: 'member' }),
+      ]);
+      c.card = withListedTimes(c.card as CampCard, 'p', c.slug, rows);
+      expect(c.card.registration.map((m) => m.time)).toEqual([null, '17:00', null]);
+      const before = campDates([c], at('2027-03-04T17:00:59-05:00'), rows);
+      expect(ids(before.open)).toEqual(['p']);
+      expect(before.calendar.find((r) => r.id === 'close')?.time).toBe('17:00');
+      const end = at('2027-03-04T17:01:00-05:00');
+      expect(registrationLine(c.card, false, end).status).toBe('full');
+      expect(campDates([c], end, rows).open).toEqual([]);
+    }
+  });
+
+  it('does not keep a closed application open just because another program is open', () => {
+    const camps = [
+      camp('accelerator', 'p', [], null, 'available'),
+      camp('inspire', 'p', [
+        milestone('2027-01-06', { text: 'Applications open' }),
+        milestone('2027-03-04', { kind: 'closes', time: '17:00', precision: 'datetime' }),
+      ]),
+    ];
+    const rows = [row('p', { camp: 'inspire', date: '2027-01-06', time: '00:00' })];
+    const open = (time: string) => ids(campDates(camps, at(time), rows).open);
+    expect(open('2027-01-06T00:00:00-05:00')).toEqual(['p', 'p-open']);
+    expect(open('2027-03-04T17:00:59.999-05:00')).toEqual(['p', 'p-open']);
+    expect(open('2027-03-04T17:01:00-05:00')).toEqual(['p-open']);
   });
 
   it('ends a deadline at its stated time', () => {
@@ -339,18 +435,36 @@ describe('campDates', () => {
 
 describe('data/camps/dates.json', () => {
   const rows = listed as ListedDate[];
+  it('uses a published midnight and ignores guesses and other programs', () => {
+    const enrich = (time: string | null, extra: Partial<ListedDate> = {}) => {
+      const date = '2027-01-06';
+      const entry = row('p', { camp: 'inspire', date, time: '00:00', ...extra });
+      const card = camp('inspire', 'p', [
+        milestone(date, { time, precision: time ? 'datetime' : 'date' }),
+      ]).card as CampCard;
+      return withListedTimes(card, 'p', 'inspire', [entry]);
+    };
+    const card = enrich(null);
+    expect(card.registration[0]).toMatchObject({ time: '00:00', precision: 'datetime' });
+    expect(registrationLine(card, false, at('2027-01-06T00:00:00-05:00')).status).toBe('opened');
+    expect(enrich(null, { camp: 'other' }).registration[0].time).toBeNull();
+    expect(enrich('09:30').registration[0].time).toBe('09:30');
+    expect(enrich(null, { unsure: true }).registration[0].time).toBeNull();
+  });
+
   it('has unique ids, real dates and https links', () => {
     expect(new Set(ids(rows)).size).toBe(rows.length);
     const providers = new Set(providerList.providers.map(({ key }) => key));
-    for (const { id, provider, date, end, kind, url, time, what, month, unsure } of rows) {
+    for (const { id, provider, date, end, kind, url, time, what, month, unsure, read } of rows) {
       expect(providers, id).toContain(provider);
       if (end) expect(end > date!, id).toBe(true);
       expect(url, id).toMatch(/^https:\/\//);
       expect(date === null, id).toBe(kind === 'open');
-      if (date) expect(new Date(`${date}T12:00:00Z`).toISOString().slice(0, 10), id).toBe(date);
-      if (time) expect(time, id).toMatch(/^([01]\d|2[0-3]):[0-5]\d$/);
+      for (const day of [read, date, end]) {
+        if (day) expect(validDate(day), id).toBe(day);
+      }
+      if (time) expect(validTime(time), id).toBe(time);
       if (kind === 'opens') expect(what, id).toMatch(/open/);
-      if (kind === 'opens' && !month && !unsure) expect(what, id).toContain('opens');
       if (kind === 'opens' && !month) expect(what, id).toContain(unsure ? 'open' : 'opens');
     }
   });

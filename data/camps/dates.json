@@ -10,7 +10,20 @@
     "what": "Full weeks are open now",
     "note": "Single days go on sale April 15.",
     "url": "https://ashevillescience.org/camps/",
-    "read": "2026-12-23"
+    "read": "2026-12-27"
+  },
+  {
+    "id": "jans-art-open",
+    "name": "Jan’s Art Academy",
+    "provider": "jan-s-art-academy",
+    "camp": "jan-s-art-academy-summer-art-camps",
+    "type": "day",
+    "kind": "open",
+    "date": null,
+    "what": "Registration is open now",
+    "note": "Call 828-301-6116 to check availability and confirm the week. Classes are limited to six campers.",
+    "url": "https://www.jansartacademy.com/summer-camps-2027.html",
+    "read": "2026-12-27"
   },
   {
     "id": "unc-asheville-open",
@@ -29,7 +42,7 @@
     "id": "camp-grier-open",
     "name": "Camp Grier",
     "provider": "camp-grier",
-    "camp": "camp-grier-summer-day-camp",
+    "camp": null,
     "type": "both",
     "kind": "open",
     "date": null,
@@ -42,7 +55,7 @@
     "id": "lutheridge-open",
     "name": "Lutheridge",
     "provider": "lutheridge",
-    "camp": "lutheridge-day-camp",
+    "camp": null,
     "type": "both",
     "kind": "open",
     "date": null,
@@ -55,7 +68,7 @@
     "id": "green-river-preserve-open",
     "name": "Green River Preserve",
     "provider": "green-river-preserve",
-    "camp": "green-river-preserve-overnight-summer-camp",
+    "camp": null,
     "type": "overnight",
     "kind": "open",
     "date": null,
@@ -68,7 +81,7 @@
     "id": "high-rocks-open",
     "name": "Camp High Rocks",
     "provider": "camp-high-rocks",
-    "camp": "camp-high-rocks",
+    "camp": null,
     "type": "overnight",
     "kind": "open",
     "date": null,
@@ -107,7 +120,7 @@
     "id": "rockmont-open",
     "name": "Camp Rockmont",
     "provider": "camp-rockmont",
-    "camp": "camp-rockmont-summer-camp-sessions",
+    "camp": null,
     "type": "overnight",
     "kind": "open",
     "date": null,
@@ -120,7 +133,7 @@
     "id": "talisman-open",
     "name": "Talisman Camps",
     "provider": "talisman-camps",
-    "camp": "talisman-camps-foundations",
+    "camp": null,
     "type": "overnight",
     "kind": "open",
     "date": null,
@@ -140,13 +153,13 @@
     "what": "Application deadline",
     "note": "After that, places only if some are left.",
     "url": "https://www.enf.org/camp/dates-and-rates/",
-    "read": "2026-12-23"
+    "read": "2026-12-27"
   },
   {
     "id": "lutheridge-discount",
     "name": "Lutheridge",
     "provider": "lutheridge",
-    "camp": "lutheridge-day-camp",
+    "camp": null,
     "type": "both",
     "kind": "deadline",
     "date": "2026-12-31",
@@ -159,7 +172,7 @@
     "id": "ymca-day-camps",
     "name": "YMCA summer day camps",
     "provider": "ymca-wnc",
-    "camp": "ymca-wnc-adventure-camp",
+    "camp": null,
     "type": "day",
     "kind": "opens",
     "unsure": true,
@@ -182,7 +195,7 @@
     "what": "Registration opens",
     "note": "By the week or by the day.",
     "url": "https://www.theeducationalgardenproject.org/summer-camp",
-    "read": "2026-12-23"
+    "read": "2026-12-27"
   },
   {
     "id": "eagles-nest-aid",
@@ -201,14 +214,28 @@
     "id": "celo-returning",
     "name": "Camp Celo",
     "provider": "camp-celo",
-    "camp": "camp-celo-junior-camp",
+    "camp": null,
     "type": "overnight",
     "kind": "early",
     "date": "2027-01-05",
     "what": "Registration opens for returning campers",
     "note": "And their siblings. First-time campers: January 15.",
     "url": "https://www.campcelo.com/information.htm",
-    "read": "2026-12-23"
+    "read": "2026-12-27"
+  },
+  {
+    "id": "inspire-opens",
+    "name": "NCSSM: INSPIRE",
+    "provider": "north-carolina-school-of-science-and-mathematics",
+    "camp": "north-carolina-school-of-science-and-mathematics-inspire",
+    "type": "overnight",
+    "kind": "opens",
+    "date": "2027-01-06",
+    "time": "00:00",
+    "what": "Application period opens",
+    "note": null,
+    "url": "https://ncssm.smapply.io/prog/inspire/",
+    "read": "2026-12-27"
   },
   {
     "id": "tanglewood-info",
@@ -227,20 +254,20 @@
     "id": "celo-new",
     "name": "Camp Celo",
     "provider": "camp-celo",
-    "camp": "camp-celo-junior-camp",
+    "camp": null,
     "type": "overnight",
     "kind": "opens",
     "date": "2027-01-15",
     "what": "Registration opens for first-time campers",
     "note": null,
     "url": "https://www.campcelo.com/information.htm",
-    "read": "2026-12-23"
+    "read": "2026-12-27"
   },
   {
     "id": "forest-floor-schedule",
     "name": "Forest Floor Wilderness",
     "provider": "forest-floor-wilderness",
-    "camp": "forest-floor-wilderness-asheville-summer-camps",
+    "camp": null,
     "type": "day",
     "kind": "news",
     "month": true,
@@ -248,7 +275,7 @@
     "what": "2027 schedule due in late January",
     "note": "Places go by lottery. Join their mailing list to hear when it opens.",
     "url": "https://forestfloorasheville.com/summer-camps/",
-    "read": "2026-12-23",
+    "read": "2026-12-27",
     "later": "Its schedule was due in late January. Places go by lottery: join the mailing list."
   },
   {
@@ -262,7 +289,7 @@
     "what": "Last day to ask for an early registration time",
     "note": "Families who ask in time register February 6–7 (weekend) or February 10–11 (weekdays). Everyone else gets what’s left on February 24.",
     "url": "https://ncarboretum.org/education-programs/discovery-camp/",
-    "read": "2026-12-23"
+    "read": "2026-12-27"
   },
   {
     "id": "mountain-roots-early",
@@ -276,6 +303,19 @@
     "note": "$289 through January 31, then $309.",
     "url": "https://mountainroots.org/forest_camp/",
     "read": "2026-12-23"
+  },
+  {
+    "id": "worship-and-music-early",
+    "name": "Presbyterian Association of Musicians: Worship & Music Conference",
+    "provider": "presbyterian-association-of-musicians",
+    "camp": "presbyterian-association-of-musicians-worship-and-music-conference",
+    "type": "day",
+    "kind": "deadline",
+    "date": "2027-01-31",
+    "what": "Early registration ends",
+    "note": "Regular registration runs February 1 through April 30. Late registration follows.",
+    "url": "https://www.presbymusic.org/conference",
+    "read": "2026-12-27"
   },
   {
     "id": "growing-wild",
@@ -295,7 +335,7 @@
     "id": "city-parks-info",
     "name": "Asheville Parks & Recreation",
     "provider": "asheville-parks-rec",
-    "camp": "asheville-parks-rec-youth-day-camp",
+    "camp": null,
     "type": "day",
     "kind": "news",
     "date": "2027-02-01",
@@ -316,7 +356,7 @@
     "what": "Scholarship applications close",
     "note": "They open January 1. For full-day campers only.",
     "url": "https://www.fireflyvalleydesign.com/potterysummercamps",
-    "read": "2026-12-23"
+    "read": "2026-12-27"
   },
   {
     "id": "arboretum-weekend",
@@ -330,7 +370,7 @@
     "what": "Registration for families who asked for a weekend time",
     "note": "February 6 and 7. You had to ask by January 29.",
     "url": "https://ncarboretum.org/education-programs/discovery-camp/",
-    "read": "2026-12-23"
+    "read": "2026-12-27"
   },
   {
     "id": "arboretum-weekday",
@@ -344,7 +384,7 @@
     "what": "Registration for families who asked for a weekday time",
     "note": "February 10 and 11. You had to ask by January 29.",
     "url": "https://ncarboretum.org/education-programs/discovery-camp/",
-    "read": "2026-12-23"
+    "read": "2026-12-27"
   },
   {
     "id": "museum-of-science-early",
@@ -357,7 +397,7 @@
     "what": "Early-bird discount ends",
     "note": "Code EARLYBIRD takes an extra $5 off each full week.",
     "url": "https://ashevillescience.org/camps/",
-    "read": "2026-12-23"
+    "read": "2026-12-27"
   },
   {
     "id": "firefly",
@@ -371,7 +411,7 @@
     "what": "Registration opens",
     "note": null,
     "url": "https://www.fireflyvalleydesign.com/potterysummercamps",
-    "read": "2026-12-23"
+    "read": "2026-12-27"
   },
   {
     "id": "camp-ruach",
@@ -411,13 +451,27 @@
     "what": "Registration opens for everyone",
     "note": "For places left after the early registration times.",
     "url": "https://ncarboretum.org/education-programs/discovery-camp/",
-    "read": "2026-12-23"
+    "read": "2026-12-27"
+  },
+  {
+    "id": "inspire-deadline",
+    "name": "NCSSM: INSPIRE",
+    "provider": "north-carolina-school-of-science-and-mathematics",
+    "camp": "north-carolina-school-of-science-and-mathematics-inspire",
+    "type": "overnight",
+    "kind": "deadline",
+    "date": "2027-03-04",
+    "time": "17:00",
+    "what": "Application deadline",
+    "note": null,
+    "url": "https://ncssm.smapply.io/prog/inspire/",
+    "read": "2026-12-27"
   },
   {
     "id": "nature-center-teens",
     "name": "WNC Nature Center: Young Naturalist teen program",
     "provider": "wnc-nature-center",
-    "camp": null,
+    "camp": "wnc-nature-center-young-naturalist-teen-program",
     "type": "day",
     "kind": "opens",
     "month": true,
@@ -425,7 +479,7 @@
     "what": "Applications open in March",
     "note": "No day posted yet.",
     "url": "https://wildwnc.org/teen-programs/",
-    "read": "2026-12-23",
+    "read": "2026-12-27",
     "later": "Applications were due to open in March."
   },
   {
@@ -439,6 +493,6 @@
     "what": "Registration opens for single days",
     "note": "Full weeks are open now.",
     "url": "https://ashevillescience.org/camps/",
-    "read": "2026-12-23"
+    "read": "2026-12-27"
   }
 ]

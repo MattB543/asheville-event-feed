@@ -25,8 +25,8 @@
  * reads disagree on are remembered as unstable and never counted again. The run's outcome quotes a
  * few of the new lines, so a false alarm can be seen for what it is, and the model is shown them. A
  * provider with no baseline yet (extracted before 2026-11-19) is re-extracted once, as is one whose
- * last extraction left out a program for the first time (importCamps keeps it for one more round;
- * this is the second look).
+ * last extraction left out a program for the first time. For that second look alone the model
+ * checks just those missing programs and we reuse all cards from the last extraction.
  *
  * A new prompt or schema re-extracts nobody by itself (Matt, 2026-12-23: every provider once is
  * about $60, for pages that say what they said): a provider gets it when its pages next change. The
@@ -79,16 +79,25 @@ import {
   askAboutMissing,
   buildSourceBundle,
   extractProvider,
+  mergeMissing,
   withoutCard,
   type SavedExtraction,
   type SourceBundle,
 } from './extract';
 import { syncCampEvents } from './feedEvents';
 import { createPageTextFetcher, isHttpUrl } from './fetchPageText';
-import { hashLines, pageId, readBaseline, writeBaseline, type FactLine } from './sourceLines';
+import {
+  hashLines,
+  pageId,
+  readBaseline,
+  writeBaseline,
+  pageBoilerplate,
+  type FactLine,
+} from './sourceLines';
 import type { SiteGeo } from './geo';
 import { importCamps, type ImportSummary } from './importCamps';
 import { isSocialUrl } from './platforms';
+import type { CampModelUsage } from './responses';
 import { readWebTracCatalog, webTracExtraction, type WebTracCatalog } from './webtrac';
 
 /** A little under a week and a day, so a daily run at the same hour never misses by minutes. */
@@ -121,7 +130,10 @@ const QUOTED_LINES = 3;
 const CHANGED_LINES_SHOWN = 40;
 
 /** Hints and the WebTrac flag aren't stored in the database. */
-type ListedProvider = Pick<Provider, 'key' | 'hint' | 'webtrac' | 'status' | 'status_reason'>;
+type ListedProvider = Pick<
+  Provider,
+  'key' | 'urls' | 'hint' | 'webtrac' | 'status' | 'status_reason'
+>;
 const listedJson = providersFile as unknown as ListedProvider[] | { providers: ListedProvider[] };
 const LISTED = new Map(
   (Array.isArray(listedJson) ? listedJson : listedJson.providers).map((p) => [p.key, p])
@@ -132,6 +144,8 @@ const GEOCODE_CACHE = geocodeCacheFile as unknown as Record<string, SiteGeo | nu
 const refreshColumns = {
   key: campProviders.key,
   name: campProviders.name,
+  websiteUrl: campProviders.websiteUrl,
+  notes: campProviders.notes,
   urls: campProviders.urls,
   area: campProviders.area,
   discoveredBy: campProviders.discoveredBy,
@@ -154,6 +168,8 @@ export interface RefreshCandidate {
   openingNear: boolean;
 }
 
+type RefreshUsage = CampModelUsage & { scope: 'provider' | 'missing' };
+
 export interface RefreshOutcome {
   key: string;
   /** 'changed' is a dry run's 're-extracted'; 'deferred' changed too late in the run to re-extract. */
@@ -165,6 +181,8 @@ export interface RefreshOutcome {
   ms: number;
   /** Cards in the new extraction. */
   cards?: number;
+  /** One entry per model reply, including incomplete attempts and follow-ups. */
+  ai?: RefreshUsage[];
   /** Live programs the first reply had no card for, so the model was asked again. */
   askedAgain?: string[];
   /** That second question got no answer: the first reply stands, and nothing was dropped. */
@@ -288,10 +306,13 @@ export async function dueProviders(only?: string[]): Promise<{
   outOfRange: string[];
 }> {
   const today = getTodayStringEastern();
-  const rows = await db
+  const stored = await db
     .select(refreshColumns)
     .from(campProviders)
     .where(and(eq(campProviders.hidden, false), isNotNull(campProviders.extractionFingerprint)));
+  // Follow corrections to the seed list immediately, even if the old URL is now a 404 and
+  // no successful extraction has updated its database copy yet.
+  const rows = stored.map((row) => ({ ...row, urls: LISTED.get(row.key)?.urls ?? row.urls }));
   const isWebTrac = (row: RefreshRow) =>
     !!row.extractionFingerprint?.startsWith('webtrac:') || !!LISTED.get(row.key)?.webtrac;
   // A provider known only by social pages has nothing we can read (login walls). Naming a provider
@@ -394,7 +415,7 @@ export function lineChange(stored: string[], bundle: SourceBundle): LineChange {
     const isNew = knownPages.has(line.page)
       ? !before.has(`${line.page}:${line.hash}`)
       : !baseline.known.has(line.hash);
-    if (isNew) added.set(line.hash, line);
+    if (isNew && !pageBoilerplate(line)) added.set(line.hash, line);
   }
   return {
     added: [...added.values()],
@@ -463,7 +484,8 @@ export function nextBaseline(
   const oneSided = (a: SourceBundle, b: SourceBundle) => {
     const [pages, lines] = [readPages(b), hashes(b)];
     for (const line of a.lines)
-      if (pages.has(line.page) && !lines.has(line.hash)) unstable.add(line.hash);
+      if (!pageBoilerplate(line) && pages.has(line.page) && !lines.has(line.hash))
+        unstable.add(line.hash);
   };
   oneSided(first, second);
   oneSided(second, first);
@@ -480,7 +502,7 @@ export function nextBaseline(
   );
   return writeBaseline(
     [
-      ...next.lines.filter((line) => settled.has(line.page)),
+      ...next.lines.filter((line) => settled.has(line.page) && !pageBoilerplate(line)),
       ...old.lines.filter((line) => !settled.has(line.page)),
     ],
     unstable
@@ -605,6 +627,10 @@ const SAYS_OPEN =
 const saysOpen = (line: string) =>
   SAYS_OPEN.test(line) &&
   !/\b(?:when|once|if)\b/.test(line) &&
+  (/\bsummer\b/.test(line) ||
+    !/\b(?:winter|spring|fall|autumn|after[- ]?school|micro[- ]?school|pre[- ]?school|school year)\b/.test(
+      line
+    )) &&
   (line.includes(String(TARGET_SEASON)) || !/\b20\d\d\b/.test(line));
 
 /**
@@ -664,12 +690,22 @@ async function checkProvider(
   const provider = providerFor(row);
   const started = Date.now();
   let pages = 0;
+  const ai: RefreshUsage[] = [];
+  const record = (scope: RefreshUsage['scope']) => (usage: CampModelUsage) =>
+    ai.push({ scope, ...usage });
   const outcome = (
     result: Pick<
       RefreshOutcome,
       'outcome' | 'reason' | 'cards' | 'askedAgain' | 'askFailed' | 'unexplained'
     >
-  ): RefreshOutcome => ({ key: row.key, hot, pages, ms: Date.now() - started, ...result });
+  ): RefreshOutcome => ({
+    key: row.key,
+    hot,
+    pages,
+    ms: Date.now() - started,
+    ...(ai.length && { ai }),
+    ...result,
+  });
   // One signal for all of this provider's work: a timeout stops its page reads and model calls,
   // retries included. No disk cache: a refresh must read the pages as they are now.
   const controller = new AbortController();
@@ -693,6 +729,9 @@ async function checkProvider(
 
   try {
     const stored = await storedCards(row.key);
+    const current = [...stored.camps.values()].filter((camp) => camp.current);
+    const visible = current.filter((camp) => !camp.hidden);
+    const pending = visible.filter((camp) => camp.secondLook).map((camp) => camp.card);
     const shown = shownCards(stored.camps.values());
     const watched = watchedUrls(shown, today);
     const first = await read('reading the pages', watched);
@@ -705,8 +744,7 @@ async function checkProvider(
         outdatedReason(shown, first.bundle.lines, today),
       // The second look at a program left out once. Only one: a program it couldn't settle waits
       // for the pages to change, or its provider would be re-extracted at every check
-      [...stored.camps.values()].some((camp) => camp.current && camp.secondLook && !camp.hidden) &&
-        SECOND_LOOK,
+      pending.length > 0 && SECOND_LOOK,
     ].filter((reason): reason is string => !!reason);
 
     const unchanged = async (failed: string[]) => {
@@ -727,16 +765,22 @@ async function checkProvider(
 
     // A second read from scratch: a difference is believed only when both reads show it, and the
     // lines the two reads disagree on are what the new baseline leaves out
-    if (Date.now() + READ_TIMEOUT_MS > options.endBy)
+    const verify = hasChange(firstChange) || standing.some((reason) => reason !== SECOND_LOOK);
+    if (verify && Date.now() + READ_TIMEOUT_MS > options.endBy)
       return outcome({
         outcome: 'deferred',
         reason: `${[...standing, hasChange(firstChange) ? `pages may have changed (${describeChange(firstChange)})` : ''].filter(Boolean).join(', ')}; no time left to read them again`,
       });
-    await fetcher.close();
-    fetcher = newFetcher();
-    const second = await read('reading the pages again', watched);
+    let second = first;
+    if (verify) {
+      await fetcher.close();
+      fetcher = newFetcher();
+      second = await read('reading the pages again', watched);
+    }
     const change =
-      baseline && firstChange ? inBoth(firstChange, lineChange(baseline, second.bundle)) : null;
+      verify && baseline && firstChange
+        ? inBoth(firstChange, lineChange(baseline, second.bundle))
+        : null;
     const failed = [...new Set([...first.failed, ...second.failed])];
     const reasons = [
       ...standing,
@@ -761,21 +805,49 @@ async function checkProvider(
         .slice(0, CHANGED_LINES_SHOWN)
         .map((line) => line.text),
     };
-    let run = await extractProvider(provider, today, { ...request, signal });
+    const secondLook = reasons.length === 1 && reasons[0] === SECOND_LOOK;
+    let run = await extractProvider(provider, today, {
+      ...request,
+      signal,
+      onUsage: record(secondLook ? 'missing' : 'provider'),
+      ...(secondLook && { missing: pending.map((card) => card.name) }),
+    });
     stopTimer();
-    const live = [...stored.camps.values()]
-      .filter((camp) => camp.current && !camp.hidden)
-      .map((camp) => camp.card.name);
+    if (secondLook) {
+      run = mergeMissing(
+        {
+          provider_name: row.name,
+          website_url: row.websiteUrl,
+          notes: row.notes,
+          excluded: [],
+          // Use raw cards, never overrides. Earlier unresolved misses must stay missed.
+          cards: current.filter((camp) => !camp.missed).map((camp) => camp.card),
+        },
+        pending,
+        run,
+        stored.names
+      );
+    }
+    const live = visible.map((camp) => camp.card.name);
     const missing = withoutCard(live, run.extraction);
     // The pages are read once more after this, for the baseline
     const askedAgain =
-      missing.length > 0 && Date.now() + EXTRACT_TIMEOUT_MS + READ_TIMEOUT_MS <= options.endBy;
+      !secondLook &&
+      missing.length > 0 &&
+      Date.now() + EXTRACT_TIMEOUT_MS + READ_TIMEOUT_MS <= options.endBy;
     if (askedAgain)
       // A time limit of its own: running out of it must not lose the first reply
-      run = await askAboutMissing(run, missing, provider, today, {
-        ...request,
-        signal: AbortSignal.timeout(EXTRACT_TIMEOUT_MS),
-      });
+      run = await askAboutMissing(
+        run,
+        visible.filter((camp) => missing.includes(camp.card.name)).map((camp) => camp.card),
+        provider,
+        today,
+        {
+          ...request,
+          onUsage: record('missing'),
+          signal: AbortSignal.timeout(EXTRACT_TIMEOUT_MS),
+        }
+      );
     const { dropped = [] } = run;
     const unexplained = withoutCard(live, run.extraction).filter((name) => !dropped.includes(name));
     // A registration date whose page went unread this time isn't dropped on the model's silence
@@ -789,52 +861,60 @@ async function checkProvider(
       return keepUnreadDates(stored.camps.get(campKeyFor(row.key, name))?.card, card, unreadUrls);
     });
 
-    // Store the lines of what the next check will read: the registration pages of the cards as
-    // they'll stand after the import (the first of two with one name; Matt's fixes applied; hidden
-    // ones left out; a program missing for the first time, or not confirmed gone, stays), so a page Sol
-    // newly cites isn't taken for a change next time.
-    const after = new Map<string, StoredCamp>();
-    for (const card of cards) {
-      const campKey = campKeyFor(row.key, card.name);
-      if (after.has(campKey)) continue;
-      const was = stored.camps.get(campKey);
-      after.set(campKey, {
-        card,
-        override: was?.override ?? null,
-        hidden: was?.hidden ?? false,
-        current: true,
-        missed: false,
-        secondLook: false,
-      });
+    // A focused check didn't review sibling programs. Leave their baseline intact, including
+    // when only one read saw a change. Any newly recovered link is checked on the next run.
+    let sourceLines = baseline;
+    if (!secondLook || !sourceLines) {
+      // Store the lines of what the next check will read: the registration pages of the cards as
+      // they'll stand after the import (the first of two with one name; Matt's fixes applied; hidden
+      // ones left out; a program missing for the first time, or not confirmed gone, stays), so a page Sol
+      // newly cites isn't taken for a change next time.
+      const after = new Map<string, StoredCamp>();
+      for (const card of cards) {
+        const campKey = campKeyFor(row.key, card.name);
+        if (after.has(campKey)) continue;
+        const was = stored.camps.get(campKey);
+        after.set(campKey, {
+          card,
+          override: was?.override ?? null,
+          hidden: was?.hidden ?? false,
+          current: true,
+          missed: false,
+          secondLook: false,
+        });
+      }
+      for (const [campKey, camp] of stored.camps)
+        if (
+          camp.current &&
+          !after.has(campKey) &&
+          (!camp.missed || !dropped.includes(camp.card.name))
+        )
+          after.set(campKey, camp);
+      stopTimer = abortAfter(controller, READ_TIMEOUT_MS, 'reading the pages for the baseline');
+      const next = await buildSourceBundle(
+        provider,
+        fetcher,
+        watchedUrls(shownCards(after.values()), today),
+        Date.now() + READ_SOFT_MS
+      );
+      signal.throwIfAborted();
+      sourceLines = nextBaseline(baseline, first.bundle, second.bundle, next);
     }
-    for (const [campKey, camp] of stored.camps)
-      if (
-        camp.current &&
-        !after.has(campKey) &&
-        (!camp.missed || !dropped.includes(camp.card.name))
-      )
-        after.set(campKey, camp);
-    stopTimer = abortAfter(controller, READ_TIMEOUT_MS, 'reading the pages for the baseline');
-    const next = await buildSourceBundle(
-      provider,
-      fetcher,
-      watchedUrls(shownCards(after.values()), today),
-      Date.now() + READ_SOFT_MS
-    );
-    signal.throwIfAborted();
-    const sourceLines = nextBaseline(baseline, first.bundle, second.bundle, next);
 
     const saved: SavedExtraction = {
       provider,
       extractedAt: new Date().toISOString(),
-      fingerprint: EXTRACTION_FINGERPRINT,
+      fingerprint:
+        secondLook && row.extractionFingerprint
+          ? row.extractionFingerprint
+          : EXTRACTION_FINGERPRINT,
       sourceHash: hashLines(sourceLines),
       sourceLines,
       response: run.response,
       bundle: run.bundle,
       extraction: { ...run.extraction, cards },
       ...(run.dropped && { dropped }),
-      ...(reasons.length === 1 && reasons[0] === SECOND_LOOK && { secondLook: true }),
+      ...(secondLook && { secondLook: true }),
     };
     extractions.push(saved);
     await options.onExtracted?.(saved);

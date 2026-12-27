@@ -504,6 +504,31 @@ async function campsRefresh() {
   console.log(
     `Providers:      ${checked} checked, ${total('unchanged')} unchanged, ${total('reExtracted')} re-extracted, ${total('deferred')} deferred, ${failed} failed`
   );
+  const outcomes = runs.flatMap(
+    (run) => (run.result?.outcomes as RefreshOutcome[] | undefined) ?? []
+  );
+  const replies = outcomes.flatMap((o) => o.ai ?? []);
+  const unmetered = outcomes.filter(
+    (o) => o.outcome === 're-extracted' && o.pages > 0 && !o.ai?.length
+  );
+  if (unmetered.length)
+    console.log(`Camp AI:        ${unmetered.length} extractions without usage data`);
+  for (const model of new Set(replies.map((reply) => reply.model))) {
+    const group = replies.filter((reply) => reply.model === model);
+    const priced = group.filter((reply) => reply.cost !== undefined);
+    const cost = priced.reduce((sum, reply) => sum + (reply.cost ?? 0), 0);
+    console.log(
+      `Camp AI:        ${model}, ${group.length} replies (${group.filter((r) => r.scope === 'missing').length} about missing programs), ` +
+        `${group.reduce((n, r) => n + r.searches, 0)} searches, ${group.reduce((n, r) => n + r.fetches, 0)} fetches`
+    );
+    console.log(
+      `                ${group.reduce((n, r) => n + r.usage.inputTokens, 0)} input tokens (${group.reduce((n, r) => n + r.usage.cachedInputTokens, 0)} cached), ` +
+        `${group.reduce((n, r) => n + r.usage.outputTokens, 0)} output tokens, ` +
+        (priced.length
+          ? `$${cost.toFixed(4)} reported for ${priced.length}/${group.length} replies`
+          : 'cost unavailable')
+    );
+  }
   // Only the local run re-extracts (Vercel has no model key and defers what changed)
   const lastLocal = runs.find((run) => run.result?.local && run.status === 'success');
   if (!lastLocal || lastLocal.age_hours > CAMPS_LOCAL_MAX_AGE_HOURS) {

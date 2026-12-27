@@ -27,6 +27,10 @@ export interface ResponsesRequest {
   input: string;
   instructions?: string;
   webSearch?: boolean;
+  /** Smaller per-tool ceiling for a follow-up on just a few programs. */
+  lookupLimit?: number;
+  /** Includes replies that need another attempt, without the queries or page text. */
+  onUsage?: (usage: CampModelUsage) => void;
   effort?: ModelEffort;
   /** The JSON schema the final message must match. */
   jsonSchema?: { name: string; schema: Schema };
@@ -60,6 +64,13 @@ export interface ResponsesResult {
   status: string;
   ms: number;
   model: string;
+}
+
+export interface CampModelUsage extends Pick<ResponsesResult, 'model' | 'usage'> {
+  searches: number;
+  fetches: number;
+  /** OpenRouter's reported cost for this response, when supplied. */
+  cost?: number;
 }
 
 /** Whether this process can call the camps model: a run that can't leaves re-extraction to one that can. */
@@ -116,6 +127,7 @@ interface RouterResponse {
   status: string;
   incomplete_details?: { reason?: string };
   usage?: {
+    cost?: number;
     input_tokens: number;
     input_tokens_details?: { cached_tokens?: number };
     output_tokens: number;
@@ -142,6 +154,8 @@ async function runOnce(
   signal: AbortSignal
 ): Promise<ResponsesResult> {
   const schema = request.jsonSchema?.schema;
+  const searchLimit = Math.min(request.lookupLimit ?? MAX_SEARCHES, MAX_SEARCHES);
+  const fetchLimit = Math.min(request.lookupLimit ?? MAX_FETCHES, MAX_FETCHES);
   const response = await client.post<RouterResponse>('/responses', {
     signal,
     timeout: request.timeoutMs ?? DEFAULT_TIMEOUT_MS,
@@ -158,16 +172,16 @@ async function runOnce(
       }),
       ...(request.webSearch && {
         tools: [
-          { type: 'openrouter:web_search', parameters: { max_uses: MAX_SEARCHES } },
+          { type: 'openrouter:web_search', parameters: { max_uses: searchLimit } },
           {
             type: 'openrouter:web_fetch',
             parameters: {
-              max_uses: MAX_FETCHES,
+              max_uses: fetchLimit,
               max_content_tokens: MAX_FETCH_TOKENS,
             },
           },
         ],
-        max_tool_calls: MAX_SEARCHES + MAX_FETCHES,
+        max_tool_calls: searchLimit + fetchLimit,
       }),
     },
   });
@@ -187,14 +201,20 @@ async function runOnce(
       ? 'completed'
       : `incomplete:${response.incomplete_details?.reason ?? response.status}`;
   let webResults = 0;
+  let searchCount = 0;
+  let fetchCount = 0;
   let webFailure: string | undefined;
   for (const item of response.output ?? []) {
     if (item.type === 'openrouter:web_search' || item.type === 'openrouter:web_fetch') {
       // Ignore any commentary before or between tool calls.
       text = '';
-      if (item.type === 'openrouter:web_search' && item.action?.query)
-        searches.push(item.action.query);
-      if (item.type === 'openrouter:web_fetch' && item.url) searches.push(`open ${item.url}`);
+      if (item.type === 'openrouter:web_search') {
+        searchCount++;
+        if (item.action?.query) searches.push(item.action.query);
+      } else {
+        fetchCount++;
+        if (item.url) searches.push(`open ${item.url}`);
+      }
       if (item.status === 'completed') webResults++;
       else webFailure ??= item.status;
     }
@@ -210,6 +230,13 @@ async function runOnce(
       }
     }
   }
+  request.onUsage?.({
+    model: response.model,
+    usage,
+    searches: searchCount,
+    fetches: fetchCount,
+    ...(typeof tokens?.cost === 'number' && { cost: tokens.cost }),
+  });
   // Never save "nothing found" when every attempted lookup failed.
   if (status === 'completed' && webFailure && !webResults) {
     status = `incomplete:web_tools (${webFailure})`;

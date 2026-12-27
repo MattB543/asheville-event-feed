@@ -23,6 +23,7 @@ import {
   isRemindable,
   isUnconfirmed,
   milestoneLabel,
+  seasonStart,
 } from '@/lib/camps/display';
 import type { CampListing } from '@/lib/db/queries/camps';
 import { SITE_URL } from '@/lib/seo/site';
@@ -218,14 +219,14 @@ export function milestoneEvents(camp: CampListing, milestones: Milestone[], now:
 
 /** The camp's first day, once its 2027 dates are posted. */
 export function seasonStartEvent(camp: CampListing, now: Date): string[] | null {
-  const { season } = camp.card;
-  if (season.year !== TARGET_SEASON || !season.start) return null;
+  const start = seasonStart(camp.card);
+  if (!start) return null;
   return [
     'BEGIN:VEVENT',
-    `UID:camp-${camp.id}-${season.year}-season-start@avlgo.com`,
+    `UID:camp-${camp.id}-${TARGET_SEASON}-season-start@avlgo.com`,
     `DTSTAMP:${utcStamp(now)}`,
-    `DTSTART;VALUE=DATE:${dayValue(season.start)}`,
-    `DTEND;VALUE=DATE:${dayValue(season.start, 1)}`,
+    `DTSTART;VALUE=DATE:${dayValue(start.date)}`,
+    `DTEND;VALUE=DATE:${dayValue(start.date, 1)}`,
     `SUMMARY:${escapeText(`${campWithProvider(camp.card.name, camp.providerName)} starts`)}`,
     `DESCRIPTION:${escapeText(`Camp on AVL GO: ${campUrl(camp)}\n\n${AI_NOTICE}`)}`,
     `URL:${campUrl(camp)}`,

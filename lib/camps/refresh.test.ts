@@ -73,6 +73,7 @@ describe('outdatedReason', () => {
       'registration for summer camp 2027 is now open',
       'summer 2027 registration now open',
       'now enrolling for summer 2027',
+      'now enrolling for summer preschool camp',
       'sign-ups are open for all ages',
     ])
       expect(outdatedReason([card()], lines('ages 5-12', line), TODAY), line).toContain(line);
@@ -87,6 +88,12 @@ describe('outdatedReason', () => {
       'registration is set to open january 1',
       'join our list to hear when registration is open',
       '2027 registration opens january 12',
+      'winter steam camp registration is open!',
+      'now enrolling for the 2027-2028 school year!',
+      'microschool ~ now enrolling',
+      'spring 2027 after-school classes now enrolling',
+      'afterschool registration is now open!',
+      'now enrolling for our popular preschool program',
       'the pool is open daily'
     );
     expect(outdatedReason([card()], quiet, TODAY)).toBeNull();
@@ -191,6 +198,28 @@ describe('readState', () => {
 });
 
 describe('lineChange and inBoth', () => {
+  it('ignores new office notices and timestamps without invalidating old hashes or hiding lost dates', () => {
+    const texts = [
+      'open in maps',
+      'thu: closed (all day)',
+      'last updated: saturday, december 26, 2026 12:00 am',
+      'box office closed through jan 4. tickets available online.',
+      'church office closed but registration is open',
+    ];
+    const pages = bundle([ok(CAMP)], { [CAMP]: ['old', 'thu', 'stamp', 'office', 'opens'] });
+    pages.lines.forEach((line, i) => {
+      line.text = texts[i];
+    });
+    const before = [at(CAMP, 'old'), at(CAMP, 'deadline')];
+    expect(lineChange(before, pages)).toEqual({
+      added: [pages.lines[4]],
+      removed: [at(CAMP, 'deadline')],
+    });
+    const next = nextBaseline(before, pages, pages, pages);
+    expect(next).toEqual([at(CAMP, 'opens')]);
+    expect(lineChange(next, pages)).toEqual({ added: [], removed: [] });
+  });
+
   it('finds added and removed lines', () => {
     const change = lineChange(
       [at(CAMP, 'a'), at(CAMP, 'b')],

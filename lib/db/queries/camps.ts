@@ -4,7 +4,6 @@ import { and, asc, eq, gte, inArray, isNull, lt, or, sql, type SQL } from 'drizz
 import { db } from '@/lib/db';
 import { campCalendars, campProviders, camps, campSites, campViews } from '@/lib/db/schema';
 import {
-  needsReview,
   type AgeRange,
   type AvailabilityStatus,
   type CampCard,
@@ -19,6 +18,7 @@ import {
   type SupportValue,
 } from '@/lib/camps/contract';
 import { cleanCard, isApplicationDate, validDate } from '@/lib/camps/display';
+import { withListedTimes } from '@/lib/camps/dates';
 import {
   DRIVE_LIMIT_MINUTES,
   NEAR_CUTOFF_MINUTES,
@@ -52,7 +52,7 @@ const CAMP_CACHE_OPTIONS = { tags: [CAMPS_TAG], revalidate: 3600 };
  * the wrapper's source text plus these parts, so entries written by the old code would keep being
  * served until they expire (Vercel's data cache survives deploys).
  */
-const CAMP_CACHE_SHAPE = 'v9';
+const CAMP_CACHE_SHAPE = 'v10';
 
 /** Popularity window: views in the last 14 Eastern days, today included. */
 const VIEW_WINDOW_DAYS = 14;
@@ -414,7 +414,10 @@ export async function queryCamps(
 
   const listings: CampListing[] = rows.map((row) => {
     const effective = effectiveCard(row);
-    const card = cleanCard(effective);
+    const cleaned = cleanCard(effective);
+    const card = row.override?.registration
+      ? cleaned
+      : withListedTimes(cleaned, row.providerKey, row.slug);
     // The pages were last read by an extraction or by a refresh check that found them unchanged
     const checkedAt =
       row.checkedAt && (!row.extractedAt || row.checkedAt > row.extractedAt)
@@ -552,7 +555,8 @@ export async function keptCampSlug(slug: string): Promise<string | null> {
     .where(eq(camps.slug, slug));
   const keep = dropped && DUPLICATE_OF.get(dropped.campKey);
   if (!keep) return null;
-  const [kept] = await db.select({ slug: camps.slug }).from(camps).where(eq(camps.campKey, keep));
+  // The preferred program can itself be hidden, retired or outside the directory.
+  const [kept] = await queryCamps(eq(camps.campKey, keep));
   return kept?.slug ?? null;
 }
 
@@ -674,46 +678,6 @@ export interface CampReviewItem {
   updatedAt: string;
 }
 
-/** Live camps short of high confidence that Matt hasn't confirmed in their current form. */
-export async function reviewQueue(): Promise<CampReviewItem[]> {
-  const rows = await db
-    .select({
-      id: camps.id,
-      slug: camps.slug,
-      campKey: camps.campKey,
-      providerKey: camps.providerKey,
-      providerName: campProviders.name,
-      card: camps.card,
-      override: camps.override,
-      reviewedAt: camps.reviewedAt,
-      reviewedHash: camps.reviewedHash,
-      updatedAt: camps.updatedAt,
-    })
-    .from(camps)
-    .innerJoin(campProviders, eq(camps.providerKey, campProviders.key))
-    .where(liveCamp)
-    .orderBy(asc(campProviders.name), asc(camps.name));
-
-  return rows.flatMap((row) => {
-    const card = effectiveCard(row);
-    if (!needsReview(card) || row.reviewedHash === cardHash(card)) return [];
-    return [
-      {
-        id: row.id,
-        slug: row.slug,
-        campKey: row.campKey,
-        providerKey: row.providerKey,
-        providerName: row.providerName,
-        card,
-        extracted: row.card,
-        override: row.override,
-        reviewedAt: row.reviewedAt?.toISOString() ?? null,
-        updatedAt: row.updatedAt.toISOString(),
-      },
-    ];
-  });
-}
-
 export interface UnpinnedSite {
   id: string;
   providerKey: string;
@@ -765,21 +729,6 @@ export async function sitesWithoutPin(): Promise<UnpinnedSite[]> {
   });
 }
 
-/** Matt confirms the camp as it stands now. False when there is no such camp. */
-export async function confirmCamp(id: string): Promise<boolean> {
-  const [row] = await db
-    .select({ card: camps.card, override: camps.override })
-    .from(camps)
-    .where(eq(camps.id, id));
-  if (!row) return false;
-  await db
-    .update(camps)
-    .set({ reviewedAt: sql`now()`, reviewedHash: cardHash(effectiveCard(row)) })
-    .where(eq(camps.id, id));
-  revalidateCamps();
-  return true;
-}
-
 export async function setCampHidden(id: string, hidden: boolean): Promise<boolean> {
   const updated = await db
     .update(camps)
@@ -788,62 +737,6 @@ export async function setCampHidden(id: string, hidden: boolean): Promise<boolea
     .returning({ id: camps.id });
   revalidateCamps();
   return updated.length > 0;
-}
-
-/** Every top-level CampCard key; the Record type makes the compiler catch a key added to the contract. */
-const CARD_KEYS: Record<keyof CampCard, true> = {
-  name: true,
-  type: true,
-  categories: true,
-  description: true,
-  camp_page_url: true,
-  registration_url: true,
-  season: true,
-  ages: true,
-  grades: true,
-  sites: true,
-  hours: true,
-  extended_care: true,
-  prices: true,
-  sessions: true,
-  registration: true,
-  last_year_registration_opened: true,
-  availability: true,
-  financial_aid: true,
-  special_needs: true,
-  lunch: true,
-  transportation: true,
-  sources: true,
-  confidence: true,
-  review_notes: true,
-};
-
-/**
- * Replace a camp's whole override (send every fix to keep, not just the new one); null or {}
- * clears it. Keys must be top-level CampCard keys; their values replace the extracted ones as
- * they are. False when there is no such camp.
- */
-export async function setOverride(
-  id: string,
-  override: Partial<CampCard> | null
-): Promise<boolean> {
-  const entries = Object.entries(override ?? {}).filter(([, value]) => value !== undefined);
-  const unknown = entries.filter(([key]) => !Object.hasOwn(CARD_KEYS, key)).map(([key]) => key);
-  if (unknown.length) throw new Error(`Not CampCard keys: ${unknown.join(', ')}`);
-  const next = entries.length ? (Object.fromEntries(entries) as Partial<CampCard>) : null;
-
-  const [row] = await db.select({ card: camps.card }).from(camps).where(eq(camps.id, id));
-  if (!row) return false;
-  await db
-    .update(camps)
-    .set({
-      override: next,
-      ...campColumns(effectiveCard({ card: row.card, override: next })),
-      updatedAt: sql`now()`,
-    })
-    .where(eq(camps.id, id));
-  revalidateCamps();
-  return true;
 }
 
 /**

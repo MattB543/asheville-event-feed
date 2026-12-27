@@ -111,6 +111,7 @@ describe('OpenRouter camps web tools', () => {
         status: 'completed',
         usage: {
           input_tokens: 25,
+          cost: 0.008,
           input_tokens_details: { cached_tokens: 5 },
           output_tokens: 12,
           output_tokens_details: { reasoning_tokens: 3 },
@@ -174,7 +175,21 @@ describe('OpenRouter camps web tools', () => {
   });
 
   it('rejects a valid-looking extraction when all web tools failed', async () => {
-    mockTools('failed');
-    expect((await createResponse(request)).status).toBe('incomplete:web_tools (failed)');
+    const fetch = mockTools('failed');
+    const onUsage = vi.fn();
+    const reply = await createResponse({ ...request, lookupLimit: 2, onUsage });
+    expect(reply.status).toBe('incomplete:web_tools (failed)');
+    const [, init] = fetch.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      max_tool_calls: 4,
+      tools: [{ parameters: { max_uses: 2 } }, { parameters: { max_uses: 2 } }],
+    });
+    expect(onUsage).toHaveBeenCalledWith({
+      model: reply.model,
+      usage: reply.usage,
+      searches: 1,
+      fetches: 1,
+      cost: 0.008,
+    });
   });
 });

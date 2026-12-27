@@ -3,7 +3,13 @@ import { and, asc, eq, ilike, isNotNull, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { campProviders, camps, campSites } from '@/lib/db/schema';
 import { needsReview, type CampCard, type Milestone, type Site } from '@/lib/camps/contract';
-import { byMilestoneDate, cleanCard, upcomingUntil } from '@/lib/camps/display';
+import {
+  byMilestoneDate,
+  cleanCard,
+  upcomingUntil,
+  validDate,
+  validTime,
+} from '@/lib/camps/display';
 import { EXTRACTION_SCHEMA } from '@/lib/camps/extractionSchema';
 import { getDateStringEastern } from '@/lib/utils/timezone';
 import { isRecord } from '@/lib/utils/validation';
@@ -13,7 +19,7 @@ import {
   effectiveCard,
   liveCamp,
   queryCamps,
-  setOverride,
+  campColumns,
   type CampReviewItem,
   type UnpinnedSite,
 } from './camps';
@@ -63,25 +69,16 @@ function matchesType(type: unknown, value: unknown): boolean {
   }
 }
 
-/** A real day on the calendar: "2027-02-30" has the shape but isn't one. */
-function isCalendarDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
-
-const isClockTime = (value: string) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
-
 /**
  * A date or time string that isn't a real one. The schema marks those fields by their description,
  * which starts with the format Sol is told (DATE and TIME in extractionSchema.ts).
  */
 function formatProblem(schema: Schema, value: string, path: string): string | null {
   const description = typeof schema.description === 'string' ? schema.description : '';
-  if (description.startsWith('YYYY-MM-DD') && !isCalendarDate(value)) {
+  if (description.startsWith('YYYY-MM-DD') && !validDate(value)) {
     return `${path} "${value}" isn't a real date (YYYY-MM-DD)`;
   }
-  if (description.startsWith('HH:MM') && !isClockTime(value)) {
+  if (description.startsWith('HH:MM') && !validTime(value)) {
     return `${path} "${value}" isn't a 24-hour time (HH:MM, 00:00 to 23:59)`;
   }
   return null;
@@ -126,21 +123,34 @@ export function overrideProblem(key: CampCardKey, value: unknown): string | null
 }
 
 /**
- * Fix one top-level field, keeping Matt's other fixes. A fixed `sites` gets its new names into
- * camp_sites first. False when there is no such camp.
+ * Change one validated field or clear all fixes. Lock the row before merging so two edits
+ * to different fields both survive. The new sites and filter columns commit with the fix.
  */
-export async function setOverrideField(
+export async function setOverride(
   id: string,
-  key: CampCardKey,
-  value: unknown
+  change: { key: CampCardKey; value: unknown } | null
 ): Promise<boolean> {
-  const [row] = await db
-    .select({ providerKey: camps.providerKey, override: camps.override })
-    .from(camps)
-    .where(eq(camps.id, id));
-  if (!row) return false;
-  if (key === 'sites') await addSites(row.providerKey, value as Site[]);
-  return setOverride(id, { ...row.override, [key]: value } as Partial<CampCard>);
+  const found = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ providerKey: camps.providerKey, card: camps.card, override: camps.override })
+      .from(camps)
+      .where(eq(camps.id, id))
+      .for('update');
+    if (!row) return false;
+    if (change?.key === 'sites') await addSites(tx, row.providerKey, change.value as Site[]);
+    const override = change ? { ...row.override, [change.key]: change.value } : null;
+    await tx
+      .update(camps)
+      .set({
+        override,
+        ...campColumns(effectiveCard({ card: row.card, override })),
+        updatedAt: sql`now()`,
+      })
+      .where(eq(camps.id, id));
+    return true;
+  });
+  if (found) revalidateTag(CAMPS_TAG, { expire: 0 });
+  return found;
 }
 
 /**
@@ -148,14 +158,18 @@ export async function setOverrideField(
  * needed" (and the next import geocodes it when it has a street address). Rows that exist, hand
  * pins included, are left alone: the import is what re-geocodes a changed address.
  */
-async function addSites(providerKey: string, sites: Site[]): Promise<void> {
+async function addSites(
+  tx: Pick<typeof db, 'insert'>,
+  providerKey: string,
+  sites: Site[]
+): Promise<void> {
   const rows = new Map<string, typeof campSites.$inferInsert>();
   for (const { name, address, town, state } of sites) {
     // The first one wins when two share a name, as in the import
     if (name.trim() && !rows.has(name)) rows.set(name, { providerKey, name, address, town, state });
   }
   if (rows.size === 0) return;
-  await db
+  await tx
     .insert(campSites)
     .values([...rows.values()])
     .onConflictDoNothing({ target: [campSites.providerKey, campSites.name] });
@@ -237,7 +251,6 @@ async function adminCamps(where: SQL, limit?: number): Promise<AdminCamp[]> {
   });
 }
 
-/** Live camps short of high confidence that Matt hasn't confirmed in their current form. */
 /** Review order, by what parents act on: a wrong registration date is the worst mistake. */
 export const REVIEW_TIERS = [
   'A registration date short of high confidence',

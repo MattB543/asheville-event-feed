@@ -29,6 +29,20 @@ export interface FactLine {
   text: string;
 }
 
+// Compare against the full text first. Dropping these from factLines would make every old
+// baseline containing one look like it had lost a fact and force a paid extraction.
+export function pageBoilerplate({ text }: FactLine): boolean {
+  return (
+    /^(?:open in maps|last updated: [a-z]+, [a-z]+ \d{1,2}, 20\d\d \d{1,2}:\d\d [ap]m|(?:mon|tue|wed|thu|fri|sat|sun): closed \(all day\))$/.test(
+      text
+    ) ||
+    (/\b(?:box|church) office (?:will be )?closed\b/.test(text) &&
+      !/camp|summer|vbs|regist|enrol|sign[- ]?up|application|deadline|session|waitlist|sold out|tuition|\$/.test(
+        text
+      ))
+  );
+}
+
 const MONTH =
   '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
 

@@ -9,19 +9,27 @@
 
 import { createHash } from 'node:crypto';
 import {
+  misspelledNames,
   nearlySameName,
   slugPart,
   type CampCard,
   type Provider,
   type ProviderExtraction,
 } from './contract';
-import { opensAfterStart } from './display';
+import { opensAfterStart, validDate, validTime } from './display';
 import { EXTRACTION_SCHEMA } from './extractionSchema';
 import { getTodayStringEastern } from '@/lib/utils/timezone';
 import { FetchPageError, isGone, isHttpUrl, type PageTextFetcher } from './fetchPageText';
 import { isSocialUrl, platformOf, registrableDomain } from './platforms';
-import { createResponse, type ResponsesResult } from './responses';
-import { factLines, isHomePage, pageId, writeBaseline, type FactLine } from './sourceLines';
+import { createResponse, type ResponsesRequest, type ResponsesResult } from './responses';
+import {
+  factLines,
+  isHomePage,
+  pageId,
+  pageBoilerplate,
+  writeBaseline,
+  type FactLine,
+} from './sourceLines';
 
 /**
  * Why a page is in the bundle: one of the provider's own pages (`seed`), a link followed from
@@ -279,15 +287,23 @@ function pathOf(url: string): string {
  * start, the room shared evenly: a short page whole, and the long ones cut to the same length.
  */
 export function modelPages(pages: BundlePage[]): BundlePage[] {
-  const keep = new Map<BundlePage, number>();
+  // Budget the short cross-references alongside the unique page bodies. Compare original
+  // text before slicing so distinct pages sharing a long header never become aliases.
+  const seen = new Map<string, string>();
+  const distinct = pages.map(({ url, text }) => {
+    const first = seen.get(text);
+    if (!first) seen.set(text, url);
+    const reference = first && `Same supplied text as ${first}`;
+    return { url, text: reference && reference.length < text.length ? reference : text };
+  });
   let room = BUNDLE_TOTAL_CHARS;
-  const shortestFirst = [...pages].sort((a, b) => a.text.length - b.text.length);
+  const shortestFirst = [...distinct].sort((a, b) => a.text.length - b.text.length);
   shortestFirst.forEach((page, index) => {
     const chars = Math.min(page.text.length, Math.floor(room / (shortestFirst.length - index)));
-    keep.set(page, chars);
+    page.text = page.text.slice(0, chars);
     room -= chars;
   });
-  return pages.map((page) => ({ url: page.url, text: page.text.slice(0, keep.get(page)) }));
+  return distinct;
 }
 
 /** The camp rule, card rule, year and registration rules and the confidence scale, for every call. */
@@ -374,7 +390,7 @@ export function extractionInput(
     lines.push(
       "PAGES WE FETCHED. The current text of these official pages, read by our own crawler; you don't need to open them again. Search the web for anything they lack (other pages, PDFs, 2027 updates, site addresses)."
     );
-    for (const page of bundle) lines.push(`----- ${page.url}\n${page.text}`);
+    for (const { url, text } of modelPages(bundle)) lines.push(`----- ${url}\n${text}`);
     lines.push('----- end of fetched pages');
   }
   if (changed.length > 0) {
@@ -387,7 +403,7 @@ export function extractionInput(
     lines.push(
       `ASKED AGAIN. An earlier reply to this request had no card for these existing programs:
 ${missing.map((name) => `- ${name}`).join('\n')}
-Give the whole answer again: every program's card, not only these. Search the web for each program above by name, one search each when the pages don't show it, before deciding. Then account for every one of them, using exactly the name given here, in one of these ways:
+Answer ONLY for the programs above. Reuse the supplied pages. Search by name when the pages don't show a program. Account for each requested name exactly as given, in one of these ways:
 - It still belongs in the directory: return its card. Its 2026 facts are enough when nothing about 2027 is posted, and missing dates or prices are no reason to leave it out.
 - You know it doesn't belong: list it in "excluded" with a reason that begins "Gone:" and says what you know: the provider ended it or left it out of its 2027 list, it is the same program as another card (say which), or a rule for what counts as a camp rules it out.
 - You searched and still can't tell: list it in "excluded" with a reason that begins "Not found:".`
@@ -407,6 +423,7 @@ interface ExtractOptions {
   changed?: string[];
   /** Existing programs an earlier reply had no card for (askAboutMissing). */
   missing?: string[];
+  onUsage?: ResponsesRequest['onUsage'];
   /** Stops the model calls and their retries (the fetcher takes its own). */
   signal?: AbortSignal;
 }
@@ -420,18 +437,27 @@ export async function extractProvider(
     options.bundle ?? (await buildSourceBundle(provider, options.fetcher, options.evidence));
   const input = extractionInput(
     provider,
-    modelPages(bundle.pages),
+    bundle.pages,
     options.existingPrograms ?? [],
     options.changed,
     options.missing
   );
 
+  const count = options.missing?.length ?? 0;
+  // Keep the instructions, schema and supplied pages identical across the two requests
+  // so the full shared prefix is eligible for caching. Only the final question changes.
+  const instructions =
+    extractionInstructions(today) +
+    '\nIf the request ends with an ASKED AGAIN section, research and return only the programs named there. All other cards are already saved.';
   let lastError: unknown;
   for (let attempt = 1; attempt <= 2; attempt++) {
     const result = await createResponse({
-      instructions: extractionInstructions(today),
+      instructions,
       input,
       webSearch: true,
+      // One search and page per missing program, plus a spare for the provider's list.
+      lookupLimit: count ? count + 1 : undefined,
+      onUsage: options.onUsage,
       effort: 'medium',
       jsonSchema: { name: 'camp_extraction', schema: EXTRACTION_SCHEMA },
       maxOutputTokens: 50000,
@@ -447,7 +473,10 @@ export async function extractProvider(
         extraction: checkExtraction(cleanExtraction(parsed)),
         response: { ...response, attempts: attempt },
         bundle: bundle.log,
-        sourceLines: writeBaseline(bundle.lines, new Set()),
+        sourceLines: writeBaseline(
+          bundle.lines.filter((line) => !pageBoilerplate(line)),
+          new Set()
+        ),
       };
     } catch (error) {
       lastError = new Error(
@@ -469,6 +498,61 @@ export function withoutCard(programs: string[], extraction: ProviderExtraction):
   return programs.filter((name) => !carded.has(slugPart(name)));
 }
 
+/** Both focused checks use the same rules. Only an exact match or an unambiguous typo
+ * on the same page and of the same type can restore a program. If we discarded an unknown
+ * card, it may be a renamed replacement. Postpone retirements until the next full read. */
+export function mergeMissing(
+  base: ProviderExtraction,
+  pending: CampCard[],
+  reply: ExtractionRun,
+  existingPrograms: string[]
+): ExtractionRun {
+  const known = new Set(existingPrograms.map(slugPart));
+  const wanted = new Map(pending.map((card) => [slugPart(card.name), card.name]));
+  const kept = new Set(base.cards.map((card) => slugPart(card.name)));
+  const typos = misspelledNames(reply.extraction.cards, [...pending, ...base.cards]);
+  const recovered: CampCard[] = [];
+  let ambiguous = false;
+  for (const card of reply.extraction.cards) {
+    const name = known.has(slugPart(card.name)) ? card.name : (typos.get(card.name) ?? card.name);
+    const key = slugPart(name);
+    if (kept.has(key)) continue;
+    if (!wanted.has(key)) {
+      ambiguous = true;
+      continue;
+    }
+    kept.add(key);
+    recovered.push(name === card.name ? card : { ...card, name });
+  }
+  // The full pass may have used a near-duplicate name for a program recovered by name.
+  const misnamed = (card: CampCard) =>
+    !known.has(slugPart(card.name)) &&
+    recovered.some(
+      (other) =>
+        other.type === card.type &&
+        !!card.camp_page_url &&
+        other.camp_page_url === card.camp_page_url &&
+        readsLike(card.name, other.name)
+    );
+  const cards = [...base.cards.filter((card) => !misnamed(card)), ...recovered];
+  const excluded = [];
+  const dropped: string[] = [];
+  for (const entry of reply.extraction.excluded) {
+    const key = slugPart(entry.name);
+    const name = wanted.get(key);
+    if (!name || kept.has(key)) continue;
+    kept.add(key);
+    excluded.push(entry);
+    if (!ambiguous && GONE.test(entry.reason)) {
+      dropped.push(name);
+    }
+  }
+  for (const entry of base.excluded) {
+    if (!kept.has(slugPart(entry.name))) excluded.push(entry);
+  }
+  return { ...reply, extraction: { ...base, cards, excluded }, dropped };
+}
+
 /**
  * Settles the live programs `run` has no card for (`missing`) by asking once more about them by
  * name. A model can stop early and return a few of a provider's programs, or none, from
@@ -481,24 +565,37 @@ export function withoutCard(programs: string[], extraction: ProviderExtraction):
  */
 export async function askAboutMissing(
   run: ExtractionRun,
-  missing: string[],
+  pending: CampCard[],
   provider: Provider,
   today: string,
   options: Omit<ExtractOptions, 'missing'>
 ): Promise<ExtractionRun> {
+  const missing = pending.map((card) => card.name);
   try {
     const again = await extractProvider(provider, today, { ...options, missing });
-    const combined = combineRuns(run, again, [...missing, ...(options.existingPrograms ?? [])]);
-    const excluded = new Set(
-      again.extraction.excluded
-        .filter((entry) => GONE.test(entry.reason))
-        .map((entry) => slugPart(entry.name))
+    const combined = mergeMissing(
+      run.extraction,
+      pending,
+      again,
+      options.existingPrograms ?? missing
     );
+    const [a, b] = [run.response, again.response];
     return {
-      ...combined,
-      dropped: withoutCard(missing, combined.extraction).filter((name) =>
-        excluded.has(slugPart(name))
-      ),
+      ...run,
+      extraction: combined.extraction,
+      dropped: combined.dropped,
+      response: {
+        ...a,
+        searches: [...a.searches, ...b.searches],
+        usage: {
+          inputTokens: a.usage.inputTokens + b.usage.inputTokens,
+          cachedInputTokens: a.usage.cachedInputTokens + b.usage.cachedInputTokens,
+          outputTokens: a.usage.outputTokens + b.usage.outputTokens,
+          reasoningTokens: a.usage.reasoningTokens + b.usage.reasoningTokens,
+        },
+        ms: a.ms + b.ms,
+        attempts: a.attempts + b.attempts,
+      },
     };
   } catch (error) {
     console.warn(
@@ -515,67 +612,6 @@ function readsLike(a: string, b: string): boolean {
   const [x, y] = [slugPart(a).split('-'), slugPart(b).split('-')];
   const [fewer, more] = x.length <= y.length ? [x, y] : [y, x];
   return nearlySameName(a, b) || fewer.every((word) => more.includes(word));
-}
-
-/**
- * Two replies about the same pages as one: the first, plus the cards only the second has. A card of
- * the first keeps its facts, since the second was asked about other programs and can be thinner on
- * this one. A program either has a card for is kept, even when the other excludes it. The one card left
- * out: a name not among `programs`, which one reply has, that reads like a card of the same type and
- * page only the other has. It is that program misnamed, and would be listed twice.
- */
-export function combineRuns(
-  first: ExtractionRun,
-  second: ExtractionRun,
-  programs: string[]
-): ExtractionRun {
-  const base = first.extraction.cards.length === 0 ? second : first;
-  const known = new Set(programs.map(slugPart));
-  const onlyIn = (run: ExtractionRun, other: ExtractionRun) => {
-    const others = new Set(other.extraction.cards.map((card) => slugPart(card.name)));
-    return run.extraction.cards.filter((card) => !others.has(slugPart(card.name)));
-  };
-  const misnamed = (card: CampCard, others: CampCard[]) =>
-    !known.has(slugPart(card.name)) &&
-    others.some(
-      (other) =>
-        other.type === card.type &&
-        !!card.camp_page_url &&
-        other.camp_page_url === card.camp_page_url &&
-        readsLike(card.name, other.name)
-    );
-  const onlyFirst = onlyIn(first, second);
-  const added = onlyIn(second, first).filter((card) => !misnamed(card, onlyFirst));
-  const cards = [
-    ...first.extraction.cards.filter(
-      (card) => !(onlyFirst.includes(card) && misnamed(card, added))
-    ),
-    ...added,
-  ];
-  const listed = new Set(cards.map((card) => slugPart(card.name)));
-  const excluded = [...second.extraction.excluded, ...first.extraction.excluded].filter((entry) => {
-    const name = slugPart(entry.name);
-    if (listed.has(name)) return false;
-    listed.add(name);
-    return true;
-  });
-  const [a, b] = [first.response, second.response];
-  return {
-    ...base,
-    extraction: { ...base.extraction, cards, excluded },
-    response: {
-      ...base.response,
-      searches: [...a.searches, ...b.searches],
-      usage: {
-        inputTokens: a.usage.inputTokens + b.usage.inputTokens,
-        cachedInputTokens: a.usage.cachedInputTokens + b.usage.cachedInputTokens,
-        outputTokens: a.usage.outputTokens + b.usage.outputTokens,
-        reasoningTokens: a.usage.reasoningTokens + b.usage.reasoningTokens,
-      },
-      ms: a.ms + b.ms,
-      attempts: a.attempts + b.attempts,
-    },
-  };
 }
 
 // ---------------------------------------------------------------------------
@@ -611,14 +647,13 @@ function checkCard(card: CampCard): CampCard {
 function cardProblems(card: CampCard): string[] {
   const problems: string[] = [];
   const date = (value: string | null | undefined, field: string) => {
-    if (value != null && !isCalendarDate(value)) problems.push(`${field} "${value}" isn't a date`);
+    if (value != null && !validDate(value)) problems.push(`${field} "${value}" isn't a date`);
   };
   const time = (value: string | null | undefined, field: string) => {
-    if (value != null && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value))
-      problems.push(`${field} "${value}" isn't HH:MM`);
+    if (value != null && !validTime(value)) problems.push(`${field} "${value}" isn't HH:MM`);
   };
   const span = (start: string | null, end: string | null, field: string) => {
-    if (start && end && isCalendarDate(start) && isCalendarDate(end) && start > end)
+    if (start && end && validDate(start) && validDate(end) && start > end)
       problems.push(`${field} ends before it starts`);
   };
   const range = (
@@ -671,12 +706,6 @@ function cardProblems(card: CampCard): string[] {
   date(card.last_year_registration_opened?.date, "last year's opening");
   time(card.last_year_registration_opened?.time, "last year's opening time");
   return problems;
-}
-
-function isCalendarDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
 // ---------------------------------------------------------------------------

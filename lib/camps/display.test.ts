@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import type { CampCard, Milestone } from './contract';
-import { cleanCard, currentAvailability, opensAfterStart } from './display';
+import { seasonStartEvent } from '@/app/api/camps/ics';
+import type { CampListing } from '@/lib/db/queries/camps';
+import type { CampCard, Milestone, Session } from './contract';
+import {
+  cleanCard,
+  currentAvailability,
+  opensAfterStart,
+  registrationLine,
+  reminderDates,
+  seasonStart,
+  toCardData,
+} from './display';
 
 const milestone = (over: Partial<Milestone>) =>
   ({
@@ -10,9 +20,101 @@ const milestone = (over: Partial<Milestone>) =>
     date: '2027-01-12',
     time: null,
     precision: 'date',
+    confidence: 'high',
+    certainty: 'announced',
     text: 'Registration opens January 12',
     ...over,
   }) as Milestone;
+
+const now = new Date('2026-12-27T12:00:00-05:00');
+
+function listing(sessions: Session[], registration: Milestone[] = []): CampListing {
+  const card = cleanCard({
+    name: 'Adventure Camp',
+    description: '',
+    categories: [],
+    type: 'day',
+    season: { year: 2027, status: 'coming_soon', start: null, end: null, text: null },
+    prices: [],
+    sessions,
+    registration,
+  } as unknown as CampCard);
+  return { card, sites: [], providerName: 'Outdoors', confirmed: false } as unknown as CampListing;
+}
+
+const week = (start: string, end: string, extra: Partial<Session> = {}) =>
+  ({ start, end, year: Number(start.slice(0, 4)), ...extra }) as Session;
+
+describe('session dates', () => {
+  const old = week('2026-07-27', '2026-07-30');
+  const first = week('2027-06-14', '2027-06-18');
+
+  it('labels the only known schedule with its own year and skips a first-day reminder', () => {
+    const camp = listing([old]);
+    expect(toCardData(camp, now).season).toEqual({ year: 2026, text: 'Jul 27 – Jul 30' });
+    expect(seasonStartEvent(camp, now)).toBeNull();
+  });
+
+  it('uses the first current session in the feed and calendar, and counts only that summer', () => {
+    const camp = listing([old, week('2027-07-12', '2027-07-16'), first]);
+    expect(toCardData(camp, now).season).toEqual({ year: 2027, text: 'Jun 14 – Jul 16 · 2 weeks' });
+    expect(toCardData(camp, now).rows.map((r) => r.start)).toEqual(['2027-07-12', '2027-06-14']);
+    expect(seasonStart(camp.card)?.date).toBe(first.start);
+    expect(seasonStartEvent(camp, now)).toContain('DTSTART;VALUE=DATE:20270614');
+  });
+
+  it('treats every listed week being waitlisted differently from one unknown week', () => {
+    const waiting = { ...first, status: 'waitlist' as const };
+    const line = (weeks: Session[]) => registrationLine(listing(weeks).card, false, now);
+    expect(line([old, waiting])).toMatchObject({
+      status: 'full',
+      text: '2027: all listed sessions waitlisted',
+    });
+    expect(line([waiting, week('2027-07-12', '2027-07-16')]).status).toBe('not_announced');
+    expect(line([{ ...old, status: 'full' }]).status).toBe('not_announced');
+  });
+
+  it('uses actual dates when the session year is mislabeled, keeping another site’s fallback', () => {
+    const camp = listing([
+      { ...old, site: 'North' },
+      { ...first, site: 'North', year: 2026 },
+      { ...old, site: 'South' },
+    ]);
+    const data = toCardData(camp, now);
+    expect(data.season).toEqual({ year: 2027, text: 'Jun 14 – Jun 18' });
+    expect(data.rows.map((r) => r.start)).toEqual([first.start, old.start]);
+  });
+
+  it('prefers a known time to an untimed session on the same day', () => {
+    const timed = { ...first, hours: { start: '09:00', end: null, text: null } };
+    expect(seasonStart(listing([first, timed]).card)?.time).toBe('09:00');
+  });
+});
+
+it('keeps the early rate cutoff out of public closures and preserves its own reminder', () => {
+  const opens = milestone({ date: '2026-12-07' });
+  const early = milestone({
+    kind: 'closes',
+    date: '2027-01-31',
+    text: 'Early Registration Period: Dec 7 – Jan 31',
+  });
+  const final = milestone({
+    kind: 'closes',
+    date: '2027-05-01',
+    text: 'Registration closes May 1',
+  });
+  const { card } = listing([], [opens, early, final]);
+  expect(reminderDates(card, now).map((date) => date.date)).toEqual([final.date]);
+  expect(reminderDates(card, now, ['early_bird']).map((date) => date.date)).toEqual([early.date]);
+  expect(registrationLine(card, false, new Date('2027-02-01T12:00:00Z')).status).toBe('opened');
+  expect(registrationLine(card, false, new Date('2027-05-02T12:00:00Z')).status).toBe('full');
+});
+
+it('labels an application opening consistently on cards and reminder menus', () => {
+  const { card } = listing([], [milestone({ text: 'Applications open January 12' })]);
+  expect(registrationLine(card, false, now).text).toBe('Applications open Jan 12, 2027');
+  expect(reminderDates(card, now)[0].label).toBe('Applications open Jan 12');
+});
 
 describe('cleanCard', () => {
   const kept = (registration: Milestone[]) =>

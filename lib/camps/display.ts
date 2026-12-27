@@ -55,6 +55,32 @@ export function validTime(value: unknown): string | null {
   return typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : null;
 }
 
+/**
+ * The first session start in the season (with that session's hours, else the card's, and its
+ * site), else the season start; null when the camp hasn't posted a date in that summer.
+ */
+export function seasonStart(
+  card: CampCard
+): { date: string; time: string | null; site: string | null } | null {
+  const inSeason = (date: string | null): date is string =>
+    !!date?.startsWith(`${TARGET_SEASON}-`) && !!validDate(date);
+  const [first] = card.sessions
+    .filter((session) => inSeason(session.start))
+    .map((session) => ({
+      date: session.start,
+      time: validTime(session.hours?.start) ?? validTime(card.hours?.start),
+      site: session.site,
+    }))
+    // An unknown time sorts after every real time on the same day.
+    .sort(
+      (a, b) => a.date.localeCompare(b.date) || (a.time ?? '24:00').localeCompare(b.time ?? '24:00')
+    );
+  if (first) return first;
+  return inSeason(card.season.start)
+    ? { date: card.season.start, time: validTime(card.hours?.start), site: null }
+    : null;
+}
+
 function cleanHours<H extends Hours>(hours: H | null): H | null {
   return hours && { ...hours, start: validTime(hours.start), end: validTime(hours.end) };
 }
@@ -86,6 +112,18 @@ export function isPaymentDate({ kind, text }: Pick<Milestone, 'kind' | 'text'>):
     /\b(?:due|submit|pay|deadline)\b/i.test(text) &&
     !/\b(?:regist|enroll|appl)/i.test(text)
   );
+}
+
+/** An early rate expiring doesn't close public registration. Keep its own reminder. */
+function registrationAudience(milestone: Milestone): Audience {
+  if (
+    milestone.audience === 'public' &&
+    (milestone.kind === 'closes' || milestone.kind === 'deadline') &&
+    /^\s*early(?:[ -]bird)? registration\b/i.test(milestone.text) &&
+    !/\b(?:regular|final|general|late) registration\b/i.test(milestone.text)
+  )
+    return 'early_bird';
+  return milestone.audience;
 }
 
 /**
@@ -130,7 +168,7 @@ export function cleanCard(card: CampCard): CampCard {
       const time = validTime(milestone.time);
       const precision =
         milestone.precision === 'datetime' && !time ? ('date' as const) : milestone.precision;
-      return [{ ...milestone, time, precision }];
+      return [{ ...milestone, audience: registrationAudience(milestone), time, precision }];
     }),
     last_year_registration_opened:
       lastYear && validDate(lastYear.date) ? { ...lastYear, time: validTime(lastYear.time) } : null,
@@ -449,6 +487,13 @@ export function milestoneLabel(
       closes: `Lottery applications ${past ? 'closed' : 'close'}`,
     }[milestone.kind];
   }
+  if (milestone.audience === 'public' && milestone.text && isApplicationDate(milestone.text)) {
+    return {
+      opens: `Applications ${past ? 'opened' : 'open'}`,
+      deadline: 'Application deadline',
+      closes: `Applications ${past ? 'closed' : 'close'}`,
+    }[milestone.kind];
+  }
   const what = {
     opens: `registration ${past ? 'opened' : 'opens'}`,
     deadline: 'registration deadline',
@@ -486,14 +531,17 @@ export function isUnconfirmed(milestone: { confidence: string }, confirmed: bool
 }
 
 /**
- * Until when a date still reads as ahead: its stated time; a date with no time, the whole day; a
- * month, the whole month. Eastern time.
+ * A timed opening passes at its start, a deadline after its stated minute. Untimed dates
+ * and months last through their final day. All boundaries are Eastern.
  */
 export function upcomingUntil(
-  milestone: Pick<CampListMilestone, 'date' | 'time' | 'precision'>
+  milestone: Pick<CampListMilestone, 'date' | 'time' | 'precision'> & { kind?: MilestoneKind }
 ): Date {
   if (milestone.precision === 'datetime' && milestone.time) {
-    return parseAsEastern(milestone.date, `${milestone.time}:00`);
+    const at = parseAsEastern(milestone.date, `${milestone.time}:00`);
+    return milestone.kind === 'deadline' || milestone.kind === 'closes'
+      ? new Date(at.getTime() + 60_000)
+      : at;
   }
   const [year, month, day] = milestone.date.split('-').map(Number);
   const next =
@@ -550,7 +598,6 @@ export const REGISTRATION_FILTERS: Array<{ value: RegistrationStatus; label: str
   { value: 'full', label: 'Waitlist, full or closed' },
 ];
 
-/** One line of text, with its own "unconfirmed" label when it names a date that is. */
 /** Whether a camp's status passes the registration filter. */
 export function matchesRegistration(
   status: RegistrationStatus,
@@ -559,6 +606,7 @@ export function matchesRegistration(
   return status === filter || (filter === 'open' && status === 'opened');
 }
 
+/** One line of text, with its own "unconfirmed" label when it names a date that is. */
 export interface RegistrationNote {
   text: string;
   unconfirmed: boolean;
@@ -661,6 +709,7 @@ export function registrationLine(
 
   const availability = currentAvailability(card);
   const campWide = availability && coversCamp(availability.scope) ? availability : null;
+  const sessions = card.sessions.filter((session) => session.start.startsWith(`${TARGET_SEASON}-`));
   // Availability for part of the camp ("Session One", "New campers")
   const partial = availability && !campWide ? availability : null;
   const scoped =
@@ -670,12 +719,7 @@ export function registrationLine(
   // Camp's last day: once it has gone, so has 2027's registration, whatever the camp said before
   const seasonEnd =
     card.season.year === TARGET_SEASON
-      ? [
-          card.season.end,
-          ...card.sessions
-            .filter((session) => session.year === TARGET_SEASON)
-            .map((session) => session.end),
-        ]
+      ? [card.season.end, ...sessions.map((session) => session.end)]
           .filter((date): date is string => !!date)
           .sort()
           .at(-1)
@@ -723,17 +767,27 @@ export function registrationLine(
     };
   }
 
+  // Some providers (MFuge) give a waitlist for each week, with no overall status.
+  // One unknown week is enough to leave the camp's status undecided.
+  const allUnavailable =
+    !availability && !nextOpen && sessions.length > 0 && sessions.every(isUnavailable);
   // The camp says it's full or waitlisted, or closed with no opening ahead (closed before an
   // opening is just "not open yet", and the opening leads below)
   if (
-    campWide &&
-    (campWide.status === 'full' ||
-      campWide.status === 'waitlist' ||
-      (campWide.status === 'closed' && !nextOpen))
+    allUnavailable ||
+    (campWide &&
+      (campWide.status === 'full' ||
+        campWide.status === 'waitlist' ||
+        (campWide.status === 'closed' && !nextOpen)))
   ) {
+    const status = campWide
+      ? AVAILABILITY_LABELS[campWide.status].toLowerCase()
+      : sessions.every((session) => session.status === 'waitlist')
+        ? 'all listed sessions waitlisted'
+        : 'no listed sessions available';
     return {
       tone: 'closed',
-      text: `2027: ${AVAILABILITY_LABELS[campWide.status].toLowerCase()}`,
+      text: `${TARGET_SEASON}: ${status}`,
       unconfirmed: false,
       details: details([], [lastOpened && say(lastOpened)]),
       sortDate: null,
@@ -787,9 +841,10 @@ export function registrationLine(
 
   // The public dates passed closed registration, and none reopened it: closed
   if (closedBy) {
+    const what = milestoneLabel(closedBy, true).toLowerCase();
     return {
       tone: 'closed',
-      text: `2027 registration ${closedBy.kind === 'closes' ? 'closed' : 'deadline passed'} ${formatDate(closedBy.date, true)}`,
+      text: `${TARGET_SEASON} ${what}${closedBy.kind === 'deadline' ? ' passed' : ''} ${formatDate(closedBy.date, true)}`,
       unconfirmed: isUnconfirmed(closedBy, confirmed),
       details: details([]),
       sortDate: null,
@@ -1266,11 +1321,7 @@ export interface CampRow {
   sites: number[];
   length: 'full' | 'half' | null;
   workday: boolean | null;
-  /**
-   * A session the "Open" registration filter can't match on (unavailableSessions): a 2027 one the
-   * camp marks full, waitlisted or closed (another week having space doesn't make this one open),
-   * or last summer's same program on that week. Left out otherwise, to keep the rows small.
-   */
+  /** The camp marks this current session full, waitlisted or closed. */
   unavailable?: true;
 }
 
@@ -1427,6 +1478,10 @@ type SessionFacts = Pick<
   'start' | 'end' | 'year' | 'site' | 'ages' | 'grades' | 'status'
 >;
 
+function isUnavailable({ status }: SessionFacts): boolean {
+  return status === 'full' || status === 'waitlist' || status === 'closed';
+}
+
 function sameRange(
   a: { min: number | null; max: number | null; basis?: string } | null,
   b: { min: number | null; max: number | null; basis?: string } | null
@@ -1434,34 +1489,24 @@ function sameRange(
   return a === b || (!!a && !!b && a.min === b.min && a.max === b.max && a.basis === b.basis);
 }
 
-/**
- * The sessions the "Open" registration filter can't match on: a 2027 one the camp marks full,
- * waitlisted or closed, and an earlier summer's that the week filter moves onto that same week
- * (inTargetSeason) for the same program, by site and ages or grades. Last summer's schedule only
- * stands in for this one's; where this one says the week is full, it is. A different site or age
- * group keeps its own verdict.
- */
-export function unavailableSessions<S extends SessionFacts>(sessions: S[]): Set<S> {
-  const full = sessions.filter(
-    (session) =>
-      session.year === TARGET_SEASON &&
-      (session.status === 'full' || session.status === 'waitlist' || session.status === 'closed')
-  );
-  return new Set(
-    sessions.filter((session) => {
-      if (full.includes(session)) return true;
-      if (session.year >= TARGET_SEASON) return false;
-      const start = inTargetSeason(session.start);
-      const end = inTargetSeason(session.end);
-      return full.some(
-        (current) =>
-          current.site === session.site &&
-          sameRange(current.ages, session.ages) &&
-          sameRange(current.grades, session.grades) &&
-          current.start <= end &&
-          current.end >= start
-      );
-    })
+/** A previous calendar stands in only until the same site and age/grade group posts its
+ * schedule. Preserve original indices for the chat's references to session details. */
+export function scheduleSessions<S extends SessionFacts>(sessions: S[]) {
+  const indexed = sessions.map((session, index) => {
+    const year = Number(session.start.slice(0, 4));
+    return { session, index, year, unavailable: year === TARGET_SEASON && isUnavailable(session) };
+  });
+  const current = indexed.filter((row) => row.year === TARGET_SEASON);
+  if (!current.length) return indexed;
+  return indexed.filter(
+    ({ session, year }) =>
+      year === TARGET_SEASON ||
+      !current.some(
+        ({ session: posted }) =>
+          posted.site === session.site &&
+          sameRange(posted.ages, session.ages) &&
+          sameRange(posted.grades, session.grades)
+      )
   );
 }
 
@@ -1496,14 +1541,12 @@ function campRows(card: CampListCard, sites: CampSiteInfo[]): CampRow[] {
   const seasonDays =
     card.season.start && card.season.end ? daySpan(card.season.start, card.season.end) : null;
 
-  const unavailableRows = unavailableSessions(card.sessions);
   const rows: CampRow[] =
     card.sessions.length > 0
-      ? card.sessions.map((session) => {
+      ? scheduleSessions(card.sessions).map(({ session, unavailable }) => {
           // A row states its own eligibility only when it differs from the card's (and stays
           // within the card's: rowKidFit)
           const own = !!session.ages || !!session.grades;
-          const unavailable = unavailableRows.has(session);
           return {
             start: session.start,
             end: session.end,
@@ -1657,20 +1700,32 @@ const isWeekLong = (row: CampRow) => {
 
 /** "Jun 15 – Aug 7 · 8 weeks · 24 sessions" (three themes a week), with the summer it's for. */
 function seasonText(card: CampListCard, rows: CampRow[]): Labeled | null {
-  const starts = card.sessions.map((session) => session.start).sort();
-  const ends = card.sessions.map((session) => session.end).sort();
-  const start = card.season.start ?? starts[0] ?? null;
-  const end = card.season.end ?? ends.at(-1) ?? null;
-  const weeks = new Set(rows.map((row) => `${row.start} ${row.end}`)).size;
+  // A "2027 dates coming soon" card can still list only last summer's weeks. Never put
+  // the new summer's label on those dates, or span two summers when both have rows.
+  const { season, sessions } = card;
+  const year =
+    season.start || season.end || !sessions.length
+      ? season.year
+      : Math.max(...sessions.map((session) => Number(session.start.slice(0, 4))));
+  const inYear = rows.filter((row) => row.start?.startsWith(`${year}-`));
+  const start = season.start ?? inYear.map((row) => row.start!).sort()[0] ?? null;
+  const end =
+    season.end ??
+    inYear
+      .map((row) => row.end!)
+      .sort()
+      .at(-1) ??
+    null;
+  const weeks = new Set(inYear.map((row) => `${row.start} ${row.end}`)).size;
   const counts =
-    card.sessions.length < 2
+    inYear.length < 2
       ? []
-      : rows.every(isWeekLong)
-        ? [plural(weeks, 'week'), rows.length > weeks && plural(rows.length, 'session')]
-        : [plural(rows.length, 'session')];
-  const text =
-    [formatDateRange(start, end), ...counts].filter(Boolean).join(' · ') || card.season.text;
-  return text ? { text, year: card.season.year } : null;
+      : inYear.every(isWeekLong)
+        ? [plural(weeks, 'week'), inYear.length > weeks && plural(inYear.length, 'session')]
+        : [plural(inYear.length, 'session')];
+  const range = formatDateRange(start, end);
+  if (!range) return season.text ? { text: season.text, year: season.year } : null;
+  return { text: [range, ...counts].filter(Boolean).join(' · '), year };
 }
 
 export function toCardData(camp: CampListItem, now: Date): CampCardData {

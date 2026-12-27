@@ -13,8 +13,8 @@ DECLARE
   field name;
 BEGIN
   FOREACH client IN ARRAY ARRAY['anon','authenticated'] LOOP
-    IF has_column_privilege(client, 'public.events', 'score_override', 'SELECT') THEN
-      RAISE EXCEPTION 'Unexpected override read access for %', client;
+    IF has_any_column_privilege(client, 'public.events', 'SELECT') THEN
+      RAISE EXCEPTION 'Unexpected direct event read access for %', client;
     END IF;
     FOREACH field IN ARRAY ARRAY['is_verified','verified_at','verified_by'] LOOP
       IF has_column_privilege(client, 'public.curator_profiles', field, 'INSERT, UPDATE') THEN

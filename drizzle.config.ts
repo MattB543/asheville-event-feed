@@ -5,11 +5,12 @@ import { env } from './lib/config/env';
 // not the pooler (6543), if you're currently using pooler.
 function getDirectDatabaseUrl(): string {
   const url = env.DATABASE_URL;
-  if (process.argv.includes('push')) {
+  if (process.argv.slice(2).find((arg) => !arg.startsWith('-')) === 'push') {
     const target = new URL(url);
     if (
-      !['localhost', '127.0.0.1', '[::1]'].includes(target.hostname) ||
-      target.searchParams.has('host')
+      !['localhost', '127.0.0.1', '[::1]'].includes(target.hostname.toLowerCase()) ||
+      target.searchParams.has('host') ||
+      target.searchParams.has('hostaddr')
     ) {
       throw new Error(
         'Schema push is local only. Apply reviewed SQL migrations on hosted databases.'

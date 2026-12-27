@@ -5,6 +5,17 @@ import { env } from './lib/config/env';
 // not the pooler (6543), if you're currently using pooler.
 function getDirectDatabaseUrl(): string {
   const url = env.DATABASE_URL;
+  if (process.argv.includes('push')) {
+    const target = new URL(url);
+    if (
+      !['localhost', '127.0.0.1', '[::1]'].includes(target.hostname) ||
+      target.searchParams.has('host')
+    ) {
+      throw new Error(
+        'Schema push is local only. Apply reviewed SQL migrations on hosted databases.'
+      );
+    }
+  }
   // Replace pooler port (6543) with direct port (5432)
   return url.replace(/:6543\//, ':5432/');
 }

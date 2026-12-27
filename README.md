@@ -60,10 +60,9 @@ That's the only required variable. The others are optional (AI features, auth, e
 
 ```bash
 npm install
-npx drizzle-kit push
 ```
 
-The first command installs dependencies. The second creates the tables in your database.
+For hosted Supabase, use a reviewed SQL migration in the SQL editor. Keep RLS enabled and check grants for both client roles. For a new project, generate and review a baseline from the current schema in an empty local database first. The incremental files in `drizzle/` assume existing tables. Never push the Drizzle schema to a hosted database. It omits the live policies and can disable RLS.
 
 ### 4. Get some events
 
@@ -139,9 +138,7 @@ Open [http://localhost:3000](http://localhost:3000) to view the app.
 
 ### Database Setup
 
-```bash
-npx drizzle-kit push
-```
+Follow [the database setup instructions](#3-install-and-set-up-the-database). Schema push is limited to disposable local databases.
 
 ## Available Scripts
 

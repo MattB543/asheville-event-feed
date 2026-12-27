@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Star } from 'lucide-react';
 import { FEWEST_REVIEWS } from '@/lib/food-trucks/reviews';
 import type { FoodTrucksData, TruckReviews } from '@/lib/food-trucks/types';
@@ -26,47 +27,57 @@ export function CardStars({ reviews }: { reviews: Reviews }) {
 }
 
 /**
- * A truck's reviews in its popup: its Google stars, and how many reviews each site has, linked to
- * them. Facebook has no stars, and the share who recommend a truck there is nearly always 94 to
- * 100%, so it isn't shown.
+ * A truck's reviews in its popup, each linked to its site: its Google stars, and the share who
+ * recommend it on Facebook, which has no stars. That share is nearly always 94 to 100%, so it stays
+ * off the cards.
  */
 export default function TruckReviewLinks({ name, reviews }: { name: string; reviews: Reviews }) {
   const { google, facebook } = reviews ?? {};
   if (!google && !facebook) return null;
   return (
-    <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-sm text-gray-600 dark:text-gray-400">
-      {google && enough(google) && (
-        <span className="flex items-center gap-1">
-          <StarIcon />
-          <b className="font-semibold text-gray-900 dark:text-gray-100">
-            {google.score.toFixed(1)}
-          </b>
-          <span className="sr-only">stars</span>
+    <p className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-600 dark:text-gray-400">
+      {google && (
+        <span className="flex items-center gap-1.5">
+          {enough(google) && (
+            <span className="flex items-center gap-1">
+              <StarIcon />
+              <b className="font-semibold text-gray-900 dark:text-gray-100">
+                {google.score.toFixed(1)}
+              </b>
+              <span className="sr-only">stars</span>
+            </span>
+          )}
+          <ReviewsLink url={google.url}>
+            {countOf(google, 'Google')}
+            <span className="sr-only"> of {name}</span>
+          </ReviewsLink>
         </span>
       )}
-      {google && <ReviewsLink name={name} site="Google" reviews={google} />}
-      {google && facebook && <span aria-hidden="true">·</span>}
-      {facebook && <ReviewsLink name={name} site="Facebook" reviews={facebook} short={!!google} />}
+      {facebook && (
+        <ReviewsLink url={facebook.url}>
+          {enough(facebook) ? (
+            <>
+              {facebook.score}% recommend <span className="sr-only">{name} </span>on FB (
+              {number(facebook.count)}
+              <span className="sr-only"> reviews</span>)
+            </>
+          ) : (
+            <>
+              {countOf(facebook, 'Facebook')}
+              <span className="sr-only"> of {name}</span>
+            </>
+          )}
+        </ReviewsLink>
+      )}
     </p>
   );
 }
 
-function ReviewsLink({
-  name,
-  site,
-  reviews: { count, url },
-  short,
-}: {
-  name: string;
-  site: string;
-  reviews: TruckReviews;
-  /** After another site's, so the line fits on a phone */
-  short?: boolean;
-}) {
-  return (
-    <a href={url} target="_blank" rel="noopener noreferrer" className="truck-link">
-      {number(count)} {short ? `on ${site}` : `${site} ${count === 1 ? 'review' : 'reviews'}`}
-      <span className="sr-only"> of {name}</span>
-    </a>
-  );
-}
+const countOf = ({ count }: TruckReviews, site: string) =>
+  `${number(count)} ${site} ${count === 1 ? 'review' : 'reviews'}`;
+
+const ReviewsLink = ({ url, children }: { url: string; children: ReactNode }) => (
+  <a href={url} target="_blank" rel="noopener noreferrer" className="truck-link">
+    {children}
+  </a>
+);

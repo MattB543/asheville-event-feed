@@ -9,7 +9,7 @@ interface ThemeProviderProps {
 }
 
 // Pages drawn for the dark only; the visitor's own setting is kept for every other page
-const DARK_ONLY = new Set(['/halloween']);
+const DARK_ONLY = new Set(['/halloween', '/new-years']);
 
 export function ThemeProvider({ children }: ThemeProviderProps) {
   const pathname = usePathname();

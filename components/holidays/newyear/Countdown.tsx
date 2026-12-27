@@ -1,7 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
-import { limelight } from './fonts';
+import { display } from './fonts';
 
 const tick = (onTick: () => void) => {
   const timer = setInterval(onTick, 1000);
@@ -28,30 +28,21 @@ export default function Countdown({ midnight }: { midnight: string }) {
 
   if (left !== null && left <= 0) {
     return (
-      <p className={`${limelight.className} mt-8 text-4xl text-[#e9cf8a] sm:text-5xl`}>
+      <p className={`${display.className} mt-5 text-3xl text-[#ffd591] sm:text-4xl`}>
         Happy New Year!
       </p>
     );
   }
   return (
-    <div
-      role="timer"
-      aria-label="Time to midnight"
-      className="mt-8 flex justify-center gap-2 sm:gap-4"
-    >
+    <div role="timer" aria-label="Time to midnight in Asheville" className="ny-timer">
       {UNITS.map(([label, ms, per]) => {
         const value = Math.floor((left ?? 0) / ms) % per;
         return (
-          <div
-            key={label}
-            className="w-[4.5rem] rounded-sm border border-[#e9cf8a]/30 bg-white/5 py-3 sm:w-24"
-          >
-            <span
-              className={`${limelight.className} block text-3xl tabular-nums text-[#fff6d6] sm:text-5xl`}
-            >
+          <div key={label}>
+            <span className={display.className}>
               {left === null ? '–' : String(value).padStart(2, '0')}
             </span>
-            <span className="mt-1 block text-xs text-[#c9cfdc]">{label}</span>
+            <span>{label}</span>
           </div>
         );
       })}

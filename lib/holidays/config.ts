@@ -74,7 +74,6 @@ export const HOLIDAYS = [
     titleWords: '\\m(new year|nye\\M|ball drop|auld lang|countdown to (midnight|202))',
     rule: "when the event itself is about New Year's (a New Year's Eve party, show, dinner or countdown, a ball drop, a New Year's Day hike, plunge or brunch). Not for events that merely fall on Dec 31 or Jan 1.",
     wall: (year) => ({ from: `${year}-12-31`, to: `${year}-12-31` }),
-    minScore: 15,
   },
 ] satisfies Holiday[];
 

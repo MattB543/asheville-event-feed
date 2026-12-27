@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import ThemeToggle from '@/components/ThemeToggle';
 import UserMenu from '@/components/UserMenu';
 import EventTabSwitcher, { type HeaderTab } from '@/components/EventTabSwitcher';
@@ -36,9 +37,10 @@ interface HeaderProps {
    * undefined = no tab highlighted (e.g., home page)
    */
   activeTab?: HeaderTab;
+  seasonalBadge?: ReactNode;
 }
 
-export default function Header({ activeTab }: HeaderProps) {
+export default function Header({ activeTab, seasonalBadge = <SeasonalBadge /> }: HeaderProps) {
   return (
     <>
       <SeasonalBanner />
@@ -59,7 +61,7 @@ export default function Header({ activeTab }: HeaderProps) {
                   className="h-[19px] sm:h-[24px] w-auto dark:brightness-0 dark:invert"
                 />
               </Link>
-              <SeasonalBadge />
+              {seasonalBadge}
               <Attribution className="ml-auto min-w-0 truncate text-xs" />
               <div className="flex shrink-0 items-center gap-1 sm:gap-2">
                 <ThemeToggle />
@@ -84,7 +86,7 @@ export default function Header({ activeTab }: HeaderProps) {
                   className="h-[22px] xl:h-[26px] w-auto dark:brightness-0 dark:invert"
                 />
               </Link>
-              <SeasonalBadge />
+              {seasonalBadge}
               {/* Any water notice sits right after the last tab */}
               <div className="flex items-center gap-1">
                 <EventTabSwitcher activeTab={activeTab} />

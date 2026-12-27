@@ -38,26 +38,16 @@ function topPerDay(list: HolidayEvent[], perDay: number, byDate: boolean): DayLi
     .map(([day, picks]): DayList => [day, byDate ? [...picks].sort(byTime) : picks]);
 }
 
-/**
- * Everything a holiday page shows: the poster wall for its big days, a few cards a day before
- * and after them, and the admins' hand edits (hidden events, posters, events added to the wall).
- */
-export async function loadHolidayPage(
+interface HolidayOptions {
+  audience: HolidayAudience;
+  /** `?preview=1`: an admin, or anyone on a dev server, sees a closed page as if it were open */
+  preview?: boolean;
+}
+
+/** The full set for a guide, after date limits, permissions and moderator edits. */
+export async function loadHolidayGuide(
   key: HolidayKey,
-  {
-    audience,
-    byDate,
-    wallSize,
-    perDay,
-    preview = false,
-  }: {
-    audience: HolidayAudience;
-    byDate: boolean;
-    wallSize: number;
-    perDay: number;
-    /** `?preview=1`: an admin, or anyone on a dev server, sees a closed page as if it were open */
-    preview?: boolean;
-  }
+  { audience, preview = false }: HolidayOptions
 ) {
   const holiday = getHoliday(key);
   const today = getTodayStringEastern();
@@ -119,15 +109,11 @@ export async function loadHolidayPage(
   const wall = holidayWall(key, seasons, today);
   const wallStart = getDayBoundariesEastern(wall.from).start;
   const wallEnd = getDayBoundariesEastern(wall.to).end;
-  const onWall = shown.filter((e) => e.startDate >= wallStart && e.startDate <= wallEnd);
-  // Hand-added events come first and don't use up the ranked spots
-  const ranked = [
-    ...onWall.filter((e) => addedIds.includes(e.id)),
-    ...onWall.filter((e) => !addedIds.includes(e.id)).slice(0, wallSize),
-  ];
 
   return {
     today,
+    from,
+    shown,
     lastDay,
     open,
     // A closed page shown anyway, and whether this viewer may ask for that
@@ -145,6 +131,34 @@ export async function loadHolidayPage(
     wallEnd,
     // The wall's last day, as YYYY-MM-DD (Halloween itself, on that page)
     wallLastDay: wall.to,
+    hiddenHere,
+  };
+}
+
+/** Holidays with a poster wall on the big days and a few picks each day around it. */
+export async function loadHolidayPage(
+  key: HolidayKey,
+  {
+    byDate,
+    wallSize,
+    perDay,
+    ...options
+  }: HolidayOptions & {
+    byDate: boolean;
+    wallSize: number;
+    perDay: number;
+  }
+) {
+  const guide = await loadHolidayGuide(key, options);
+  const { shown, wallStart, wallEnd, addedIds } = guide;
+  const onWall = shown.filter((e) => e.startDate >= wallStart && e.startDate <= wallEnd);
+  // Hand-added events come first and don't use up the ranked spots
+  const ranked = [
+    ...onWall.filter((e) => addedIds.includes(e.id)),
+    ...onWall.filter((e) => !addedIds.includes(e.id)).slice(0, wallSize),
+  ];
+  return {
+    ...guide,
     picks: byDate ? [...ranked].sort(byTime) : ranked,
     beforeDays: topPerDay(
       shown.filter((e) => e.startDate < wallStart),
@@ -156,6 +170,5 @@ export async function loadHolidayPage(
       perDay,
       byDate
     ),
-    hiddenHere,
   };
 }

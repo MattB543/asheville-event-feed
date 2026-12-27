@@ -1,0 +1,522 @@
+.ny-page {
+  --ink: #060e21;
+  --gold: #ffd591;
+  --rule: #ffffff26;
+  background: var(--ink);
+  color: #fff9ec;
+  color-scheme: dark;
+}
+
+.ny-page > header {
+  background: var(--ink);
+  border-color: var(--rule);
+}
+
+.ny-page > header nav :is(a, button):not(:hover) {
+  color: #ccd4e4;
+}
+.ny-page > header .whitespace-nowrap:has(a[href^='https://github.com']) {
+  color: #98a6be;
+}
+.ny-page :focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+
+.ny-hero {
+  text-align: center;
+  min-height: clamp(344px, 31vw, 560px);
+  padding: clamp(21px, 2.2vw, 45px) 0 92px;
+  background:
+    radial-gradient(ellipse 22% 24% at 50% 66%, #050d20d9, transparent),
+    linear-gradient(transparent 92%, var(--ink)),
+    url(/new-years-asheville.webp) center bottom no-repeat;
+  background-size: 100% 100%;
+}
+
+.ny-kicker {
+  color: var(--gold);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  text-transform: uppercase;
+  font-weight: 700;
+  font-size: clamp(11px, 0.95vw, 15px);
+  letter-spacing: 0.26em;
+}
+.ny-kicker span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  letter-spacing: 0;
+}
+.ny-kicker span:first-child::before,
+.ny-kicker span:last-child::after {
+  content: '';
+  height: 1px;
+  width: clamp(32px, 4vw, 74px);
+  background: linear-gradient(to right, transparent, var(--gold));
+}
+.ny-kicker span:last-child::after {
+  transform: rotate(180deg);
+}
+.ny-hero h1 {
+  font-size: clamp(56px, 6.4vw, 132px);
+  letter-spacing: -0.045em;
+  line-height: 1;
+  margin-top: 0.08em;
+}
+.ny-hero em {
+  display: block;
+  color: var(--gold);
+  font-size: 0.79em;
+  letter-spacing: -0.04em;
+  line-height: 1.04;
+}
+.ny-timer {
+  display: flex;
+  justify-content: center;
+  font-size: clamp(30px, 2.65vw, 52px);
+  margin-top: 0.5em;
+  text-shadow: 0 1px 4px var(--ink);
+}
+.ny-timer > div {
+  width: 2.35em;
+  line-height: 1;
+  position: relative;
+}
+.ny-timer span {
+  display: block;
+}
+.ny-timer span + span {
+  margin-top: 0.58em;
+  font-size: clamp(9px, 0.72vw, 12px);
+  letter-spacing: 0.16em;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: #dbe0ed;
+}
+.ny-timer > div + div::before {
+  content: ':';
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translateX(-50%);
+  font-family: Georgia, serif;
+  font-size: 0.8em;
+  color: var(--gold);
+}
+.ny-toolbar,
+.ny-tools,
+.ny-dates,
+.ny-chips,
+.ny-search,
+.ny-dates button,
+.ny-chips button,
+.ny-more {
+  display: flex;
+  align-items: center;
+}
+.ny-toolbar,
+.ny-tools {
+  justify-content: space-between;
+  gap: 14px;
+}
+.ny-toolbar {
+  border-bottom: 1px solid var(--rule);
+}
+.ny-dates {
+  justify-content: space-between;
+  gap: 10px;
+  flex: 1;
+  margin-right: 22px;
+}
+.ny-dates button {
+  color: #bdc7da;
+  font-size: 15px;
+  gap: 5px;
+  font-weight: 600;
+  min-height: 72px;
+  position: relative;
+  white-space: nowrap;
+}
+.ny-dates button[aria-pressed='true'] {
+  color: var(--gold);
+}
+.ny-dates button[aria-pressed='true']::after {
+  content: '';
+  height: 3px;
+  background: var(--gold);
+  position: absolute;
+  inset: auto 0 -1px;
+  border-radius: 3px;
+}
+.ny-count {
+  margin-left: 2px;
+  font-size: 12px;
+  line-height: 21px;
+  padding: 0 7px;
+  border-radius: 8px;
+  background: #ffffff10;
+  font-variant-numeric: tabular-nums;
+}
+.ny-dates button[aria-pressed='true'] .ny-count {
+  background: #ffd5911c;
+}
+.ny-search,
+.ny-chips button,
+.ny-more {
+  color: #d0d8e8;
+  border: 1px solid var(--rule);
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  padding: 0 15px;
+  height: 40px;
+  border-radius: 100px;
+  white-space: nowrap;
+}
+.ny-search {
+  background: #ffffff06;
+  border-radius: 10px;
+  color: #b3bed2;
+}
+.ny-search input {
+  width: 210px;
+  min-width: 0;
+  outline: none !important;
+  color: white;
+}
+.ny-search input::placeholder {
+  color: #a8b3c8;
+}
+.ny-search:focus-within {
+  border-color: var(--gold);
+}
+.ny-tools {
+  padding: 19px 0 22px;
+}
+.ny-heading,
+.ny-heading h2 {
+  display: flex;
+  align-items: center;
+}
+.ny-heading {
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.ny-heading h2 {
+  font-size: 1.65rem;
+  line-height: 1.2;
+  gap: 10px;
+}
+.ny-heading svg,
+.ny-heading button {
+  color: var(--gold);
+}
+.ny-heading button {
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 6px 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: #ffd5917a;
+}
+.ny-heading button:hover {
+  text-decoration-color: var(--gold);
+}
+.ny-chips {
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.ny-dates button,
+.ny-chips button,
+.ny-more {
+  cursor: pointer;
+  transition:
+    color 0.15s,
+    border-color 0.15s,
+    background-color 0.15s;
+}
+.ny-chips button:hover,
+.ny-more:hover {
+  border-color: var(--gold);
+}
+.ny-dates button:hover,
+.ny-chips button:hover,
+.ny-more:hover {
+  color: var(--gold);
+}
+.ny-chips button[aria-pressed='true'] {
+  background: var(--gold);
+  color: var(--ink);
+  font-weight: 600;
+}
+.ny-more {
+  border-radius: 10px;
+}
+.ny-more[aria-expanded='true'] {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+.ny-card,
+.ny-details {
+  background: #101b32;
+  border: 1px solid #ffffff1c;
+  border-radius: 16px;
+  overflow: hidden;
+  color: #fffaf1;
+}
+.ny-card {
+  position: relative;
+  transition: border-color 0.18s;
+}
+.ny-card:hover,
+.ny-card:focus-within {
+  border-color: #ffd591aa;
+}
+.ny-card a:focus-visible {
+  outline-offset: -3px;
+  border-radius: inherit;
+}
+.ny-compact .ny-card {
+  border-width: 0 0 1px;
+  background: transparent;
+  border-radius: 0;
+}
+.ny-compact .ny-card a {
+  flex-direction: row-reverse;
+  align-items: center;
+  padding-right: 60px;
+}
+.ny-compact .ny-card h3 {
+  margin: 3px 0;
+  font-size: 1.05rem;
+}
+.ny-compact .ny-photo {
+  aspect-ratio: auto;
+  max-width: 27%;
+  background: none;
+}
+.ny-compact .ny-price {
+  position: static;
+  display: block;
+  text-align: right;
+  padding: 0;
+  background: none;
+  overflow-wrap: anywhere;
+}
+.ny-compact .ny-card:hover h3 {
+  color: var(--gold);
+}
+.ny-compact .ny-card > div:last-child:not(.right-3) {
+  position: static;
+  margin: 0 0 8px 20px;
+}
+.ny-photo,
+.ny-art {
+  aspect-ratio: 1.875;
+  overflow: hidden;
+  position: relative;
+}
+.ny-photo {
+  background: #1b273f;
+}
+.ny-blur {
+  position: absolute;
+  inset: -20px;
+  background-size: cover;
+  background-position: center;
+  filter: blur(16px) brightness(0.6);
+}
+.ny-art {
+  background: url(/new-years-events.webp) no-repeat;
+  background-size: 200% 300%;
+  width: 100%;
+}
+.ny-price {
+  position: absolute;
+  left: 14px;
+  bottom: 12px;
+  background: #060e21e6;
+  font-size: 13px;
+  padding: 5px 11px;
+  font-weight: 600;
+  border-radius: 7px;
+}
+.ny-page .ny-save {
+  height: 38px;
+  width: 38px;
+  border-radius: 50%;
+  border-color: #ffffff38;
+  backdrop-filter: blur(6px);
+}
+.ny-save svg {
+  width: 19px;
+  height: 19px;
+}
+.ny-details {
+  width: min(540px, 94vw);
+  max-height: 90dvh;
+  overflow-y: auto;
+  margin: auto;
+  overscroll-behavior: contain;
+}
+.ny-details::backdrop {
+  background: #020617da;
+  backdrop-filter: blur(5px);
+}
+body:has(.ny-details[open]) {
+  overflow: hidden;
+}
+@media (max-width: 1100px) {
+  .ny-dates button {
+    font-size: 14px;
+    gap: 6px;
+  }
+  .ny-search input {
+    width: 165px;
+  }
+  .ny-chips button {
+    padding: 0 11px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 959px) {
+  .ny-toolbar {
+    flex-wrap: wrap;
+    border: none;
+    gap: 16px;
+  }
+  .ny-dates {
+    width: 100%;
+    flex: 0 0 100%;
+    margin-right: 0;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--rule);
+  }
+  .ny-dates button {
+    min-height: 56px;
+  }
+  .ny-search {
+    width: calc(100% - 124px);
+  }
+  .ny-search input {
+    flex: 1;
+  }
+  .ny-tools {
+    position: relative;
+    padding: 12px 0;
+  }
+  .ny-more {
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    width: 115px;
+    justify-content: center;
+    gap: 6px;
+  }
+  .ny-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-inline: -16px;
+    padding: 4px 16px;
+  }
+  .ny-chips button {
+    height: 36px;
+  }
+  .ny-hero {
+    background-size:
+      100% 100%,
+      100% 100%,
+      max(100%, 880px) 100%;
+  }
+}
+@media (max-width: 767px) {
+  .ny-compact .ny-card a {
+    flex-direction: column-reverse;
+    align-items: flex-start;
+    padding-block: 14px;
+  }
+  .ny-compact .ny-card a > div {
+    padding: 0;
+    max-width: 100%;
+  }
+  .ny-compact .ny-price {
+    padding-top: 5px;
+    color: var(--gold);
+  }
+  .ny-dates button {
+    flex-direction: column;
+    justify-content: center;
+    gap: 5px;
+    min-height: 66px;
+    font-size: 13px;
+    flex: 1;
+  }
+  .ny-dates button:not(:first-child) > span:nth-child(2) {
+    font-size: 16px;
+    line-height: 17px;
+  }
+  .ny-count {
+    display: none;
+  }
+  .ny-hero {
+    min-height: clamp(320px, 87vw, 426px);
+    padding: clamp(24px, 7vw, 40px) 0 92px;
+    background-image:
+      linear-gradient(transparent 90%, var(--ink)), url(/new-years-asheville-mobile.webp);
+    background-size: 100% 100%;
+  }
+  .ny-hero h1 {
+    font-size: clamp(42px, 11.8vw, 72px);
+    margin-top: 0.2em;
+  }
+  .ny-hero em {
+    font-size: 0.87em;
+  }
+  .ny-timer {
+    font-size: clamp(26px, 7.1vw, 36px);
+    margin-top: 0.82em;
+  }
+  .ny-timer > div {
+    width: 2.25em;
+  }
+  .ny-kicker {
+    gap: 10px;
+  }
+  .ny-dates {
+    gap: 4px;
+  }
+  .ny-heading h2 {
+    font-size: 1.38rem;
+    gap: 6px;
+  }
+  .ny-heading button {
+    font-size: 13px;
+  }
+}
+@media (max-width: 375px) {
+  .ny-page > header nav :is(a, button) {
+    padding-inline: 3px;
+    font-size: 12px;
+  }
+  .ny-search {
+    padding-inline: 8px;
+    gap: 4px;
+  }
+  .ny-search input::placeholder {
+    font-size: 14px;
+  }
+  .ny-dates button {
+    font-size: 12px;
+  }
+  .ny-hero h1 {
+    font-size: 11.8vw;
+  }
+}

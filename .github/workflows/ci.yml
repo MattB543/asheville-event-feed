@@ -152,20 +152,19 @@ jobs:
 
   # Reviewing code whose tests fail wastes a run, so the review waits for them
   review:
-    name: Claude review
+    name: DeepSeek review
     needs: test
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     # A burst of pushes should cost one review, not one per commit
     concurrency:
-      group: claude-review-pr-${{ github.event.pull_request.number }}
+      group: deepseek-review-pr-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     permissions:
       contents: read
       # The review posts its comment with this token
       pull-requests: write
       issues: read
-      id-token: write
 
     steps:
       - name: Checkout repository
@@ -173,15 +172,23 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Run Claude Code Review
-        id: claude-review
-        uses: anthropics/claude-code-action@v1
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          # The Claude app's own token is refused whenever a PR changes this file, so the review
-          # silently skipped those PRs; the built-in token has no such check
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          prompt: |
+      - name: Review with DeepSeek through OpenRouter
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          USE_GITHUB_TOKEN: 'true'
+          MODEL: openrouter/deepseek/deepseek-v4.1-flash-1214
+          AGENT: plan
+          OPENCODE_DISABLE_PROJECT_CONFIG: 'true'
+          OPENCODE_CONFIG_CONTENT: |
+            {
+              "small_model": "openrouter/deepseek/deepseek-v4.1-flash-1214",
+              "permission": {
+                "edit": "deny",
+                "bash": {"*": "deny", "gh pr view *": "allow", "gh pr diff *": "allow"}
+              }
+            }
+          PROMPT: |
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ github.event.pull_request.number }}
 
@@ -192,7 +199,7 @@ jobs:
             try to run it and don't mention not running it.
 
             Before reviewing, read the earlier reviews and replies on this PR with
-            `gh pr view --comments`. Do not raise a point again if a later commit fixed
+            `gh pr view ${{ github.event.pull_request.number }} --comments`. Do not raise a point again if a later commit fixed
             it or the author already declined it, and do not contradict an earlier
             review's advice without saying so and why.
 
@@ -201,8 +208,10 @@ jobs:
             Only a Must fix makes the verdict "Needs changes". If there is nothing new
             to say, say that in one line instead of repeating earlier reviews.
 
-            Use `gh pr comment` with your Bash tool to leave your review as a comment on the PR.
-
-          # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
-          # or https://code.claude.com/docs/en/cli-reference for available options
-          claude_args: '--allowed-tools "Bash(gh issue view:*),Bash(gh search:*),Bash(gh issue list:*),Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*)"'
+            Return the review as your answer. The workflow posts it as a PR comment.
+        run: |
+          if [ -z "$OPENROUTER_API_KEY" ]; then
+            echo "::notice::Skipping review. OPENROUTER_API_KEY is not configured."
+            exit 0
+          fi
+          npx --yes opencode-ai@1.19.6 github run

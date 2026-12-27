@@ -1,12 +1,12 @@
 /**
  * What trucks and venues post on Instagram: "This week: Monday at Turgua, Tuesday at Chorus", or
  * the month's calendar as a picture. Read through Meta's own API (Business Discovery) with the
- * token of our account, which only sees business and creator accounts. Claude copies the stops out;
+ * token of our account, which only sees business and creator accounts. OpenRouter copies the stops out;
  * the code here keeps the ones that hold up against the post.
  */
 
 import { unstable_cache } from 'next/cache';
-import { claudeChatCompletion, parseJsonFromModel } from '@/lib/ai/provider-clients';
+import { chatCompletion, imagePart, parseJsonFromModel } from '@/lib/ai/provider-clients';
 import { FOOD_TRUCK_PLACES, FOOD_TRUCKS } from '../directory';
 import { addDays, easternNow, weekdayOf } from '../hours';
 import { normalizeName } from '../match';
@@ -156,20 +156,17 @@ type Ask = (
   range: ReadRange
 ) => Promise<ReadStop[]>;
 
-const askClaude: Ask = async ({ name, isVenue }, posts, pictures, { today, until, signal }) => {
+const askModel: Ask = async ({ name, isVenue }, posts, pictures, { today, until, signal }) => {
   const captions = posts.map(
     ({ caption, date, time }, i) =>
       `Post ${i + 1}, made ${WEEKDAY_NAMES[weekdayOf(date)]} ${date} at ${time}:\n${caption.slice(0, 2500)}`
   );
-  const result = await claudeChatCompletion(
+  const result = await chatCompletion(
     SYSTEM,
     [
       ...pictures.flatMap(({ post, data }) => [
         { type: 'text' as const, text: `A picture from post ${post}:` },
-        {
-          type: 'image' as const,
-          source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data },
-        },
+        imagePart(`data:image/jpeg;base64,${data}`),
       ]),
       {
         type: 'text',
@@ -178,10 +175,10 @@ const askClaude: Ask = async ({ name, isVenue }, posts, pictures, { today, until
     ],
     { jsonSchema: SCHEMA, maxRetries: 2, timeoutMs: 60_000, signal }
   );
-  if (!result) throw new Error('Claude is not set up (CLAUDE_API_KEY)');
+  if (!result) throw new Error('OpenRouter is not set up (OPENROUTER_API_KEY)');
   const reply = parseJsonFromModel<{ stops: ReadStop[] }>(result.content, 'object');
-  if (result.finishReason !== 'end_turn' || !reply || !Array.isArray(reply.stops)) {
-    throw new Error(`Claude gave no usable reply for ${name} (${result.finishReason})`);
+  if (result.finishReason !== 'stop' || !reply || !Array.isArray(reply.stops)) {
+    throw new Error(`OpenRouter gave no usable reply for ${name} (${result.finishReason})`);
   }
   return reply.stops;
 };
@@ -245,7 +242,7 @@ export function stopsFromReply(
     };
     if (!post || !written) return drop('a stop with no post or name');
     if (stop.date < post.date) return drop('a date from before the post');
-    // "Tomorrow" in Saturday's post, read on Monday, is Sunday: Claude has made it Monday
+    // "Tomorrow" in Saturday's post, read on Monday, is Sunday: reject implausible dates for relative captions
     const furthest = addDays(post.date, 1);
     if (stop.date > furthest && !pictured.has(stop.post) && !NAMES_A_DAY.test(post.caption)) {
       return drop('a day the post does not name');
@@ -298,7 +295,7 @@ export async function readPosts(
   account: Account,
   posts: Post[],
   range: ReadRange,
-  { ask = askClaude, load = fetchImage }: { ask?: Ask; load?: typeof fetchImage } = {}
+  { ask = askModel, load = fetchImage }: { ask?: Ask; load?: typeof fetchImage } = {}
 ): Promise<RawStop[]> {
   const worthReading = postsWithStops(posts, account, range.today);
   if (worthReading.length === 0) return [];

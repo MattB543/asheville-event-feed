@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import sailingClub from '@/data/camps/extractions/asheville-sailing-club.json';
 import { EXTRACTION_SCHEMA } from './extractionSchema';
-import { conformToSchema } from './responses';
+import { conformToSchema, createResponse } from './responses';
 
 const schema = {
   type: 'object',
@@ -94,5 +94,87 @@ describe('conformToSchema', () => {
       '$.price: expected number or null',
       '$.sessions[0].start: missing',
     ]);
+  });
+});
+
+describe('OpenRouter camps web tools', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  function mockTools(status: string) {
+    vi.stubEnv('OPENROUTER_API_KEY', 'test');
+    const fetch = vi.fn().mockResolvedValue(
+      Response.json({
+        model: 'deepseek/deepseek-v4.1-flash-1214',
+        status: 'completed',
+        usage: {
+          input_tokens: 25,
+          input_tokens_details: { cached_tokens: 5 },
+          output_tokens: 12,
+          output_tokens_details: { reasoning_tokens: 3 },
+        },
+        output: [
+          { type: 'message', content: [{ type: 'output_text', text: 'Looking this up' }] },
+          {
+            type: 'openrouter:web_search',
+            status,
+            action: { type: 'search', query: 'camp dates' },
+          },
+          { type: 'openrouter:web_fetch', status, url: 'https://example.org' },
+          {
+            type: 'message',
+            content: [
+              {
+                type: 'output_text',
+                text: '{"name":"A","kind":"day","sessions":[]}',
+                annotations: [{ type: 'url_citation', url: 'https://example.org', title: 'A' }],
+              },
+            ],
+          },
+        ],
+      })
+    );
+    vi.stubGlobal('fetch', fetch);
+    return fetch;
+  }
+
+  const request = { input: 'find a camp', webSearch: true, jsonSchema: { name: 'camp', schema } };
+  it('keeps lookup limits, records citations, and validates only the final answer', async () => {
+    const fetch = mockTools('completed');
+    const result = await createResponse(request);
+    const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://openrouter.ai/api/v1/responses');
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      model: 'deepseek/deepseek-v4.1-flash-1214',
+      max_tool_calls: 25,
+      tools: [
+        { type: 'openrouter:web_search', parameters: { max_uses: 15 } },
+        { type: 'openrouter:web_fetch', parameters: { max_uses: 10, max_content_tokens: 20000 } },
+      ],
+      text: { format: { type: 'json_schema', name: 'camp', strict: true, schema } },
+    });
+    expect((JSON.parse(init.body as string) as { instructions: string }).instructions).toContain(
+      JSON.stringify(schema)
+    );
+    expect(result).toMatchObject({
+      status: 'completed',
+      searches: ['camp dates', 'open https://example.org'],
+      citations: [{ url: 'https://example.org', title: 'A' }],
+      usage: { inputTokens: 25, cachedInputTokens: 5, outputTokens: 12, reasoningTokens: 3 },
+    });
+    expect(JSON.parse(result.text)).toEqual({
+      name: 'A',
+      kind: 'day',
+      price: null,
+      ages: null,
+      sessions: [],
+    });
+  });
+
+  it('rejects a valid-looking extraction when all web tools failed', async () => {
+    mockTools('failed');
+    expect((await createResponse(request)).status).toBe('incomplete:web_tools (failed)');
   });
 });

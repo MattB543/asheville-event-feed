@@ -2,14 +2,14 @@ import { db } from '../../lib/db';
 import { events } from '../../lib/db/schema';
 import { generateEventTags } from '../../lib/ai/tagAndSummarize';
 import { eq } from 'drizzle-orm';
-import { isClaudeEnabled } from '../../lib/ai/provider-clients';
+import { isOpenRouterEnabled } from '../../lib/ai/provider-clients';
 
 async function main() {
-  const claudeEnabled = isClaudeEnabled();
+  const openRouterEnabled = isOpenRouterEnabled();
   console.log('Environment check:');
-  console.log(`Claude enabled: ${claudeEnabled}`);
-  if (!claudeEnabled) {
-    console.error('Claude API is not configured (CLAUDE_API_KEY).');
+  console.log(`OpenRouter enabled: ${openRouterEnabled}`);
+  if (!openRouterEnabled) {
+    console.error('OpenRouter API is not configured (OPENROUTER_API_KEY).');
     process.exit(1);
   }
 

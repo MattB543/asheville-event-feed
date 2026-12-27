@@ -5,6 +5,7 @@
  * models and sessions.
  */
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
+import { shouldRetryModelError } from '@/lib/ai/provider-clients';
 import type { ChatModel } from '@/lib/ai/chat/runner';
 import { getDateStringEastern } from '@/lib/utils/timezone';
 import { isRecord } from '@/lib/utils/validation';
@@ -166,21 +167,12 @@ export async function runCampChat(options: {
   if (!started) throw new Error('Chat provider returned an empty reply.');
 }
 
-export type ChatProvider = 'claude' | 'openrouter';
-
-/**
- * The SSE body: each provider in turn until one answers, switching only before any answer token
- * (a second provider after that would append a second answer). Frames are the events chat's:
- * tokens as `choices[0].delta.content`, `{type: 'error', data}`, then `[DONE]`, plus one
- * `campResults` frame right before the answer.
- */
+/** Retry once before any tokens. Evidence and answer frames belong to the same attempt. */
 export function campChatStream(options: {
-  providers: ChatProvider[];
   /** The request's own signal: the visitor left. */
   requestSignal: AbortSignal;
   timeoutMs?: number;
   attempt: (
-    provider: ChatProvider,
     signal: AbortSignal,
     callbacks: Pick<Parameters<typeof runCampChat>[0], 'onEvidence' | 'onToken'>
   ) => Promise<void>;
@@ -197,10 +189,10 @@ export function campChatStream(options: {
       };
       let sentTokens = false;
       let succeeded = false;
-      for (const provider of options.providers) {
+      for (let attempt = 0; attempt < 2; attempt++) {
         if (signal.aborted) break;
         try {
-          await options.attempt(provider, signal, {
+          await options.attempt(signal, {
             onEvidence: (evidence) => {
               send({ type: 'campResults', data: evidence } satisfies CampChatFrame);
               return Promise.resolve();
@@ -216,8 +208,8 @@ export function campChatStream(options: {
         } catch (error) {
           // The error alone: never the conversation, the kids or camp text.
           const message = error instanceof Error ? error.message : String(error);
-          if (!gone()) console.error(`[Camps Chat] ${provider} failed: ${message.slice(0, 300)}`);
-          if (sentTokens) break;
+          if (!gone()) console.error(`[Camps Chat] OpenRouter failed: ${message.slice(0, 300)}`);
+          if (sentTokens || !shouldRetryModelError(error)) break;
         }
       }
       if (!succeeded) {

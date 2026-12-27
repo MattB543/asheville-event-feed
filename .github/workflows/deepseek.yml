@@ -1,0 +1,60 @@
+name: DeepSeek
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  issues:
+    types: [opened, assigned]
+  pull_request_review:
+    types: [submitted]
+
+jobs:
+  deepseek:
+    # Check the author of the request, including on issue assignment. OpenCode
+    # also checks the triggering user's repository permissions before running.
+    if: |
+      (contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
+        contains(github.event.comment.body, '@deepseek')) ||
+      (github.event_name == 'pull_request_review' &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.review.author_association) &&
+        contains(github.event.review.body, '@deepseek')) ||
+      (github.event_name == 'issues' &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association) &&
+        (contains(github.event.issue.body, '@deepseek') || contains(github.event.issue.title, '@deepseek')))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Respond to the mention with DeepSeek through OpenRouter
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          USE_GITHUB_TOKEN: 'true'
+          MODEL: openrouter/deepseek/deepseek-v4.1-flash-1214
+          OPENCODE_DISABLE_PROJECT_CONFIG: 'true'
+          OPENCODE_CONFIG_CONTENT: '{"small_model":"openrouter/deepseek/deepseek-v4.1-flash-1214"}'
+          MENTIONS: '@deepseek'
+          REVIEW_BODY: ${{ github.event.review.body }}
+        run: |
+          if [ -z "$OPENROUTER_API_KEY" ]; then
+            echo "::notice::Skipping request. OPENROUTER_API_KEY is not configured."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # OpenCode handles inline comments directly. A submitted review
+          # contains the same pull_request payload plus its own request text.
+          if [ "$GITHUB_EVENT_NAME" = pull_request_review ]; then
+            export GITHUB_EVENT_NAME=pull_request
+            export PROMPT="$REVIEW_BODY"
+          elif [ "$GITHUB_EVENT_NAME" = issues ]; then
+            export PROMPT='Respond to the @deepseek request in this issue.'
+          fi
+          npx --yes opencode-ai@1.19.6 github run

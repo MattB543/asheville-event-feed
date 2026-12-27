@@ -11,7 +11,7 @@
  * Everything runs against one absolute deadline: no model call starts after
  * it, and each step stops cleanly where it is. Whatever is left (unenriched
  * articles, unclustered articles, dirty stories) is picked up by the next run.
- * A fatal model error (Claude rejecting the key or the model) ends the run as
+ * A fatal model error (OpenRouter rejecting the key or the model) ends the run as
  * a failure before anything is written for the article that hit it.
  *
  * Called by app/api/cron/news-ai/route.ts and scripts/news/run-local.ts, which
@@ -22,7 +22,7 @@
 import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { cronJobRuns, newsArticles, newsDays, newsStories } from '@/lib/db/schema';
-import { isAIEnabled, isClaudeEnabled } from '@/lib/ai/provider-clients';
+import { isAIEnabled, isOpenRouterEnabled } from '@/lib/ai/provider-clients';
 import { startCronJob } from '@/lib/cron/jobTracker';
 import { formatDuration } from '@/lib/utils/cron';
 import { newShortId } from './db';
@@ -1186,7 +1186,8 @@ export interface RunNewsAiOptions {
 
 /** One run. The caller must hold the lease (acquireNewsAiLease). */
 export async function runNewsAi(options: RunNewsAiOptions = {}): Promise<NewsAiResult> {
-  if (!isClaudeEnabled()) throw new Error('Claude API is not configured (CLAUDE_API_KEY)');
+  if (!isOpenRouterEnabled())
+    throw new Error('OpenRouter API is not configured (OPENROUTER_API_KEY)');
   if (!isAIEnabled()) throw new Error('Gemini is not configured (GEMINI_API_KEY)');
 
   const result = emptyResult();

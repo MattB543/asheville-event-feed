@@ -1,4 +1,4 @@
-/** Finds the schedule text or pictures on the pages Claude reads (scheduleReader.ts). */
+/** Finds the schedule text or pictures on the pages OpenRouter reads (scheduleReader.ts). */
 
 import sharp from 'sharp';
 import { addDays } from '../hours';
@@ -93,7 +93,7 @@ export function wixSchedule(html: string, page: string): string[] {
   );
 }
 
-/** A picture as Claude takes it: base64 JPEG, small enough whatever was uploaded. */
+/** Resize the uploaded picture and encode it as a base64 JPEG for the model. */
 export async function shrinkImage(image: ArrayBuffer): Promise<string> {
   const jpeg = await sharp(image)
     .rotate()

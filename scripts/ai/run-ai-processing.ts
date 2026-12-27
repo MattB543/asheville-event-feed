@@ -16,10 +16,9 @@ import {
 } from '../../lib/ai/scoring';
 import { checkWeeklyRecurring } from '../../lib/ai/recurringDetection';
 import { findSimilarEvents } from '../../lib/db/similaritySearch';
-import { isClaudeEnabled } from '../../lib/ai/provider-clients';
+import { isOpenRouterEnabled } from '../../lib/ai/provider-clients';
 
 // Configuration - MAX SPEED MODE
-// Claude can handle 60-300 RPM depending on tier
 // Running at max throughput with no delays
 const BATCH_SIZE_COMBINED = 30;
 const BATCH_SIZE_EMBEDDINGS = 30;
@@ -426,8 +425,8 @@ async function getRemainingCounts() {
 }
 
 async function main() {
-  if (!isClaudeEnabled()) {
-    console.error('Claude API not enabled (CLAUDE_API_KEY required)');
+  if (!isOpenRouterEnabled()) {
+    console.error('OpenRouter API not enabled (OPENROUTER_API_KEY required)');
     process.exit(1);
   }
 

@@ -8,7 +8,7 @@
  *   npx tsx scripts/ai/redo-bare-summaries.ts [--limit N] [--after <id>] [--apply]
  *
  * Dry run by default: prints old -> new. The AI writes the summaries either way, so a dry run
- * costs the same Claude calls as --apply does. --apply writes them with a new embedding; an
+ * costs the same OpenRouter calls as --apply does. --apply writes them with a new embedding; an
  * event whose summary or embedding fails stays as it was. Events go soonest first, and the end
  * prints the --after that continues with the next batch. Scores stay (an event without one drops
  * out of the Top 30 until the cron gets to it), and the end prints the command that redoes them,

@@ -1,34 +1,22 @@
-/**
- * The camps pipeline's model call: Claude with its server-side web search and web fetch tools,
- * answering in a JSON schema. (Until 2026-12 this was Azure's Responses API with `web_search`,
- * which is where the names come from.)
- *
- * Claude runs the searches itself inside one request. A long run can come back paused
- * (`pause_turn`); sending the same conversation back with the paused turn appended continues it.
- *
- * The schema is not enforced by the API: Claude's structured outputs allow 16 nullable fields and
- * the extraction schema has 49 (a 400). It goes in the prompt instead, and the reply is checked
- * against it here (`conformToSchema`); a reply that doesn't fit comes back with a status other
- * than 'completed', which every caller already treats as a failed attempt.
+/** OpenRouter's Responses API runs the camps web tools and reports each lookup.
+ * Check the final JSON against the local schema before any extraction can be saved.
  */
-import type Anthropic from '@anthropic-ai/sdk';
+import type OpenAI from 'openai';
 import {
-  CLAUDE_REFUSAL_FALLBACK,
-  type ClaudeEffort,
-  getClaudeClient,
-  getClaudeModel,
-  isClaudeEnabled,
+  checkRouterError,
+  type ModelEffort,
+  getOpenRouterClient,
+  isOpenRouterEnabled,
+  jsonInstructions,
+  OPENROUTER_MODEL,
   parseJsonFromModel,
   shouldRetryModelError,
-  withClaudeDeadline,
+  withModelDeadline,
 } from '@/lib/ai/provider-clients';
 
 const DEFAULT_TIMEOUT_MS = 6 * 60 * 1000;
 const DEFAULT_MAX_TOKENS = 32000;
 const ATTEMPTS = 3;
-/** How many times one call may be continued after `pause_turn` */
-const MAX_CONTINUATIONS = 8;
-/** Guards on one call's web use, continuations included: each search is billed, and each page read is input tokens */
 const MAX_SEARCHES = 15;
 const MAX_FETCHES = 10;
 const MAX_FETCH_TOKENS = 20000;
@@ -38,14 +26,13 @@ type Schema = Record<string, unknown>;
 export interface ResponsesRequest {
   input: string;
   instructions?: string;
-  model?: string;
   webSearch?: boolean;
-  effort?: ClaudeEffort;
+  effort?: ModelEffort;
   /** The JSON schema the final message must match. */
   jsonSchema?: { name: string; schema: Schema };
   /** Thinking included */
   maxOutputTokens?: number;
-  /** One attempt's deadline, continuations after `pause_turn` included (default: 6 minutes) */
+  /** One attempt's deadline, web tools included (default: 6 minutes) */
   timeoutMs?: number;
   /** Aborting it ends the call, its retries and the waits between them, with the signal's reason. */
   signal?: AbortSignal;
@@ -68,9 +55,7 @@ export interface ResponsesResult {
     reasoningTokens: number;
   };
   /**
-   * 'completed', or 'incomplete:<why>': a stop_reason (max_tokens, refusal, pause_turn),
-   * invalid_json, schema with the first thing that didn't fit, or web_tools when Claude's
-   * search or fetch was down or throttled and nothing it tried came back.
+   * 'completed' or an incomplete result with the reason (including schema or web tool failures).
    */
   status: string;
   ms: number;
@@ -79,18 +64,18 @@ export interface ResponsesResult {
 
 /** Whether this process can call the camps model: a run that can't leaves re-extraction to one that can. */
 export function campsModelConfigured(): boolean {
-  return isClaudeEnabled();
+  return isOpenRouterEnabled();
 }
 
 export async function createResponse(request: ResponsesRequest): Promise<ResponsesResult> {
   const { signal } = request;
-  const client = getClaudeClient();
-  if (!client) throw new Error('CLAUDE_API_KEY is not set');
+  const client = getOpenRouterClient();
+  if (!client) throw new Error('OPENROUTER_API_KEY is not set');
   const started = Date.now();
   let lastError: unknown;
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     try {
-      return await withClaudeDeadline(
+      return await withModelDeadline(
         request.timeoutMs ?? DEFAULT_TIMEOUT_MS,
         (deadline) => runOnce(client, request, started, deadline),
         signal
@@ -103,7 +88,7 @@ export async function createResponse(request: ResponsesRequest): Promise<Respons
     }
   }
   throw new Error(
-    `Claude API failed: ${lastError instanceof Error ? lastError.message : String(lastError)}`
+    `OpenRouter API failed: ${lastError instanceof Error ? lastError.message : String(lastError)}`
   );
 }
 
@@ -115,109 +100,119 @@ function retryAfterMs(error: unknown): number {
   return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, 120) * 1000 : 0;
 }
 
-function schemaInstructions(schema: Schema): string {
-  return `OUTPUT FORMAT
-Reply with one JSON object and nothing else: no prose before or after it, no code fences, no citation markers. It must match this JSON Schema exactly. Include every property, using null where the schema allows null and there is no value, and add no property the schema doesn't list.
-${JSON.stringify(schema)}`;
+// OpenRouter-specific server tool items are not in the OpenAI SDK's Responses types.
+type ToolResult =
+  | {
+      type: 'openrouter:web_search';
+      action?: { query?: string };
+    }
+  | {
+      type: 'openrouter:web_fetch';
+      url?: string;
+    };
+
+interface RouterResponse {
+  model: string;
+  status: string;
+  incomplete_details?: { reason?: string };
+  usage?: {
+    input_tokens: number;
+    input_tokens_details?: { cached_tokens?: number };
+    output_tokens: number;
+    output_tokens_details?: { reasoning_tokens?: number };
+  };
+  output: Array<
+    | (ToolResult & { status: string })
+    | { type: 'reasoning' }
+    | {
+        type: 'message';
+        content: Array<{
+          type: string;
+          text?: string;
+          annotations?: Array<{ type: string; url?: string; title?: string }>;
+        }>;
+      }
+  >;
 }
 
 async function runOnce(
-  client: Anthropic,
+  client: OpenAI,
   request: ResponsesRequest,
   started: number,
   signal: AbortSignal
 ): Promise<ResponsesResult> {
-  const model = request.model ?? getClaudeModel();
   const schema = request.jsonSchema?.schema;
-  const system = [request.instructions, schema && schemaInstructions(schema)]
-    .filter(Boolean)
-    .join('\n\n');
-  const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content: request.input }];
-  // `max_uses` counts within one request, so a continuation gets what the turns before it left
-  // (at least 1: the tools have to stay declared, and 0 isn't accepted)
-  const used = { web_search: 0, web_fetch: 0 };
-  const tools = (): Anthropic.Beta.BetaToolUnion[] => [
-    {
-      type: 'web_search_20260318',
-      name: 'web_search',
-      max_uses: Math.max(1, MAX_SEARCHES - used.web_search),
+  const response = await client.post<RouterResponse>('/responses', {
+    signal,
+    timeout: request.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    body: {
+      model: OPENROUTER_MODEL,
+      input: request.input,
+      instructions: schema
+        ? jsonInstructions(request.instructions ?? '', schema)
+        : request.instructions,
+      max_output_tokens: request.maxOutputTokens ?? DEFAULT_MAX_TOKENS,
+      reasoning: { effort: request.effort ?? 'low' },
+      ...(request.jsonSchema && {
+        text: { format: { type: 'json_schema', strict: true, ...request.jsonSchema } },
+      }),
+      ...(request.webSearch && {
+        tools: [
+          { type: 'openrouter:web_search', parameters: { max_uses: MAX_SEARCHES } },
+          {
+            type: 'openrouter:web_fetch',
+            parameters: {
+              max_uses: MAX_FETCHES,
+              max_content_tokens: MAX_FETCH_TOKENS,
+            },
+          },
+        ],
+        max_tool_calls: MAX_SEARCHES + MAX_FETCHES,
+      }),
     },
-    {
-      type: 'web_fetch_20260318',
-      name: 'web_fetch',
-      max_uses: Math.max(1, MAX_FETCHES - used.web_fetch),
-      max_content_tokens: MAX_FETCH_TOKENS,
-    },
-  ];
-  /** Web results that came back, and the error codes of those that didn't for want of the tool */
-  let webResults = 0;
-  const webOutages: string[] = [];
-
-  const usage = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, reasoningTokens: 0 };
+  });
+  checkRouterError(response);
+  const { usage: tokens } = response;
+  const usage = {
+    inputTokens: tokens?.input_tokens ?? 0,
+    cachedInputTokens: tokens?.input_tokens_details?.cached_tokens ?? 0,
+    outputTokens: tokens?.output_tokens ?? 0,
+    reasoningTokens: tokens?.output_tokens_details?.reasoning_tokens ?? 0,
+  };
   const searches: string[] = [];
   const citations: UrlCitation[] = [];
-  // Every turn's blocks, in order: the answer is read from all of them
-  const blocks: Anthropic.Beta.BetaContentBlock[] = [];
-  let message: Anthropic.Beta.BetaMessage;
-  for (let turn = 0; ; turn++) {
-    message = await client.beta.messages
-      .stream(
-        {
-          model,
-          max_tokens: request.maxOutputTokens ?? DEFAULT_MAX_TOKENS,
-          // The same for every provider of a run, so the rest read it from the cache
-          ...(system
-            ? { system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }] }
-            : {}),
-          messages,
-          ...(request.webSearch ? { tools: tools() } : {}),
-          output_config: { effort: request.effort ?? 'low' },
-          ...CLAUDE_REFUSAL_FALLBACK,
-        },
-        { signal, timeout: request.timeoutMs ?? DEFAULT_TIMEOUT_MS }
-      )
-      .finalMessage();
-    blocks.push(...message.content);
-
-    const cached = message.usage.cache_read_input_tokens ?? 0;
-    usage.inputTokens +=
-      message.usage.input_tokens + (message.usage.cache_creation_input_tokens ?? 0) + cached;
-    usage.cachedInputTokens += cached;
-    usage.outputTokens += message.usage.output_tokens;
-    usage.reasoningTokens += message.usage.output_tokens_details?.thinking_tokens ?? 0;
-    for (const block of message.content) {
-      if (block.type === 'server_tool_use') {
-        const input = block.input as { query?: unknown; url?: unknown };
-        if (typeof input.query === 'string') searches.push(input.query);
-        else if (typeof input.url === 'string') searches.push(`open ${input.url}`);
-        if (block.name === 'web_search' || block.name === 'web_fetch') used[block.name]++;
-      }
-      if (block.type === 'web_search_tool_result' || block.type === 'web_fetch_tool_result') {
-        const code = 'error_code' in block.content ? block.content.error_code : null;
-        if (code === 'unavailable' || code === 'too_many_requests') webOutages.push(code);
-        else if (code === null) webResults++;
-      }
-      if (block.type !== 'text') continue;
-      for (const citation of block.citations ?? []) {
-        if (citation.type === 'web_search_result_location') {
-          citations.push({ url: citation.url, title: citation.title ?? undefined });
+  let text = '';
+  let status =
+    response.status === 'completed'
+      ? 'completed'
+      : `incomplete:${response.incomplete_details?.reason ?? response.status}`;
+  let webResults = 0;
+  let webFailure: string | undefined;
+  for (const item of response.output ?? []) {
+    if (item.type === 'openrouter:web_search' || item.type === 'openrouter:web_fetch') {
+      // Ignore any commentary before or between tool calls.
+      text = '';
+      if (item.type === 'openrouter:web_search' && item.action?.query)
+        searches.push(item.action.query);
+      if (item.type === 'openrouter:web_fetch' && item.url) searches.push(`open ${item.url}`);
+      if (item.status === 'completed') webResults++;
+      else webFailure ??= item.status;
+    }
+    if (item.type !== 'message') continue;
+    for (const part of item.content) {
+      if (part.type === 'refusal') status = 'incomplete:content_filter';
+      if (part.type !== 'output_text') continue;
+      text += part.text ?? '';
+      for (const annotation of part.annotations ?? []) {
+        if (annotation.type === 'url_citation' && annotation.url) {
+          citations.push({ url: annotation.url, title: annotation.title });
         }
       }
     }
-
-    if (message.stop_reason !== 'pause_turn' || turn >= MAX_CONTINUATIONS) break;
-    messages.push({
-      role: 'assistant',
-      content: message.content as Anthropic.Beta.BetaContentBlockParam[],
-    });
   }
-
-  let text = answerText(blocks);
-  let status =
-    message.stop_reason === 'end_turn' ? 'completed' : `incomplete:${message.stop_reason}`;
-  // An answer written with the web tools down isn't one to keep ("found nothing" would be saved)
-  if (status === 'completed' && webOutages.length > 0 && webResults === 0) {
-    status = `incomplete:web_tools (${webOutages[0]})`;
+  // Never save "nothing found" when every attempted lookup failed.
+  if (status === 'completed' && webFailure && !webResults) {
+    status = `incomplete:web_tools (${webFailure})`;
   }
   if (schema && status === 'completed') {
     const parsed = parseJsonFromModel<unknown>(text, 'object');
@@ -235,18 +230,8 @@ async function runOnce(
     usage,
     status,
     ms: Date.now() - started,
-    model: message.model,
+    model: response.model,
   };
-}
-
-/** The text after the model's last tool use: anything it wrote between searches isn't the answer. */
-function answerText(blocks: Anthropic.Beta.BetaContentBlock[]): string {
-  let text = '';
-  for (const block of blocks) {
-    if (block.type === 'text') text += block.text;
-    else if (block.type !== 'thinking' && block.type !== 'redacted_thinking') text = '';
-  }
-  return text;
 }
 
 function isType(value: unknown, type: unknown): boolean {

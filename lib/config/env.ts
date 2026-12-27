@@ -119,8 +119,8 @@ export function isAIEnabled(): boolean {
   return !!env.GEMINI_API_KEY;
 }
 
-// Helper to check if OpenRouter chat is enabled
-export function isChatEnabled(): boolean {
+// Shared by chat, enrichment and the scheduled jobs
+export function isOpenRouterEnabled(): boolean {
   return !!env.OPENROUTER_API_KEY;
 }
 

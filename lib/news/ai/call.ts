@@ -1,6 +1,6 @@
 /**
  * The one way the news pipeline calls a model (docs/news/05-v1-plan.md §3).
- * Every call goes to Claude at low effort and asks for JSON, with no retry
+ * Every call goes to OpenRouter at low effort and asks for JSON, with no retry
  * inside the run (not even for a reply that isn't JSON): a failed call is
  * retried by the next run. Callers get a
  * result object instead of an exception, so a declined request (which never
@@ -10,7 +10,7 @@
  * so scripts/news/eval-clustering.ts can put a cache in front of it.
  */
 
-import { claudeChatCompletion, type ClaudeChatCompletionOptions } from '@/lib/ai/provider-clients';
+import { chatCompletion, type ChatCompletionOptions } from '@/lib/ai/provider-clients';
 
 /** Options shared by every news call. Part of the eval's cache key. */
 export const NEWS_MODEL_OPTIONS = {
@@ -18,7 +18,7 @@ export const NEWS_MODEL_OPTIONS = {
   jsonMode: true,
   maxRetries: 1,
   timeoutMs: 60_000,
-} as const satisfies ClaudeChatCompletionOptions;
+} as const satisfies ChatCompletionOptions;
 
 export interface NewsModelUsage {
   inputTokens: number;
@@ -30,9 +30,9 @@ export type NewsModelResult =
   | {
       ok: false;
       /**
-       * content_filter: Claude declined the request (stop_reason "refusal"); permanent for this text.
+       * content_filter: OpenRouter declined the request (finish_reason "content_filter"); permanent for this text.
        * transient: throttling, a timeout, a 5xx or a network error; worth a later run.
-       * fatal: Claude isn't configured, or rejected the key, the bill or the model. Every
+       * fatal: OpenRouter isn't configured, or rejected the key, the bill or the model. Every
        *   call fails the same way until someone fixes the configuration, so it
        *   says nothing about the article.
        * error: anything else (a bad request, truncated or empty output).
@@ -61,9 +61,7 @@ function isTransientError(error: unknown): boolean {
 
 /**
  * 401/403 (the key), 402 (the account is out of credit) or 404 (no such model).
- * A 400 is left as an 'error' on the
- * one article: Claude gives every bad request the same type, so one caused by
- * the article's text can't be told from one caused by our parameters.
+ * Keep 400 errors local to the article because its text may be the cause.
  */
 function isFatalError(error: unknown): boolean {
   const status = errorStatus(error);
@@ -73,12 +71,12 @@ function isFatalError(error: unknown): boolean {
 /** One news model call. Never throws. */
 export async function callNewsModel(system: string, user: string): Promise<NewsModelResult> {
   try {
-    const response = await claudeChatCompletion(system, user, NEWS_MODEL_OPTIONS);
+    const response = await chatCompletion(system, user, NEWS_MODEL_OPTIONS);
     if (!response) {
       return {
         ok: false,
         reason: 'fatal',
-        error: 'Claude API is not configured',
+        error: 'OpenRouter API is not configured',
         usage: NO_USAGE,
       };
     }
@@ -86,14 +84,14 @@ export async function callNewsModel(system: string, user: string): Promise<NewsM
       inputTokens: response.usage.inputTokens,
       outputTokens: response.usage.outputTokens,
     };
-    if (response.finishReason === 'refusal') {
-      return { ok: false, reason: 'content_filter', error: 'stop_reason=refusal', usage };
+    if (response.finishReason === 'content_filter') {
+      return { ok: false, reason: 'content_filter', error: 'finish_reason=content_filter', usage };
     }
-    if (!response.content || response.finishReason === 'max_tokens') {
+    if (!response.content || response.finishReason === 'length') {
       return {
         ok: false,
         reason: 'error',
-        error: `${response.content ? 'Truncated' : 'Empty'} response (stop_reason=${response.finishReason})`,
+        error: `${response.content ? 'Truncated' : 'Empty'} response (finish_reason=${response.finishReason})`,
         usage,
       };
     }

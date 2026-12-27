@@ -1,9 +1,9 @@
 /**
- * Reads the schedules trucks publish as plain text or as a picture. Claude copies the dated stops
+ * Reads the schedules trucks publish as plain text or as a picture. OpenRouter copies the dated stops
  * out; the code here keeps only the ones whose date holds up.
  */
 
-import { claudeChatCompletion, parseJsonFromModel } from '@/lib/ai/provider-clients';
+import { chatCompletion, imagePart, parseJsonFromModel } from '@/lib/ai/provider-clients';
 import { FOOD_TRUCK_PLACES } from '../directory';
 import { isRealDate, weekdayOf } from '../hours';
 import { normalizeName, placeMatcher } from '../match';
@@ -75,25 +75,22 @@ const SCHEMA = {
 
 type Ask = (content: ScheduleContent, range: ReadRange) => Promise<ScheduleReply>;
 
-const askClaude: Ask = async ({ truckName, text, images = [] }, { today, until, signal }) => {
+const askModel: Ask = async ({ truckName, text, images = [] }, { today, until, signal }) => {
   const prompt =
     `The truck: ${truckName}. Today is ${today}. List its stops from ${today} through ${until}.` +
     (text ? `\n\nThe page:\n${text}` : '');
-  const result = await claudeChatCompletion(
+  const result = await chatCompletion(
     SYSTEM,
     [
-      ...images.map((data) => ({
-        type: 'image' as const,
-        source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data },
-      })),
+      ...images.map((data) => imagePart(`data:image/jpeg;base64,${data}`)),
       { type: 'text', text: prompt },
     ],
     { jsonSchema: SCHEMA, maxRetries: 2, timeoutMs: 60_000, signal }
   );
-  if (!result) throw new Error('Claude is not set up (CLAUDE_API_KEY)');
+  if (!result) throw new Error('OpenRouter is not set up (OPENROUTER_API_KEY)');
   const reply = parseJsonFromModel<ScheduleReply>(result.content, 'object');
-  if (result.finishReason !== 'end_turn' || !reply || !Array.isArray(reply.stops)) {
-    throw new Error(`Claude gave no usable reply for ${truckName} (${result.finishReason})`);
+  if (result.finishReason !== 'stop' || !reply || !Array.isArray(reply.stops)) {
+    throw new Error(`OpenRouter gave no usable reply for ${truckName} (${result.finishReason})`);
   }
   return reply;
 };
@@ -144,7 +141,7 @@ const lettersOf = (text: string) => normalizeName(text).replaceAll(' ', '');
 /**
  * The place as the page's text has it, or null when it isn't there. Any name we know the place by
  * will do ("Diatribe Brewing" for "Diatribe"). One we don't know takes the words in brackets after
- * it, which Claude may leave out: "Home Base (Across from Waynesville Tire)". Null too when those
+ * it, which OpenRouter may leave out: "Home Base (Across from Waynesville Tire)". Null too when those
  * words are "Staff only".
  */
 export function nameOnPage(name: string, page: string): string | null {
@@ -164,7 +161,7 @@ export function nameOnPage(name: string, page: string): string | null {
 export async function readSchedule(
   content: ScheduleContent,
   range: ReadRange,
-  ask: Ask = askClaude
+  ask: Ask = askModel
 ): Promise<TruckStop[]> {
   const { truckName, text, images } = content;
   if (!text?.trim() && !images?.length) throw new Error(`${truckName}: nothing to read`);

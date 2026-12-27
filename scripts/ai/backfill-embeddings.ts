@@ -18,7 +18,7 @@ import { events } from '../../lib/db/schema';
 import { eq, isNull, and, isNotNull, sql, gte } from 'drizzle-orm';
 import { generateEventSummary } from '../../lib/ai/tagAndSummarize';
 import { generateEmbedding, createEmbeddingText } from '../../lib/ai/embedding';
-import { isClaudeEnabled } from '../../lib/ai/provider-clients';
+import { isOpenRouterEnabled } from '../../lib/ai/provider-clients';
 import { isAIEnabled } from '../../lib/ai/provider-clients';
 
 // Parse command line args
@@ -57,17 +57,17 @@ async function backfill() {
   }
 
   // Check AI configuration
-  const claudeEnabled = isClaudeEnabled();
+  const openRouterEnabled = isOpenRouterEnabled();
   const geminiEnabled = isAIEnabled();
 
   console.log('Configuration:');
-  console.log(`  Claude (summaries): ${claudeEnabled ? 'enabled' : 'disabled'}`);
+  console.log(`  OpenRouter (summaries): ${openRouterEnabled ? 'enabled' : 'disabled'}`);
   console.log(`  Gemini AI (embeddings): ${geminiEnabled ? 'enabled' : 'disabled'}`);
   console.log();
 
-  if (!claudeEnabled && !embeddingsOnly) {
-    console.error('Claude is required for summary generation.');
-    console.error('Set CLAUDE_API_KEY, or use --embeddings-only');
+  if (!openRouterEnabled && !embeddingsOnly) {
+    console.error('OpenRouter is required for summary generation.');
+    console.error('Set OPENROUTER_API_KEY, or use --embeddings-only');
     process.exit(1);
   }
 

@@ -1,5 +1,5 @@
 /**
- * Test Claude vision with bookshelf images.
+ * Test OpenRouter vision with bookshelf images.
  * Resizes images to max 2048px, compresses to JPEG q85, sends both in one call.
  *
  * Run with: npx tsx scripts/test-bookshelf-vision.ts
@@ -10,9 +10,9 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import sharp from 'sharp';
 import {
-  claudeVisionChatCompletion,
-  getClaudeModel,
-  isClaudeEnabled,
+  visionChatCompletion,
+  OPENROUTER_MODEL,
+  isOpenRouterEnabled,
 } from '../lib/ai/provider-clients';
 
 const MAX_DIMENSION = 2048;
@@ -47,12 +47,12 @@ async function compressImage(
 }
 
 async function testBookshelfVision() {
-  if (!isClaudeEnabled()) {
-    console.error('Claude API not configured. Set CLAUDE_API_KEY.');
+  if (!isOpenRouterEnabled()) {
+    console.error('OpenRouter API not configured. Set OPENROUTER_API_KEY.');
     process.exit(1);
   }
 
-  console.log(`Model: ${getClaudeModel()}\n`);
+  console.log(`Model: ${OPENROUTER_MODEL}\n`);
 
   // Load and compress images
   const imageDir = join(process.cwd(), 'claude');
@@ -92,11 +92,11 @@ Rules:
 
   const userPrompt = `I'm uploading ${images.length} photos of my books. Please identify all the books you can see across all images.`;
 
-  console.log('\nSending to Claude...\n');
+  console.log('\nSending to OpenRouter...\n');
   const startTime = Date.now();
 
   try {
-    const response = await claudeVisionChatCompletion(
+    const response = await visionChatCompletion(
       systemPrompt,
       userPrompt,
       images.map((img) => `data:image/jpeg;base64,${img.base64}`),

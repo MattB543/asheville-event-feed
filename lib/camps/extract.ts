@@ -471,7 +471,7 @@ export function withoutCard(programs: string[], extraction: ProviderExtraction):
 
 /**
  * Settles the live programs `run` has no card for (`missing`) by asking once more about them by
- * name. Claude sometimes stops early and returns a few of a provider's programs, or none, from
+ * name. A model can stop early and return a few of a provider's programs, or none, from
  * the same pages that gave it all of them a minute before (2026-12-19: 109 live camps of 41
  * providers left out in one night), or excludes one only because it didn't come across it. So a
  * program counts as `dropped` only when the second reply excludes it as "Gone:". Medium effort:

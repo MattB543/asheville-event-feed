@@ -1,14 +1,14 @@
 /**
- * Combined AI-powered event tagging and summary generation using Claude.
+ * Combined AI-powered event tagging and summary generation using OpenRouter.
  *
  * Generates both tags (official + custom) and a structured 1-2 sentence summary
  * in a single API call for efficiency.
  */
 
-import { AnthropicError } from '@anthropic-ai/sdk';
+import { OpenAIError } from 'openai';
 import {
-  claudeChatCompletion,
-  isClaudeEnabled,
+  chatCompletion,
+  isOpenRouterEnabled,
   parseJsonFromModel,
   shouldRetryModelError,
 } from './provider-clients';
@@ -71,12 +71,9 @@ function failure(
   return { ok: false, reason, error, ...EMPTY_RESULT };
 }
 
-/** Classify a Claude/network error as worth retrying soon or not. */
+/** Decide whether an OpenRouter or network error is worth retrying soon. */
 function classifyError(error: unknown): TagAndSummaryFailureReason {
-  // An error Claude sends partway through a stream ("Overloaded") has no status and no code in
-  // its message, and neither does a dropped connection or a stream that ends early: all are
-  // worth another try soon.
-  if (error instanceof AnthropicError) {
+  if (error instanceof OpenAIError) {
     return shouldRetryModelError(error) ? 'transient' : 'permanent';
   }
   const message = error instanceof Error ? error.message : String(error);
@@ -161,13 +158,13 @@ Return ONLY valid JSON in this format:
 {"official": ["Tag1", "Tag2"], "custom": ["tag1", "tag2"], "summary": "Your summary here.", "onlineOnly": false}`;
 
 /**
- * Generate both tags and summary for an event in a single Claude call.
- * Returns empty tags array and null summary if Claude API is not configured.
+ * Generate both tags and summary for an event in a single OpenRouter call.
+ * Returns empty tags array and null summary if OpenRouter API is not configured.
  */
 export async function generateTagsAndSummary(event: EventData): Promise<TagAndSummaryOutcome> {
-  if (!isClaudeEnabled()) {
-    console.warn('[AI:Tags] Claude API not configured, skipping');
-    return failure('permanent', 'Claude API not configured');
+  if (!isOpenRouterEnabled()) {
+    console.warn('[AI:Tags] OpenRouter API not configured, skipping');
+    return failure('permanent', 'OpenRouter API not configured');
   }
 
   const eventInfo = [
@@ -183,15 +180,15 @@ export async function generateTagsAndSummary(event: EventData): Promise<TagAndSu
     .join('\n');
 
   try {
-    const result = await claudeChatCompletion(
+    const result = await chatCompletion(
       SYSTEM_PROMPT,
       `Analyze this event:\n\n${eventInfo}`,
       { maxTokens: 20000, jsonMode: true } // The cap counts thinking too
     );
 
     if (!result) {
-      console.warn(`[AI:Tags] No response from Claude for "${event.title.slice(0, 40)}..."`);
-      return failure('transient', 'No response from Claude');
+      console.warn(`[AI:Tags] No response from OpenRouter for "${event.title.slice(0, 40)}..."`);
+      return failure('transient', 'No response from OpenRouter');
     }
 
     const parsed = parseJsonFromModel<TagAndSummaryAIResponse>(result.content);
@@ -201,10 +198,10 @@ export async function generateTagsAndSummary(event: EventData): Promise<TagAndSu
       );
       // A truncated response is a token-budget problem, not bad content:
       // worth one more attempt rather than being treated as poison.
-      const truncated = result.finishReason === 'max_tokens';
+      const truncated = result.finishReason === 'length';
       return failure(
         truncated ? 'transient' : 'permanent',
-        truncated ? 'Response truncated (stop_reason=max_tokens)' : 'JSON parse failed'
+        truncated ? 'Response truncated (finish_reason=length)' : 'JSON parse failed'
       );
     }
 

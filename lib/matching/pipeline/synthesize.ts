@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { matchingProfileCards, matchingProfileReports } from '@/lib/db/schema';
 import { callModelJson } from '@/lib/matching/pipeline/llm';
-import { getClaudeModel } from '@/lib/ai/provider-clients';
+import { OPENROUTER_MODEL } from '@/lib/ai/provider-clients';
 import { getEnrichmentSummaryByProfile } from '@/lib/matching/pipeline/enrichment';
 import type {
   CandidateCard,
@@ -479,7 +479,7 @@ export async function buildProfileCards(
       github: [],
       topics: [],
     };
-    const defaultModel = getClaudeModel();
+    const defaultModel = OPENROUTER_MODEL;
     const [existingReport] = await db
       .select({
         promptVersion: matchingProfileReports.promptVersion,

@@ -1,5 +1,5 @@
 /**
- * AI-powered event quality scoring using Claude.
+ * AI-powered event quality scoring using OpenRouter.
  *
  * Scores events on three dimensions (0-10 each, total 0-30):
  * - Rarity & Urgency: How often does this event happen?
@@ -10,8 +10,8 @@
  */
 
 import {
-  claudeChatCompletion,
-  isClaudeEnabled,
+  chatCompletion,
+  isOpenRouterEnabled,
   isModelUnavailableError,
   parseJsonFromModel,
 } from './provider-clients';
@@ -174,15 +174,15 @@ Return ONLY valid JSON:
 {"rarity": N, "unique": N, "magnitude": N, "ashevilleWeird": N, "social": N, "reason": "Short explanation."}`;
 
 /**
- * Generate a quality score for an event using Claude.
+ * Generate a quality score for an event using OpenRouter.
  * Uses similar events context to assess rarity and uniqueness.
  */
 export async function generateEventScore(
   event: EventForScoring,
   similarEvents: SimilarEventContext[]
 ): Promise<EventScoreResult | null> {
-  if (!isClaudeEnabled()) {
-    console.warn('[AI:Score] Claude API not configured, skipping');
+  if (!isOpenRouterEnabled()) {
+    console.warn('[AI:Score] OpenRouter API not configured, skipping');
     return null;
   }
 
@@ -228,13 +228,13 @@ Similar upcoming events (by semantic similarity — use dates to determine how o
 ${similarEventsText}`;
 
   try {
-    const result = await claudeChatCompletion(SCORING_SYSTEM_PROMPT, userPrompt, {
+    const result = await chatCompletion(SCORING_SYSTEM_PROMPT, userPrompt, {
       maxTokens: 20000,
       jsonMode: true,
     });
 
     if (!result) {
-      console.warn(`[AI:Score] No response from Claude for "${event.title.slice(0, 40)}..."`);
+      console.warn(`[AI:Score] No response from OpenRouter for "${event.title.slice(0, 40)}..."`);
       return null;
     }
 

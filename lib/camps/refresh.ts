@@ -933,9 +933,9 @@ async function readWebTrac(
 const OUTAGE_MIN_FAILED = 30;
 /** Nor are this many refused by the model's API, after its own retries, a passing hiccup. */
 const OUTAGE_MIN_REFUSED = 10;
-const REFUSED = /Claude API failed|CLAUDE_API_KEY/;
+const REFUSED = /OpenRouter API failed|OPENROUTER_API_KEY/;
 /** One of these is enough: a rejected key or an unpaid bill refuses everything after it too. */
-const REJECTED = /CLAUDE_API_KEY|\b40[13]\b|authentication|credit balance|billing/i;
+const REJECTED = /OPENROUTER_API_KEY|\b40[123]\b|authentication|credit balance|billing/i;
 
 /**
  * Whether a run that may re-extract mostly failed to, or stopped being able to: a rejected key or an

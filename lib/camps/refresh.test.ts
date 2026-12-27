@@ -17,7 +17,7 @@ const CAMP = 'https://a.org/camp';
 const REG = 'https://reg.example/x';
 
 describe('extractionOutage', () => {
-  const failed = (n: number, reason = 'Claude API failed: 401') =>
+  const failed = (n: number, reason = 'OpenRouter API failed: 401') =>
     Array.from({ length: n }, () => ({ outcome: 'failed' as const, reason, pages: 3 }));
   const unchanged = { outcome: 'unchanged' as const, reason: null, pages: 3 };
   const reExtracted = { outcome: 're-extracted' as const, reason: 'pages changed', pages: 3 };
@@ -25,21 +25,21 @@ describe('extractionOutage', () => {
 
   it('sees a night the model answered nobody, whatever else went well', () => {
     const night = [...failed(10, 'no pages'), ...failed(86), unchanged, catalog];
-    expect(extractionOutage(night)).toEqual({ failed: 96, reason: 'Claude API failed: 401' });
+    expect(extractionOutage(night)).toEqual({ failed: 96, reason: 'OpenRouter API failed: 401' });
   });
 
   it('sees a key rejected halfway through the night', () => {
     const night = [...failed(15, 'no pages'), ...failed(40), reExtracted, unchanged];
-    expect(extractionOutage(night)).toEqual({ failed: 40, reason: 'Claude API failed: 401' });
+    expect(extractionOutage(night)).toEqual({ failed: 40, reason: 'OpenRouter API failed: 401' });
   });
 
   it('sees a rejected key on a night with little to re-extract', () => {
     const night = [...failed(2), ...failed(12, 'no pages'), unchanged];
-    expect(extractionOutage(night)).toEqual({ failed: 2, reason: 'Claude API failed: 401' });
+    expect(extractionOutage(night)).toEqual({ failed: 2, reason: 'OpenRouter API failed: 401' });
   });
 
   it("isn't a few refusals, or just the usual unreadable sites", () => {
-    const busy = failed(4, 'Claude API failed: 529 overloaded');
+    const busy = failed(4, 'OpenRouter API failed: 529 overloaded');
     expect(extractionOutage([...busy, ...failed(40, 'no pages'), reExtracted])).toBeNull();
     expect(extractionOutage([...failed(15, 'no pages'), unchanged])).toBeNull();
     expect(extractionOutage([])).toBeNull();

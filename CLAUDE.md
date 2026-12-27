@@ -7,9 +7,9 @@ Asheville Event Feed (AVL GO) is a Next.js web application that aggregates local
 ### Core Functionality
 
 - **Event Aggregation**: Scrapes events from 10+ sources (AVL Today, Eventbrite, Meetup, Facebook, venue calendars, and more)
-- **AI Enhancement**: Auto-generates tags, images, summaries, and embeddings using Claude and Google Gemini
+- **AI Enhancement**: Generates tags, summaries, and embeddings using DeepSeek and Google Gemini
 - **Semantic Search**: Vector similarity search via pgvector for intelligent event discovery
-- **AI Chat**: Conversational event discovery powered by Claude / OpenRouter
+- **AI Chat**: Conversational event discovery powered by DeepSeek via OpenRouter
 - **User Authentication**: Supabase Auth with Google OAuth
 - **Curator Profiles**: Public curated event lists at `/u/[slug]`
 - **Poster Uploads**: Users photograph flyers at `/posters`; Gemini vision reads the events off them and inserts them with `source: 'POSTER'`
@@ -27,21 +27,21 @@ Reminders for Claude:
 
 ## Tech Stack
 
-| Layer            | Technology                                                                           |
-| ---------------- | ------------------------------------------------------------------------------------ |
-| Framework        | Next.js 16 (App Router)                                                              |
-| Language         | TypeScript                                                                           |
-| Database         | PostgreSQL (Supabase) with pgvector                                                  |
-| ORM              | Drizzle ORM                                                                          |
-| AI - Text        | Claude API (`claude-sonnet-5-5`): tags, summaries, scores, dedup, verify, news, chat |
-| AI - Vision      | Google Gemini (`gemini-3.7-flash`, poster extraction)                                |
-| AI - Embeddings  | Google Gemini (`gemini-embedding-001`, 1536 dimensions)                              |
-| AI - Chat        | Claude API + OpenRouter fallback                                                     |
-| Authentication   | Supabase Auth + Google OAuth                                                         |
-| Image Storage    | Supabase Storage                                                                     |
-| Styling          | Tailwind CSS v4                                                                      |
-| Deployment       | Vercel (with Fluid Compute + cron jobs)                                              |
-| Image Processing | Sharp (compression)                                                                  |
+| Layer            | Technology                                                    |
+| ---------------- | ------------------------------------------------------------- |
+| Framework        | Next.js 16 (App Router)                                       |
+| Language         | TypeScript                                                    |
+| Database         | PostgreSQL (Supabase) with pgvector                           |
+| ORM              | Drizzle ORM                                                   |
+| AI - Text        | DeepSeek via OpenRouter (`deepseek/deepseek-v4.1-flash-1214`) |
+| AI - Vision      | Google Gemini (`gemini-3.7-flash`, poster extraction)         |
+| AI - Embeddings  | Google Gemini (`gemini-embedding-001`, 1536 dimensions)       |
+| AI - Chat        | DeepSeek via OpenRouter                                       |
+| Authentication   | Supabase Auth + Google OAuth                                  |
+| Image Storage    | Supabase Storage                                              |
+| Styling          | Tailwind CSS v4                                               |
+| Deployment       | Vercel (with Fluid Compute + cron jobs)                       |
+| Image Processing | Sharp (compression)                                           |
 
 ---
 
@@ -116,7 +116,7 @@ asheville-event-feed/
 │   └── Providers.tsx             # Combined providers
 ├── lib/
 │   ├── ai/
-│   │   ├── provider-clients.ts   # Claude + Gemini clients
+│   │   ├── provider-clients.ts   # OpenRouter + Gemini clients
 │   │   ├── tagAndSummarize.ts    # AI tags + summary (one call)
 │   │   ├── scoring.ts            # AI event scores
 │   │   ├── posterExtraction.ts   # Gemini vision poster reading
@@ -363,7 +363,7 @@ re-extractions), so only a change of facts puts a camp back in the queue.
 `camp_sites` are drop-off sites (Census geocoder; ORS only with a street address; `geocode_source
 = 'hand'` is a pin Matt pasted, which imports never overwrite). The D3 radius (55 min day, 75
 overnight from Pack Square) is applied in `queryCamps`; unplaced sites stay in unless their state is
-far away. A site without a point takes its town's drive time from `data/camps/town-points.json` (`scripts/camps/town-points.ts`; shown as "~N min", `driveFromTown`), and a camp with no sites takes its provider's area town. Imports (`scripts/camps/import.ts` → `lib/camps/importCamps.ts`) never delete a camp, never change a slug, and skip extraction files older than the stored one. A camp is live only while its `last_extracted_at` equals its provider's `extracted_at`: a card the newest extraction no longer contains is retired (kept, not shown), never deleted. Since 2026-11-19 that takes two misses in a row (`missed_at` marks the first, and the camp stays live for that round), and since 2026-12-21 the second must be confirmed: Claude sometimes stops early and leaves out most of a provider's programs (109 camps of 41 providers in one night), or excludes one it merely didn't find, so the refresh asks it once more by name about every live camp it has no card for (`askAboutMissing`, `effort: 'medium'`). Only a camp that second reply excludes with a reason beginning "Gone:" is recorded as `dropped` and can be retired; one it can't account for stays listed, is named in the run's `outcomes[].unexplained`, and gets one second look, then is asked about again only when the provider's pages change (`missed_at` stays at the first miss). Also, a new card whose name is a typo away from a program the extraction otherwise lacks takes that program's name and key (a model typo, "Brevvard Distance Runners Camp", had retired the real camp). Cross-provider duplicates (the same camp listed by two providers) are dropped by `data/camps/duplicates.json`, reviewed decisions from `scripts/camps/find-duplicates.ts` candidates (fuzzy score >= 4, each pair reviewed by an Opus agent); `queryCamps` excludes them and a dropped camp's page redirects to the kept one.
+far away. A site without a point takes its town's drive time from `data/camps/town-points.json` (`scripts/camps/town-points.ts`; shown as "~N min", `driveFromTown`), and a camp with no sites takes its provider's area town. Imports (`scripts/camps/import.ts` → `lib/camps/importCamps.ts`) never delete a camp, never change a slug, and skip extraction files older than the stored one. A camp is live only while its `last_extracted_at` equals its provider's `extracted_at`: a card the newest extraction no longer contains is retired (kept, not shown), never deleted. Since 2026-11-19 that takes two misses in a row (`missed_at` marks the first, and the camp stays live for that round), and since 2026-12-21 the second must be confirmed: DeepSeek sometimes stops early and leaves out most of a provider's programs (109 camps of 41 providers in one night), or excludes one it merely didn't find, so the refresh asks it once more by name about every live camp it has no card for (`askAboutMissing`, `effort: 'medium'`). Only a camp that second reply excludes with a reason beginning "Gone:" is recorded as `dropped` and can be retired; one it can't account for stays listed, is named in the run's `outcomes[].unexplained`, and gets one second look, then is asked about again only when the provider's pages change (`missed_at` stays at the first miss). Also, a new card whose name is a typo away from a program the extraction otherwise lacks takes that program's name and key (a model typo, "Brevvard Distance Runners Camp", had retired the real camp). Cross-provider duplicates (the same camp listed by two providers) are dropped by `data/camps/duplicates.json`, reviewed decisions from `scripts/camps/find-duplicates.ts` candidates (fuzzy score >= 4, each pair reviewed by an Opus agent); `queryCamps` excludes them and a dropped camp's page redirects to the kept one.
 
 ### `food_truck_stops` Table
 
@@ -783,55 +783,24 @@ listings and are never touched.
 
 ### Models
 
-All text AI runs on the Claude API since 2026-12-13 (Matt: Azure had been
-answering 401 for every key, on his PC and in production, for about two weeks).
-There is one client, `getClaudeClient()` in `lib/ai/provider-clients.ts`, on
-`@anthropic-ai/sdk`. It reads `CLAUDE_API_KEY` (`ANTHROPIC_API_KEY` works too) and
-calls **`claude-sonnet-5-5`** unless `CLAUDE_MODEL` names another model. Nothing
-calls Azure any more.
+OpenRouter runs `deepseek/deepseek-v4.1-flash-1214` for event enrichment, both chats,
+matching profiles and image transcription, camps, news, food trucks, the playlist and reports.
+The server reads `OPENROUTER_API_KEY`. The GitHub Actions jobs use a separate repository secret
+with the same name for PR reviews and `@deepseek` mentions.
 
-- **One helper**: `claudeChatCompletion(system, user, options)` (streamed, its
-  own retries, the system prompt marked for caching). Each attempt has a deadline
-  for the whole reply (`withClaudeDeadline`): the SDK's `timeout` stops counting
-  once a stream opens. The chats
-  (`lib/ai/chat/model.ts`) and the camps extraction (`lib/camps/responses.ts`)
-  call the client themselves because they use tools.
-- **Thinking can't be turned off** on Sonnet 5.5, and `temperature` isn't
-  accepted. `effort` is the only control: the helper's default is `low`
-  (tagging, scoring, news, playlist, the chats); verify, AI dedup, `tag-holiday`
-  and the camps extraction use `medium`; the Top 30 ranking uses `high`. At
-  `low` and `medium` the model usually skips thinking on these prompts.
-  Thinking counts toward `max_tokens`, so the caps are generous.
-- **JSON**: Claude has no JSON mode. `jsonMode` adds an instruction, callers
-  parse with `parseJsonFromModel`, and a reply that doesn't parse is asked for
-  once more, as one of the call's attempts (the first Top 30 run returned a list
-  with a stray quote in it; the news step allows one attempt, so it never re-asks).
-  `jsonSchema` holds the reply to a schema (structured outputs); only the Top 30
-  ranking uses it. A schema may have at most 16 nullable fields, which rules it
-  out for the chat tools and the camps extraction (see those sections).
-- **A tool call can't be forced** (`tool_choice` any/tool is a 400), so the
-  chats ask again once when a planning step that needs a tool returns none, and
-  fail over to OpenRouter (which can be forced) if the second reply has none either.
-- **Refusals**: a declined request ends with `stop_reason: 'refusal'` and no
-  text. Every call opts into Anthropic's server-side fallback
-  (`CLAUDE_REFUSAL_FALLBACK`). A refusal that stands is treated as the old
-  content-filter block was: tagging records a permanent failure, scoring falls
-  back to 5/30, the news step marks the article `content_filter`.
-- **An outage is not a verdict**: when Claude can't be reached (the key, the
-  bill, throttling, a 5xx, a timeout: `isModelUnavailableError`), the AI cron
-  stops scoring for that run and leaves those events unscored, where it used to
-  give each a permanent 5/30. Tagging backs off (minutes for a transient error,
-  6h to 7d for a rejected key), and a news run stops on a rejected key or bill.
-- **Half an emoji is a 400**: `text.slice(0, 500)` can cut an emoji in two, and
-  Claude rejects a request holding one half ("The request body is not valid
-  JSON"; Azure took it). The client's `fetch` replaces a lone half with U+FFFD in
-  every request body (`wellFormedJsonBody`), so callers can keep slicing.
-- `CLAUDE_LOG_USAGE=1` prints each helper call's token counts.
-- Sonnet 5.5 is $2 per million input tokens ($0.10 read from the cache) and $10
-  per million output. Measured 2026-12-13: tagging about $0.002 an event and
-  scoring about $0.005, a news article about $0.005, a verify about $0.006, a
-  Top 30 run (both lists) about $0.10, the daily AI dedup run about $0.25, a
-  camps extraction about $0.07 a provider at `low` (it is `medium` since 2026-12-23, about half as much again).
+- `lib/ai/provider-clients.ts` holds the pinned model ID and the OpenAI-compatible client.
+  `chatCompletion` enforces a deadline per attempt, disables SDK retries and retries transient
+  errors within the caller's budget. Set `OPENROUTER_LOG_USAGE=1` to log token counts.
+- The default reasoning effort is `low`. Verification, AI deduplication, holiday tagging and
+  camp extraction request `medium`. Top 30 ranking requests `high`.
+- `jsonMode` requests a JSON object. `jsonSchema` requests a strict structured response and
+  includes the schema in the instructions. The helper can retry a malformed reply once within
+  the attempt limit. News uses a single attempt. Both chats use Chat Completions with tools.
+  Camp discovery and extraction use the Responses API with server-side web tools.
+- A finish reason of `length` indicates truncation and `content_filter` indicates refusal.
+  On provider outages, scoring leaves events unscored, tagging backs off and news stops on
+  rejected credentials or a billing failure. `wellFormedJsonBody` replaces lone surrogates from
+  sliced text before sending requests.
 
 Gemini handles poster vision (`gemini-3.7-flash`, `GEMINI_VISION_MODEL`),
 embeddings, and the matching résumé parser (`gemini-2.5-flash`, the only
@@ -839,16 +808,16 @@ remaining `getModel()` caller).
 
 ### Tags + Summary (`lib/ai/tagAndSummarize.ts`)
 
-- **Model**: Claude, one JSON call per event
+- **Model**: DeepSeek, one JSON call per event
 - **Input**: Event title, description, location, organizer, date
 - **Output**: 1-4 official tags from `lib/config/tagCategories.ts`, up to 5 custom tags, and a 1-2 sentence summary for semantic search
 - **Categories**: Entertainment, Food & Drink, Activities, Audience/Social, Other
-- **Only what the listing says** (2026-12-23): the prompt used to ask for vivid detail either way, so an event with no description got one guessed from its title (a band called Breakfast for Dinner became "classic breakfast dishes with wine"). Now the model is told when there is no description, gets the source, and writes one plain sentence ("Live music at a wine bar."). The summary is never left empty: embeddings and scoring need one. When a first description arrives later (a scrape, the verify job, or a dedup merge), the summary and embedding are cleared so both are made again, and the cron redoes the tags with them (holiday tags stay, and camps keep their own). An event starting within 4 hours keeps what it has, since the AI cron might not reach it again (`lib/db/redoSummary.ts`). A description of only spaces and line breaks counts as none. `npx tsx scripts/ai/redo-bare-summaries.ts [--limit N] [--after <id>] [--apply]` rewrites older summaries of upcoming events without a description. It is a dry run by default, but a dry run makes the same Claude calls. A row whose summary or embedding fails stays as it was (exit code 1). It leaves scores alone and prints the commands that continue with the next batch and redo the scores.
+- **Only what the listing says** (2026-12-23): the prompt used to ask for vivid detail either way, so an event with no description got one guessed from its title (a band called Breakfast for Dinner became "classic breakfast dishes with wine"). Now the model is told when there is no description, gets the source, and writes one plain sentence ("Live music at a wine bar."). The summary is never left empty: embeddings and scoring need one. When a first description arrives later (a scrape, the verify job, or a dedup merge), the summary and embedding are cleared so both are made again, and the cron redoes the tags with them (holiday tags stay, and camps keep their own). An event starting within 4 hours keeps what it has, since the AI cron might not reach it again (`lib/db/redoSummary.ts`). A description of only spaces and line breaks counts as none. `npx tsx scripts/ai/redo-bare-summaries.ts [--limit N] [--after <id>] [--apply]` rewrites older summaries of upcoming events without a description. It is a dry run by default, but a dry run makes the same DeepSeek calls. A row whose summary or embedding fails stays as it was (exit code 1). It leaves scores alone and prints the commands that continue with the next batch and redo the scores.
 - **Online-only events are hidden** (Matt, 2026-11-18: AVL GO lists in-person events only). The same call returns `onlineOnly` (Zoom, webinars, virtual classes; not hybrid, not a venue showing a livestream), and the AI cron sets `hidden` on those, listing them in the run's `result.hiddenOnline`. Restore with `hidden = false`. `ONLINE_ALLOWED_SOURCES` (City of Asheville, Buncombe County) are exempt, so remote public meetings stay. `npx tsx scripts/hide-online-events.ts [--apply]` judges already-tagged upcoming events that mention being online (2026-11-18: 42 of 144 hidden). The feed queries' `%online%` / `%virtual%` location filter is still there but no longer the only guard: a Zoom speed-dating Meetup with a map code for a location had reached #5 in the social Top 30.
 
 ### Scoring (`lib/ai/scoring.ts`)
 
-- **Model**: Claude
+- **Model**: DeepSeek
 - **Output**: rarity / unique / magnitude (0-10 each, total 0-30) plus Asheville-weird and social (1-10), using 20 similar events as context
 - **Group outings and watch parties** score as the small get-together they are, not as the attraction they visit or show (the prompt's "WHAT IS THIS LISTING ACTUALLY FOR?" section, 2026-11-18). Before that a seniors Meetup's trip to the Gingerbread competition scored 23 and a bar's livestream of an out-of-town concert was #4 overall. The scorer reads the first 1,500 chars of the description (was 300), because such listings describe the attraction first and say "join us" later.
 - The AI cron scores only events with no score, so a prompt change reaches existing rows only through `npx tsx scripts/ai/rescore-events.ts <idPrefix...> [--apply]` (dry run by default, prints old -> new). It leaves scores an admin or a curator adjusted alone, and gives daily and weekly events the cron's fixed score (`recurringScore`).
@@ -865,7 +834,7 @@ tie was broken by overall score, and the list was mostly the biggest club nights
   meetup); past it, size and fame count for nothing (a 12-player pickleball night is a
   great social event). A multi-day run is one candidate, and of a weekly event's dates
   only the soonest is ranked.
-- **One Claude call per list** (`effort: 'high'`, 2-10s, the reply held to a JSON schema) reads the candidates
+- **One DeepSeek call per list** (`effort: 'high'`, structured JSON output) reads the candidates
   side by side and returns the best 50 in order. They are saved to `top30_ranks`; events
   it left out, and events scored since the last run, follow in the old score order.
 - **Stability**: the AI sees each candidate's place in the saved list and is told to keep
@@ -889,28 +858,27 @@ static `/asheville-default.jpg` placeholder to events with no image.
 
 ### AI Deduplication (`lib/ai/aiDeduplication.ts`)
 
-- **Model**: Claude (`effort: 'medium'`)
+- **Model**: DeepSeek (`effort: 'medium'`)
 - **Purpose**: Catch semantic duplicates rule-based dedup misses
 - **Process**: Groups events by date, asks AI which listing of each duplicate to keep and which to remove. `checkGroups` then drops what the rules know is wrong: a removal at another showtime than the kept row or another removal, one at another known venue, a poster kept over a real listing, a keeper another group removes
 
 ### AI Chat (`app/api/chat/route.ts`)
 
-- **Primary**: Claude (validated function tools + streamed answers). The runners keep their messages in Chat Completions form, which OpenRouter takes as is; `lib/ai/chat/model.ts` converts them and the tools for Claude on each call. Claude gets the tool schemas without `strict` (strict mode allows 16 nullable parameters and the search tools have more), and the tool sessions validate every argument themselves, as they always did.
-- **Fallback**: OpenRouter (DeepSeek V4.1 Flash, `deepseek/deepseek-v4.1-flash`, overridable with `OPENROUTER_CHAT_MODEL`); the camps chat shares it
+- Both chats use `lib/ai/chat/model.ts` for tool calls and streamed answers through OpenRouter. The first planning step requires a tool, and the session validates each call. The route can retry once before any answer tokens have been sent.
 - **Tools** (`lib/ai/chat/`): `search_events`, `get_search_filters`, `get_event_details`. Search combines literal keywords (all/any/exclusions), dates, weekdays, time, budget, tags, cities/ZIPs, venues and organizers. All upcoming dates are searchable; no two-week default horizon.
 - **State**: The modal sends feed filters and the saved search/cursor: the first validated search of each turn (later ones in the turn are alternatives, which DeepSeek in particular runs after an empty result; `nextPage` on that first search moves it on). Null tool fields retain filters; empty strings/arrays clear them; `nextPage` continues the saved search. Search pages contain at most 50 results and expose `hasMore`, not an approximate total.
-- **Validation**: `npm run test:chat` runs offline regressions; `npx tsx scripts/test-chat.ts --live` adds read-only database and Claude smoke tests; add `--openrouter` to test the fallback.
+- **Validation**: `npm run test:chat` runs offline regressions; `npx tsx scripts/test-chat.ts --live` adds read-only database and OpenRouter smoke tests.
 
 ### Camps AI Chat (`app/api/camps/chat/route.ts`)
 
 "Ask AI" on `/camps` (plan: `docs/camps/06-ai-chat-plan.md`): parents describe what they need, with no sign-in or kid profile, and the assistant searches the stored camp facts and links to `/camps/<slug>` and each camp's own site. It books nothing, reads no website and writes nothing, except that a "Camp website" click on a chat card counts a camp view, as on the directory cards.
 
-- **Endpoint**: `POST /api/camps/chat` with `{messages, directory, lastSearch}`: 1-40 user/assistant messages (the last one the user's), 4,000 chars each and 32,000 in all, in a body of at most 128 KiB counted as it is read (413). `directory` is the directory's URL filters (CampDirectory's `listKey`), read by `lib/camps/chat/context.ts` (client-safe; the modal shows the same lines). The reply is the events chat's SSE format plus one `campResults` frame (`CampTurnEvidence`) right before the answer tokens, so a provider that failed first never shows its cards. Providers as in the events chat: Claude, then OpenRouter, switching only before any token. `maxDuration` 300 with a 240s abort; Stop or a disconnect ends the model work.
-- **Tools** (`lib/camps/chat/tools.ts`, strict schemas, which only OpenRouter gets as strict): `search_camps`, complete and stateless (null clears a filter and never inherits; 20 a page with exact candidate totals), and `get_camp_details` (1-3 slugs or `/camps/<slug>` links). The loop (`lib/camps/chat/runner.ts`) allows 4 planning rounds and 6 executed calls a turn, answers every tool call (budget errors past 6) and streams one tools-free answer. The model reads each result without ids, slugs, display-only fields or empty values (`forModel`; a 20-camp page is about 6-9k tokens), while the browser's cards get it whole. The first successful search of a turn is the follow-up state the browser sends back as `lastSearch`; later searches are alternatives, and a details-only turn keeps the previous one.
+- **Endpoint**: `POST /api/camps/chat` with `{messages, directory, lastSearch}`: 1-40 user/assistant messages (the last one the user's), 4,000 chars each and 32,000 in all, in a body of at most 128 KiB counted as it is read (413). `directory` is the directory's URL filters (CampDirectory's `listKey`), read by `lib/camps/chat/context.ts` (client-safe; the modal shows the same lines). The reply is the events chat's SSE format plus one `campResults` frame (`CampTurnEvidence`) right before the answer tokens, so a provider that failed first never shows its cards. Like event chat, this can retry once before the first token. `maxDuration` 300 with a 240s abort; Stop or a disconnect ends the model work.
+- **Tools** (`lib/camps/chat/tools.ts`, strict schemas): `search_camps`, complete and stateless (null clears a filter and never inherits; 20 a page with exact candidate totals), and `get_camp_details` (1-3 slugs or `/camps/<slug>` links). The loop (`lib/camps/chat/runner.ts`) allows 4 planning rounds and 6 executed calls a turn, answers every tool call (budget errors past 6) and streams one tools-free answer. The model reads each result without ids, slugs, display-only fields or empty values (`forModel`; a 20-camp page is about 6-9k tokens), while the browser's cards get it whole. The first successful search of a turn is the follow-up state the browser sends back as `lastSearch`; later searches are alternatives, and a details-only turn keeps the previous one.
 - **Data**: every camp `queryCamps()` lists, indexed in memory per server instance (a 10-minute memo keyed by the Eastern date; `camps` tag invalidation doesn't clear it, so an admin edit can take 10 minutes to reach the chat). The rate limits are per instance too, 1 per 2s and 60 an hour per IP: a brake, not a spending cap.
 - **Registration**: answers and cards use the public registration line (`registrationLine`'s default); the `registration` filter is the directory's status (the earliest opening for the public, members, returning campers, residents or early birds; "open" includes "opened", which is history). Opening dates keep their audience, summer, precision, wording and "unconfirmed".
 - **Historical and unknown facts**: a 2026 schedule matches a 2027 week through `inTargetSeason` and says so ("based on its 2026 schedule"); registration, prices and availability are never projected. A camp missing dates, hours, price or location fails that filter unless `includeUnknown` names it (flagged; it never rescues a known failure). A missing price is never free; may-fit eligibility, conditional prices and case-by-case support keep their caveats, and every answer ends by telling parents to confirm with the camp.
-- **Tests**: `npm run test:camps-chat` runs the search suite, then the runtime's offline checks (fake models and sessions, no database or model); `npm run test:camps-chat -- --live` adds read-only database and Claude smoke tests through the route, and `-- --live --openrouter` tests the fallback alone.
+- **Tests**: `npm run test:camps-chat` runs the search suite, then the runtime's offline checks (fake models and sessions, no database or model); `npm run test:camps-chat -- --live` adds read-only database and OpenRouter smoke tests through the route.
 
 ---
 
@@ -936,30 +904,20 @@ CRON_SECRET=your-random-secret-here
 # OPTIONAL - AI Features (Google Gemini)
 # ===========================================
 
-# Google Gemini API key - enables embeddings and poster reading
+# Google Gemini API key - enables embeddings, poster reading and résumé PDF parsing
 GEMINI_API_KEY=
 GEMINI_IMAGE_MODEL=gemini-2.5-flash-image
 GEMINI_VISION_MODEL=gemini-3.7-flash   # poster extraction
 
 # ===========================================
-# OPTIONAL - AI Features (Claude API)
+# OPTIONAL - AI Features (OpenRouter)
 # ===========================================
 
-# Claude - enables tags, summaries, scores, verify, AI dedup, news, playlist,
-# camps extraction and both chats. The AZURE_OPENAI_* variables are no longer read.
-CLAUDE_API_KEY=              # or ANTHROPIC_API_KEY
-CLAUDE_MODEL=                # default: claude-sonnet-5-5
+OPENROUTER_API_KEY=          # deepseek/deepseek-v4.1-flash-1214
 REDDIT_CLIENT_ID=            # news: Reddit personal-use script app
 REDDIT_CLIENT_SECRET=
 REDDIT_USERNAME=
 REDDIT_PASSWORD=             # quote it if it contains #
-
-# ===========================================
-# OPTIONAL - AI Chat (OpenRouter fallback)
-# ===========================================
-
-OPENROUTER_API_KEY=
-OPENROUTER_CHAT_MODEL=       # default: deepseek/deepseek-v4.1-flash
 
 # ===========================================
 # OPTIONAL - Supabase Auth
@@ -1062,7 +1020,7 @@ FB_XS=
 
 ### Weekly Spotify Playlist
 
-Ported from the standalone avlgo-playlist script. `/api/cron/playlist` (`lib/playlist/run.ts`) takes the top 25 music events by score in the next 8 days (`isMusicEvent`: music-only venues, or music tags), asks Claude (one call for all the titles) for each title's headliner or a skip reason, finds that artist's most popular Spotify track (an explicit track link in the listing wins), keeps one track per artist, and replaces the playlist sorted by date. Matches are saved to `event_tracks` as they're found, so a Spotify 429 stops the run before the playlist changes and the next run resumes. A run that fails or matches nothing posts to Slack (`SLACK_WEBHOOK`), since the playlist then keeps last week's songs. Sold-out flags come from the Orange Peel / Grey Eagle schedule pages and, with `EVENTBRITE_API_TOKEN`, Eventbrite.
+Ported from the standalone avlgo-playlist script. `/api/cron/playlist` (`lib/playlist/run.ts`) takes the top 25 music events by score in the next 8 days (`isMusicEvent`: music-only venues, or music tags), asks DeepSeek (one call for all the titles) for each title's headliner or a skip reason, finds that artist's most popular Spotify track (an explicit track link in the listing wins), keeps one track per artist, and replaces the playlist sorted by date. Matches are saved to `event_tracks` as they're found, so a Spotify 429 stops the run before the playlist changes and the next run resumes. A run that fails or matches nothing posts to Slack (`SLACK_WEBHOOK`), since the playlist then keeps last week's songs. Sold-out flags come from the Orange Peel / Grey Eagle schedule pages and, with `EVENTBRITE_API_TOKEN`, Eventbrite.
 
 Event pages show the same match: `EventSpotifyPlayer` asks `/api/events/[id]/track` after the page loads (never during render, so crawlers rarely trigger a match), which returns the saved `event_tracks` row or matches that one event via `matchEvents` and saves it; it also sends a PostHog `spotify_play` when the song starts. Rate limited per IP, and site-wide to 200 new matches a day (counted from `event_tracks.checked_at`, since the per-IP limit lives in each server's memory); past that it serves saved matches only. When the AI lookup fails there it saves and searches nothing (the weekly job instead searches the raw title, unsaved), so the next visit retries. Music event cards get a Listen button (`CardSongButton`) that makes the same request only when tapped and opens an 80px player under the card's actions.
 
@@ -1070,7 +1028,7 @@ Needs `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_PLAYLIST_ID` and `S
 
 ### Holiday pages (`app/(holidays)/`)
 
-Each holiday page (`/halloween`, `/thanksgiving`, `/christmas`, `/new-years`) is its season in `lib/seasons.ts` (dates, banner) plus an entry in `lib/holidays/config.ts`: its tag, title words, the tagging prompt's rule for it, its big days (the wall) and an optional score cutoff. `loadHolidayPage` (`lib/holidays/page.ts`) builds what every page shows (the wall, a few cards a day before and after it, the admins' `season_picks` edits); each page draws its own look, from the shared parts in `components/holidays/`. A new holiday's events only appear once tagged: run `npx tsx scripts/tag-holiday.ts <key> --apply` (needs `CLAUDE_API_KEY`) when its season opens, since events enriched before then lack the tag. Thanksgiving (Nov 9-30, wall on Thanksgiving Day, Top Events only) is a restaurant menu; its turkey screams when tapped. Both pages open an event's popup card (`components/holidays/EventPopup.tsx`) in place of its page. Christmas (Dec 1-25, Top Events only) is an advent calendar, one door per day, with its wall on the Friday to Sunday before Christmas Day (`christmasWeekend`), which has the month's most Christmas events: Christmas Eve and Day themselves list almost none. Doors open with a sleigh-bell clip (`public/christmas/`, CC0) and the browser remembers which were opened; an event opens a popup card, with its page still the link. The record player's three sounds stream from Pixabay and BigSoundBank (licensed for this, only needed for the season); its winter ambience and a tap on the tree make it snow, and the snow piles on `[data-snow-surface]` elements. While Christmas runs, Santa's sleigh crosses the header on every page every minute or two (`SeasonalFlyby`; admins get a Send Santa button on the page). New Year's (Dec 26 - Jan 1, across the new year, so `holidayLastDay` and `holidayWall` work from the year the run started) counts down to midnight, with New Year's Eve as its wall; tapping its spinning disco ball starts a disco track with confetti falling until it ends.
+Each holiday page (`/halloween`, `/thanksgiving`, `/christmas`, `/new-years`) is its season in `lib/seasons.ts` (dates, banner) plus an entry in `lib/holidays/config.ts`: its tag, title words, the tagging prompt's rule for it, its big days (the wall) and an optional score cutoff. `loadHolidayPage` (`lib/holidays/page.ts`) builds what every page shows (the wall, a few cards a day before and after it, the admins' `season_picks` edits); each page draws its own look, from the shared parts in `components/holidays/`. A new holiday's events only appear once tagged: run `npx tsx scripts/tag-holiday.ts <key> --apply` (needs `OPENROUTER_API_KEY`) when its season opens, since events enriched before then lack the tag. Thanksgiving (Nov 9-30, wall on Thanksgiving Day, Top Events only) is a restaurant menu; its turkey screams when tapped. Both pages open an event's popup card (`components/holidays/EventPopup.tsx`) in place of its page. Christmas (Dec 1-25, Top Events only) is an advent calendar, one door per day, with its wall on the Friday to Sunday before Christmas Day (`christmasWeekend`), which has the month's most Christmas events: Christmas Eve and Day themselves list almost none. Doors open with a sleigh-bell clip (`public/christmas/`, CC0) and the browser remembers which were opened; an event opens a popup card, with its page still the link. The record player's three sounds stream from Pixabay and BigSoundBank (licensed for this, only needed for the season); its winter ambience and a tap on the tree make it snow, and the snow piles on `[data-snow-surface]` elements. While Christmas runs, Santa's sleigh crosses the header on every page every minute or two (`SeasonalFlyby`; admins get a Send Santa button on the page). New Year's (Dec 26 - Jan 1, across the new year, so `holidayLastDay` and `holidayWall` work from the year the run started) counts down to midnight, with New Year's Eve as its wall; tapping its spinning disco ball starts a disco track with confetti falling until it ends.
 
 ### Halloween page (`/halloween`)
 
@@ -1082,7 +1040,7 @@ A directory of kids' summer camps within the D3 radius, for summer 2027 (plan:
 `docs/camps/01-context-and-plan.md`, as changed by `04-v2-plan.md`). Pipeline: discovery
 (`scripts/camps/discover.ts` → `data/camps/providers.json`) → extraction (`scripts/camps/extract.ts`:
 the model + web search over our own fetched page text, one card per program, rows inside; Parks & Rec from
-its WebTrac catalog) → import → pages. Since 2026-12-13 the model is Claude with its own web search and web fetch tools (`lib/camps/responses.ts`; it was Azure's `gpt-6.1-sol`, "Sol" in the code's comments and the docs). The extraction schema has 49 nullable fields and Claude's structured outputs allow 16, so the schema goes in the prompt and the reply is checked against it in code (`conformToSchema`, which all 742 stored extractions pass unchanged); a reply that doesn't fit is a failed attempt and is asked for again, and so is one written while Claude's web search or fetch was down or throttled with nothing coming back (`incomplete:web_tools`). The limits of 15 searches and 10 page reads cover a whole attempt, continuations after `pause_turn` included. The prompt and schema didn't change with the move. They did on 2026-12-23 (what counts as open now, whose date is the public opening, when a program may be `excluded`). The effort went to `medium` that day: in side-by-side runs on nine providers (made before the `excluded` rule) `low` lost 16 of 57 live camps to 10 at `medium`, and missed registration dates `medium` read. The refresh (`lib/camps/refresh.ts`) re-reads due providers
+its WebTrac catalog) → import → pages. DeepSeek uses OpenRouter’s `openrouter:web_search` and `openrouter:web_fetch` tools in `lib/camps/responses.ts`. Each attempt allows 15 searches and 10 page reads. `conformToSchema` checks the final answer. A schema mismatch or failure of all attempted web lookups triggers another extraction attempt. The refresh (`lib/camps/refresh.ts`) re-reads due providers
 and re-extracts only when their pages changed. A new prompt or schema re-extracts nobody by itself (Matt, 2026-12-23: every provider once is about $60): each gets it when its pages next change, except, once, a provider whose cards the old prompt got wrong in a way code can see (`outdatedReason`: a page says sign-up is open and a card doesn't, or a card opens after its camp starts). **Only the nightly local task
 re-extracts** (Matt, 2026-11-19: updates stay on his PC; it has the browser). The
 daily Vercel `camps-refresh` cron is kept from extracting: it reads and compares, marks unchanged providers
@@ -1131,7 +1089,7 @@ links here (a rotating tab, see Group Directory's header note).
   hours) and `places.json` (venues with map points). Names match exactly after normalizing, so a new
   spelling needs an alias; the refresh prints the names it couldn't match. Never change a `key`.
 - **Sources** (`lib/food-trucks/sources/`): venues' calendars (`venues.ts`), trucks' own schedules
-  (`trucks.ts`) and both on Instagram (`instagram.ts`), some read by Claude from a page or image
+  (`trucks.ts`) and both on Instagram (`instagram.ts`), some read by DeepSeek from a page or image
   (about $0.05 a run, plus Instagram below). A failed read keeps the
   old rows, and stops nobody has re-checked for 7 days are hidden. A name we don't know shows only when
   the source is `trusted`.
@@ -1189,7 +1147,7 @@ links here (a rotating tab, see Group Directory's header note).
   quarters of what Meta allows in a rolling hour (`x-app-usage`, 2026-12-21), so there is little
   room for more accounts. Refused requests count too, so after its first refusal (`#4`) the reader
   asks nothing for an hour: don't run it by hand several times in a row. Posting is counted
-  separately. Claude reads captions and pictures of month calendars; a name must be in the caption
+  separately. DeepSeek reads captions and pictures of month calendars; a name must be in the caption
   unless the post's picture was read. A set of posts is read once (`unstable_cache`), about $0.23
   for all of them.
 - `npm run food-trucks:refresh -- --dry-run` reads without a database (`--only <key>` for one source);
@@ -1258,7 +1216,7 @@ email, which still go to accounts.
 
 - **Merged PRs**: GitHub calls `/api/webhooks/github` for pull request events (the repo's webhook
   settings: content type `application/json`, signed with `GITHUB_WEBHOOK_SECRET`). For a PR merged
-  into main the route answers at once and then posts its title, linked, with 1-3 plain lines Claude
+  into main the route answers at once and then posts its title, linked, with 1-3 plain lines DeepSeek
   writes from its description. A post that fails is only logged; GitHub's delivery still shows
   success.
 - **Traffic**: `/api/cron/traffic-report` compares last Monday-to-Sunday's PostHog visitors on
@@ -1276,7 +1234,7 @@ Built to `docs/news/05-v1-plan.md`; Matt's decisions are in `docs/news/decisions
 
 - **Sources**: `lib/news/sources/*.ts`, listed in `lib/news/registry.ts` (nothing scans the directory). Test one with `npm run news:test -- <key>`. Mountain Xpress is `localOnly` and, since 2026-11-03, `paused`: Cloudflare 403s every request, and it is plain HTTP, so the click that gets the events calendar through can't help it. A module with `paused: '<reason>'` is left out of every run, local ones included. Buncombe County fetches from `nc-buncombecounty.civicplus.com` (see the scrapers note on www.buncombenc.gov). Reddit reads the official API with a personal-use script app (`REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, `REDDIT_USERNAME`, `REDDIT_PASSWORD`; quote the password in `.env` if it has a `#`), so it runs on Vercel (ingest incl. local-only sources, then the AI step; `--ai-only`, `--loop` to drain). On Matt's PC a Windows scheduled task ("AVL GO local news") runs `news:local --loop` every 6h via `scripts/scheduled-local.ps1 -Job news` (`-Install` / `-Uninstall`; logs in `logs/news-local/`).
 - **Tables**: `news_sources` (keyed by outlet domain; `enabled` is the takedown switch), `news_articles` (url is the only ingest identity; full text kept forever), `news_stories`, `news_days` (each day's AI "short version"). All deny-all under RLS. Every feed read uses `liveStories()` from `lib/news/db.ts`.
-- **AI**: Claude, the same model as the events (`low` effort). Until 2026-12-13 it was Azure `gpt-6.1-sol`, and the eval below has not been rerun on Claude. An article goes live only when Buncombe is its subject. Stories marked `dirty` are recomputed from the DB; single-article stories use the article's headline/summary, multi-outlet ones get a synthesized one. A newsroom story shows only at importance ≥4 of 10 (`MIN_LIVE_IMPORTANCE`); Top = up to 5 stories a day scoring ≥14. `npm run news:eval` replays the labeled corpus in `data/news/eval/` (ship bar F1 ≥ 0.90).
+- **AI**: DeepSeek, the same model as the events (`low` effort). The historical evaluation below predates this model. An article goes live only when Buncombe is its subject. Stories marked `dirty` are recomputed from the DB; single-article stories use the article's headline/summary, multi-outlet ones get a synthesized one. A newsroom story shows only at importance ≥4 of 10 (`MIN_LIVE_IMPORTANCE`); Top = up to 5 stories a day scoring ≥14. `npm run news:eval` replays the labeled corpus in `data/news/eval/` (ship bar F1 ≥ 0.90).
 - **Page**: `/news` is uncached. Each day opens with a bulleted AI short version; Top stories are big cards; everything else is a headline linking out plus its topic tag. Share links are `/news?s=<short_id>`.
 - **Takedown**: `npx tsx scripts/news/takedown.ts <domain>` disables the outlet and hides its articles and every story they fed, in one transaction (`--dry-run`, `--enable`).
 - `npm run cron:health` covers the news jobs, failing sources, stale local-only sources and the AI backlog.
@@ -1463,8 +1421,8 @@ curl -X GET https://your-domain.vercel.app/api/cron/scrape \
 
 ### AI tags, summaries or scores not generating
 
-- Verify `CLAUDE_API_KEY` is set
-- Check `isClaudeEnabled()` returns true
+- Verify `OPENROUTER_API_KEY` is set
+- Check `isOpenRouterEnabled()` returns true
 
 ### Events not appearing
 

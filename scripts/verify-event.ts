@@ -28,7 +28,7 @@ async function main() {
     process.exit(1);
   }
   if (!isVerificationEnabled()) {
-    console.error('ERROR: Claude API is not configured');
+    console.error('ERROR: OpenRouter API is not configured');
     process.exit(1);
   }
 

@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { after, NextResponse, type NextRequest } from 'next/server';
-import { isClaudeEnabled } from '@/lib/ai/provider-clients';
+import { isOpenRouterEnabled } from '@/lib/ai/provider-clients';
 import { isSlackEnabled } from '@/lib/config/env';
 import { summarizePr } from '@/lib/reports/prSummary';
 import { sendPrSummaryNotification } from '@/lib/notifications/slack';
@@ -45,8 +45,8 @@ export async function POST(request: NextRequest) {
   if (action !== 'closed' || !pr?.merged || !pr.merged_at || pr.base.ref !== 'main') {
     return NextResponse.json({ ignored: true });
   }
-  if (!isSlackEnabled() || !isClaudeEnabled()) {
-    return NextResponse.json({ skipped: true, reason: 'Slack or Claude not set' });
+  if (!isSlackEnabled() || !isOpenRouterEnabled()) {
+    return NextResponse.json({ skipped: true, reason: 'Slack or OpenRouter not set' });
   }
 
   const merged = {

@@ -5,7 +5,7 @@ A web app that aggregates events from 10+ sources for the Asheville, NC area, fe
 ## Features
 
 - Aggregates events from multiple sources (AVL Today, Eventbrite, Meetup, Facebook, venue calendars, and more)
-- AI-powered event tagging and image generation using Google Gemini
+- AI-powered event tagging and extraction from uploaded posters
 - AI summaries and semantic search with vector embeddings
 - Conversational AI chat for event discovery
 - User authentication with Google OAuth
@@ -21,7 +21,7 @@ A web app that aggregates events from 10+ sources for the Asheville, NC area, fe
 - **Framework:** Next.js 16 (App Router)
 - **Database:** Supabase PostgreSQL with pgvector
 - **ORM:** Drizzle ORM
-- **AI:** Claude (tags, summaries, scores, chat) + Google Gemini (embeddings, poster vision)
+- **AI:** DeepSeek via OpenRouter (enrichment, image transcription and chat) + Google Gemini (embeddings, poster vision and résumé PDFs)
 - **Auth:** Supabase Auth + Google OAuth
 - **Styling:** Tailwind CSS v4
 - **Deployment:** Vercel (with Fluid Compute)
@@ -97,8 +97,8 @@ Open [http://localhost:3000](http://localhost:3000) and you should see events!
 
 - Node.js 20+
 - Supabase account (free tier works)
-- Optional: Gemini API key (for AI tagging/images)
-- Optional: Claude API key (for AI tags/summaries/chat)
+- Optional: Gemini API key for embeddings, poster extraction and résumé PDFs
+- Optional: OpenRouter API key for DeepSeek
 
 ### Environment Variables
 
@@ -114,8 +114,8 @@ CRON_SECRET=your-random-secret-min-16-chars
 # Optional - AI Features (Google Gemini)
 GEMINI_API_KEY=your-gemini-api-key
 
-# Optional - AI Features (Claude)
-CLAUDE_API_KEY=
+# Optional - DeepSeek via OpenRouter (deepseek/deepseek-v4.1-flash-1214)
+OPENROUTER_API_KEY=
 
 # Optional - Supabase Auth
 NEXT_PUBLIC_SUPABASE_URL=
@@ -124,7 +124,9 @@ SUPABASE_SERVICE_ROLE_KEY=
 NEXT_PUBLIC_GOOGLE_CLIENT_ID=
 ```
 
-See `.env.example` for the full list of optional variables.
+See `.env.example` for the full list of optional variables. Set `OPENROUTER_API_KEY` on the server and in the environment running local scripts. The model is pinned in `lib/ai/provider-clients.ts`. The camps pipeline also uses OpenRouter’s web search and fetch tools.
+
+For automated pull request reviews and `@deepseek` requests, set `OPENROUTER_API_KEY` separately as a GitHub Actions repository secret. Both jobs use OpenCode with the same pinned model and skip AI work when the secret is absent. The mention workflow can push code changes for authorized contributors.
 
 ### Installation
 
@@ -257,7 +259,7 @@ asheville-event-feed/
 │   └── page.tsx              # Main page
 ├── components/               # React components
 ├── lib/
-│   ├── ai/                   # AI integrations (Claude, Gemini)
+│   ├── ai/                   # AI integrations (OpenRouter, Gemini)
 │   ├── db/                   # Database schema and queries
 │   ├── scrapers/             # Event source scrapers
 │   ├── supabase/             # Supabase client and utilities

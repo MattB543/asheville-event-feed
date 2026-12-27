@@ -18,7 +18,7 @@ function page(message: string, status: number, confirm = false) {
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'private, no-store',
-        'Referrer-Policy': 'no-referrer',
+        'Referrer-Policy': 'strict-origin',
         'Content-Security-Policy':
           "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
         'X-Robots-Tag': 'noindex',
@@ -44,15 +44,27 @@ export async function accountUnsubscribe(request: Request, topic: EmailTopic) {
   if (form?.get('confirm') !== 'yes')
     return page('Please confirm to unsubscribe from ' + label + '.', 400, true);
   try {
-    const column =
-      topic === 'top30' ? newsletterSettings.top30Subscription : newsletterSettings.frequency;
-    await db
-      .update(newsletterSettings)
-      .set({
-        ...(topic === 'top30' ? { top30Subscription: 'none' } : { frequency: 'none' }),
-        updatedAt: new Date(),
-      })
-      .where(and(eq(newsletterSettings.userId, userId), ne(column, 'none')));
+    if (topic === 'digest') {
+      // A disabled row also prevents the old user_preferences setting being migrated back in.
+      await db
+        .insert(newsletterSettings)
+        .values({ userId, frequency: 'none' })
+        .onConflictDoUpdate({
+          target: newsletterSettings.userId,
+          set: { frequency: 'none', updatedAt: new Date() },
+          setWhere: ne(newsletterSettings.frequency, 'none'),
+        });
+    } else {
+      await db
+        .update(newsletterSettings)
+        .set({ top30Subscription: 'none', updatedAt: new Date() })
+        .where(
+          and(
+            eq(newsletterSettings.userId, userId),
+            ne(newsletterSettings.top30Subscription, 'none')
+          )
+        );
+    }
     return page('You are unsubscribed from ' + label + '.', 200);
   } catch {
     return page('We could not save your request. Please try again.', 503, true);

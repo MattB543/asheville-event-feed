@@ -46,3 +46,26 @@ it.each(['digest', 'top30'] as const)(
     }
   }
 );
+
+it('records a disabled digest even before the legacy setting has been migrated', async () => {
+  vi.stubEnv('CRON_SECRET', 'test');
+  const userId = randomUUID();
+  const url = 'https://example.org/?token=' + encodeUnsubscribeToken(userId, 'digest');
+  try {
+    const page = await accountUnsubscribe(new Request(url), 'digest');
+    expect(page.headers.get('Referrer-Policy')).toBe('strict-origin');
+    const response = await accountUnsubscribe(
+      new Request(url, { method: 'POST', body: new URLSearchParams({ confirm: 'yes' }) }),
+      'digest'
+    );
+    expect(response.status).toBe(200);
+    const [saved] = await db
+      .select()
+      .from(newsletterSettings)
+      .where(eq(newsletterSettings.userId, userId));
+    expect(saved.frequency).toBe('none');
+  } finally {
+    vi.unstubAllEnvs();
+    await db.delete(newsletterSettings).where(eq(newsletterSettings.userId, userId));
+  }
+});

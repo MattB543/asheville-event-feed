@@ -10,22 +10,20 @@ it('clears expired raw fields only, and is safe to repeat', async () => {
   await db.insert(matchingRuns).values({ id: runId, program: 'tedx', status: 'completed' });
   try {
     await db.insert(matchingProfiles).values({ id: profileId, userId: randomUUID() });
-    await db
-      .insert(items)
-      .values(
-        [31, 29].map((age) => ({
-          runId,
-          profileId,
-          sourceKind: 'url',
-          sourceValue: 'fixture',
-          sourceHash: String(age),
-          provider: 'manual',
-          status: 'completed',
-          normalizedText: 'retained',
-          rawPayload: { test: true },
-          createdAt: new Date(Date.now() - age * 86400000),
-        }))
-      );
+    await db.insert(items).values(
+      [31, 29].map((age) => ({
+        runId,
+        profileId,
+        sourceKind: 'url',
+        sourceValue: 'fixture',
+        sourceHash: String(age),
+        provider: 'manual',
+        status: 'completed',
+        normalizedText: 'retained',
+        rawPayload: { test: true },
+        createdAt: new Date(Date.now() - age * 86400000),
+      }))
+    );
     await clearExpiredPayloads();
     expect(await clearExpiredPayloads()).toBe(0);
     const saved = await db

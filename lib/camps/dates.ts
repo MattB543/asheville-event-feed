@@ -385,7 +385,11 @@ export function campDates(
     [...open.values()].flatMap(({ row, camps }) => (row.listed ? camps : []))
   );
   for (const [key, entry] of open) {
-    if (!entry.row.listed && entry.camps.every((camp) => listedOpen.has(camp))) open.delete(key);
+    if (entry.row.listed) continue;
+    const remaining = entry.camps.filter((camp) => isOpen(camp) && !listedOpen.has(camp));
+    if (!remaining.length) open.delete(key);
+    else if (remaining.length !== entry.camps.length)
+      open.set(key, directoryRow(remaining, entry.row));
   }
   // Programs that say they're open with no date to say so
   const inOpen = new Set([...open.values()].flatMap(({ camps }) => camps));

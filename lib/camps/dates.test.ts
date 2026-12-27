@@ -161,6 +161,15 @@ describe('campDates', () => {
     expect(ahead[0].href).toBe('/camps?q=Provider%20p');
   });
 
+  it('removes only the individually checked program from a shared opening', () => {
+    const camps = ['one', 'two'].map((slug) => camp(slug, 'p', [milestone('2026-08-27')]));
+    const rows = [row('p', { camp: 'one', name: 'One', kind: 'open', date: null })];
+    expect(campDates(camps, DEC, rows).open).toMatchObject([
+      { href: '/camps/one', listed: true },
+      { href: '/camps/two', listed: false, date: '2026-08-27', note: null },
+    ]);
+  });
+
   it('links a provider-wide notice directly to its only listed program', () => {
     const { ahead } = campDates([camp('only', 'p', [])], DEC, [row('p', { kind: 'news' })]);
     expect(ahead[0].href).toBe('/camps/only');

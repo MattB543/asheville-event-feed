@@ -13,7 +13,7 @@ import { CAMPS_SOURCE } from '@/lib/utils/eventFilterMatch';
 import { getZipFromCoords } from '@/lib/utils/geo';
 import { parseAsEastern } from '@/lib/utils/timezone';
 import type { CampCard, CampCategory, CampType } from './contract';
-import { TARGET_SEASON, toCardData, type CampCardData, type Labeled } from './display';
+import { TARGET_SEASON, seasonStart, toCardData, type CampCardData, type Labeled } from './display';
 
 /**
  * Summer camps in the event feed (docs/camps/01-context-and-plan.md §4.8): one CAMPS event per
@@ -44,9 +44,6 @@ const SYNC_LOCK = 0x63616d7073;
 
 /** Stored with timeUnknown when the camp gives no start time, as the Parks & Rec scraper does. */
 const UNKNOWN_TIME = '12:00';
-
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** The official tag for each camp category; null where none fits ("Live Music" means concerts). */
 const CATEGORY_TAGS: Record<CampCategory, string | null> = {
@@ -127,35 +124,6 @@ function campSourceId(campId: string): string {
   return `camp:${campId}:${TARGET_SEASON}`;
 }
 
-/** A real YYYY-MM-DD date in the season's year. */
-function inSeason(date: string | null | undefined): date is string {
-  if (!date || !ISO_DATE.test(date) || !date.startsWith(`${TARGET_SEASON}-`)) return false;
-  const parsed = new Date(`${date}T12:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(date);
-}
-
-/**
- * The first session start in the season (with that session's hours, else the card's, and its
- * site), else the season start; null when the camp hasn't posted a date in that summer.
- */
-function seasonStart(
-  card: CampCard
-): { date: string; time: string | null; site: string | null } | null {
-  const [first] = card.sessions
-    .filter((session) => inSeason(session.start))
-    .map((session) => ({
-      date: session.start,
-      time: session.hours?.start ?? card.hours?.start ?? null,
-      site: session.site,
-    }))
-    // Known start times sort before unknown ones on the same day ('~' follows the digits)
-    .sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '~').localeCompare(b.time ?? '~'));
-  if (first) return first;
-  return inSeason(card.season.start)
-    ? { date: card.season.start, time: card.hours?.start ?? null, site: null }
-    : null;
-}
-
 function campTags(card: CampCard): string[] {
   const official = card.categories.map((category) => CATEGORY_TAGS[category] ?? null);
   const tags = [SUMMER_CAMP_TAG, 'Family', ...official, TYPE_TAGS[card.type] ?? null];
@@ -195,7 +163,7 @@ function describe(camp: CampListing, data: CampCardData): string {
 function campEventValues(camp: CampListing, now: Date): CampEventValues | null {
   const start = seasonStart(camp.card);
   if (!start) return null;
-  const time = start.time && HH_MM.test(start.time) ? start.time : null;
+  const { time } = start;
   const data = toCardData(camp, now);
   // Where that first session is. A session naming a site the card doesn't list has no known
   // location; one naming no site takes the first placed site.

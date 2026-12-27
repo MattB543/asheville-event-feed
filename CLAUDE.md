@@ -1040,8 +1040,19 @@ A directory of kids' summer camps within the D3 radius, for summer 2027 (plan:
 `docs/camps/01-context-and-plan.md`, as changed by `04-v2-plan.md`). Pipeline: discovery
 (`scripts/camps/discover.ts` → `data/camps/providers.json`) → extraction (`scripts/camps/extract.ts`:
 the model + web search over our own fetched page text, one card per program, rows inside; Parks & Rec from
-its WebTrac catalog) → import → pages. DeepSeek uses OpenRouter’s `openrouter:web_search` and `openrouter:web_fetch` tools in `lib/camps/responses.ts`. Each attempt allows 15 searches and 10 page reads. `conformToSchema` checks the final answer. A schema mismatch or failure of all attempted web lookups triggers another extraction attempt. The refresh (`lib/camps/refresh.ts`) re-reads due providers
-and re-extracts only when their pages changed. A new prompt or schema re-extracts nobody by itself (Matt, 2026-12-23: every provider once is about $60): each gets it when its pages next change, except, once, a provider whose cards the old prompt got wrong in a way code can see (`outdatedReason`: a page says sign-up is open and a card doesn't, or a card opens after its camp starts). **Only the nightly local task
+its WebTrac catalog) → import → pages. DeepSeek uses OpenRouter’s `openrouter:web_search` and
+`openrouter:web_fetch` tools in `lib/camps/responses.ts`. A full attempt allows up to 15 searches and
+10 page reads. Follow-ups cover only missing programs, with one search and one read per program plus
+one spare of each, up to the same limits. `conformToSchema` checks the final answer. A schema mismatch
+or failure of all attempted web lookups triggers another extraction attempt. `npm run cron:health -- 7`
+summarizes the last week's recorded replies, tokens, cache hits, tool counts and reported costs by model.
+The refresh (`lib/camps/refresh.ts`) checks pages weekly, daily in January or within three days of a
+registration milestone. When only a missing program needs another look, it reuses the other cards
+and the stored page hashes. Both follow-up paths use `mergeMissing` to match names and preserve
+provider facts. An unrecognized replacement defers retirement to a future full read.
+A new prompt or schema alone never triggers a refresh. Each provider gets it when its pages next
+change, with a one-time exception for detectable errors in older cards (`outdatedReason` checks for
+missed sign-ups and registrations opening after camp starts). **Only the nightly local task
 re-extracts** (Matt, 2026-11-19: updates stay on his PC; it has the browser). The
 daily Vercel `camps-refresh` cron is kept from extracting: it reads and compares, marks unchanged providers
 checked, and leaves the changed ones due (`deferred`). "Changed" means the pages' fact lines
@@ -1070,8 +1081,9 @@ rotating tab or "More" menu (see Group Directory's header note) and the camps se
 parents set an alarm for are hand-kept in `data/camps/dates.json`, each read on the camp's own page
 (`url`, `read`); edit that file to fix or add one, and update it when a camp posts something new. Every
 other row comes from the directory: public or lottery 2027 dates announced to the day that the AI was
-sure of or Matt confirmed, one line per provider and day. Rows meet the directory through `provider`: a
-day both have is shown once, in the file's words; a guess (`unsure`, like the YMCA's January 1 from its
+sure of or Matt confirmed. Set `camp` to the specific program slug or to `null` for a provider-wide
+notice. The file supplies missing times for matching public openings and deadlines on the named
+program. A date covered by both sources uses the file's wording. A guess (`unsure`, like the YMCA's January 1 from its
 2025-26 handbook) or a bare month goes once the refresh finds a date or the camp says it's open. "Already
 open" is passed openings plus camps whose card says they're open, and drops a provider once every program
 is full; a hand-checked "open" with no date and nothing behind it in the directory goes 90 days after its

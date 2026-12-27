@@ -14,12 +14,12 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { isAdmin } from '@/lib/utils/admin';
-import { setCampHidden, setOverride, setSitePin } from '@/lib/db/queries/camps';
+import { setCampHidden, setSitePin } from '@/lib/db/queries/camps';
 import {
   confirmCampRevision,
   isCampCardKey,
   overrideProblem,
-  setOverrideField,
+  setOverride,
 } from '@/lib/db/queries/campsAdmin';
 import { kmBetween, PACK_SQUARE } from '@/lib/camps/geo';
 import { isNumber, isRecord, isString } from '@/lib/utils/validation';
@@ -93,7 +93,7 @@ export async function POST(request: NextRequest) {
           if (value === undefined) return badRequest('A fix needs a value');
           const problem = overrideProblem(key, value);
           if (problem) return badRequest(problem);
-          found = await setOverrideField(id, key, value);
+          found = await setOverride(id, { key, value });
           break;
         }
         default:

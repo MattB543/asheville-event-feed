@@ -1,6 +1,9 @@
 import { defineConfig } from 'vitest/config';
 import tsconfigPaths from 'vite-tsconfig-paths';
 
+// Nested worktrees contain independent copies of the suites and their dependencies.
+const excluded = ['node_modules/**', '.next/**', '.claude/worktrees/**'];
+
 export default defineConfig({
   plugins: [tsconfigPaths()],
   test: {
@@ -10,7 +13,7 @@ export default defineConfig({
         test: {
           name: 'unit',
           include: ['**/*.test.ts'],
-          exclude: ['node_modules/**', '.next/**', '**/*.db.test.ts'],
+          exclude: [...excluded, '**/*.db.test.ts'],
         },
       },
       {
@@ -19,7 +22,7 @@ export default defineConfig({
         test: {
           name: 'db',
           include: ['**/*.db.test.ts'],
-          exclude: ['node_modules/**', '.next/**'],
+          exclude: excluded,
           globalSetup: ['test/dbGlobalSetup.ts'],
           setupFiles: ['test/dbSetup.ts'],
           pool: 'forks',

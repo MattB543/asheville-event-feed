@@ -514,7 +514,7 @@
     {
       "key": "first-baptist-church-of-asheville",
       "name": "First Baptist Church of Asheville",
-      "urls": ["https://fbca.net/firstshine-summer-camp/"],
+      "urls": ["https://fbca.net/children/", "https://fbca.net/firstshine-summer-camp/"],
       "area": "Asheville, NC",
       "discovered_by": ["seed_sheet", "grid", "gap_fill"],
       "status": "ok"
@@ -1809,7 +1809,8 @@
     {
       "key": "jan-s-art-academy",
       "name": "Jan's Art Academy",
-      "urls": ["https://www.jansartacademy.com/summer-camps-2026.html"],
+      "urls": ["https://www.jansartacademy.com/summer-camps-2027.html"],
+      "hint": "The 2027 page says Monday through Friday but some listed weeks match the 2026 calendar. Flag conflicts for review and do not infer corrected dates.",
       "area": "Asheville, NC",
       "discovered_by": ["grid", "gap_fill"],
       "status": "ok"

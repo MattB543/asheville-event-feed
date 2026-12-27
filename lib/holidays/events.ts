@@ -5,6 +5,7 @@ import { events } from '@/lib/db/schema';
 import { liveEvent } from '@/lib/db/liveEvent';
 import { getDayBoundariesEastern } from '@/lib/utils/timezone';
 import type { Holiday } from './config';
+import reviewed from '@/data/new-years/2027-feed.json';
 
 // What the page shows of an event, shared by the automatic picks and the hand-added ones
 const HOLIDAY_COLUMNS = {
@@ -15,6 +16,7 @@ const HOLIDAY_COLUMNS = {
   location: events.location,
   organizer: events.organizer,
   price: events.price,
+  url: events.url,
   imageUrl: events.imageUrl,
   tags: events.tags,
   aiSummary: events.aiSummary,
@@ -36,6 +38,10 @@ export async function getHolidayEvents(
   audience: HolidayAudience
 ) {
   const family = sql`'Family' = ANY(COALESCE(${events.tags}, '{}'))`;
+  // Explicit NYE titles often already have other tags. Some confirmed shows
+  // (e.g. The Avett Brothers) mention the occasion only on the venue's site.
+  const newYear = holiday.key === 'newyear';
+  const titleMatch = sql`${events.title} ~* ${holiday.titleWords}`;
   return db
     .select(HOLIDAY_COLUMNS)
     .from(events)
@@ -49,8 +55,11 @@ export async function getHolidayEvents(
           isNull(events.location),
           and(notIlike(events.location, '%online%'), notIlike(events.location, '%virtual%'))
         ),
-        sql`(${holiday.tag} = ANY(COALESCE(${events.tags}, '{}'))
-          OR (COALESCE(cardinality(${events.tags}), 0) = 0 AND ${events.title} ~* ${holiday.titleWords}))`,
+        or(
+          sql`${holiday.tag} = ANY(COALESCE(${events.tags}, '{}'))`,
+          newYear ? titleMatch : and(sql`COALESCE(cardinality(${events.tags}), 0) = 0`, titleMatch),
+          newYear ? inArray(events.id, Object.keys(reviewed)) : undefined
+        ),
         holiday.minScore === undefined ? undefined : gte(events.score, holiday.minScore),
         audience === 'family' ? family : audience === 'wild' ? sql`NOT ${family}` : undefined
       )
@@ -66,7 +75,7 @@ export async function getHolidayEvents(
 }
 
 // Bump when the cached rows' shape or the filter changes: Vercel's data cache survives deploys
-const HOLIDAY_CACHE_SHAPE = 'v5';
+const HOLIDAY_CACHE_SHAPE = 'v7';
 
 /**
  * From the start of `today` (Eastern) through `lastDay`, cached per day and view. The

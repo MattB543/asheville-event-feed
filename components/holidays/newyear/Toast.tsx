@@ -178,18 +178,17 @@ export default function Toast() {
 
   return (
     <>
-      {/* Only its length is fetched with the page (it sets how long the confetti falls); the
-          track itself waits for a tap */}
-      <audio ref={track} src={TRACK} preload="metadata" />
+      <audio ref={track} src={TRACK} preload="none" />
       <button
         ref={ball}
         type="button"
         onClick={partying ? stop : start}
-        aria-label={partying ? 'Stop the party' : 'Start the party'}
+        aria-label={partying ? 'Stop the party' : 'Play music and throw confetti'}
+        title={partying ? 'Stop the party' : 'Play music and throw confetti'}
         aria-pressed={partying}
-        className="mx-auto block cursor-pointer rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e9cf8a]"
+        className="-my-1 block shrink-0 cursor-pointer rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e9cf8a]"
       >
-        <DiscoBall size={96} spin />
+        <DiscoBall size={38} spin={partying} />
       </button>
       <canvas
         ref={canvas}

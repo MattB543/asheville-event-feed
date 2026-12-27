@@ -55,7 +55,6 @@ export async function POST(request: NextRequest) {
     body: pr.body ?? '',
     url: pr.html_url,
     author: pr.user?.login ?? '',
-    mergedAt: pr.merged_at,
   };
   after(async () => {
     // Without a summary the merge is still posted, so none goes unmentioned

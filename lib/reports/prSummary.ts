@@ -1,5 +1,12 @@
 import { askForBullets } from './bullets';
-import type { MergedPr } from './github';
+
+export interface MergedPr {
+  number: number;
+  title: string;
+  body: string;
+  url: string;
+  author: string;
+}
 
 const SYSTEM = `You summarize a merged pull request for AVL GO, a website listing events,
 food trucks, camps and news in Asheville, NC, for the two people who run it. They didn't read the

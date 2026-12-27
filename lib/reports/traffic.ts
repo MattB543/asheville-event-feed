@@ -1,7 +1,5 @@
 import { addDays } from '@/lib/food-trucks/hours';
 import { getTodayStringEastern } from '@/lib/utils/timezone';
-import { askForBullets } from './bullets';
-import { mergedSince } from './github';
 import { hogql } from './posthog';
 
 /** A week moved this much, both as a share and in visitors, before it's worth a post */
@@ -85,7 +83,7 @@ const shortDate = (date: string) =>
 const moverLine = ({ name, before, after }: Mover) =>
   `${name}: ${number(before)} → ${number(after)} (${percent(before, after)})`;
 
-/** The numbers, written by code so none are made up */
+/** The Slack post: visitors, then the pages and referring sites that moved most */
 export function trafficFacts(weeks: TrafficWeeks): string {
   const { before, after } = weeks;
   const direction = after.visitors >= before.visitors ? 'up' : 'down';
@@ -99,29 +97,4 @@ export function trafficFacts(weeks: TrafficWeeks): string {
     '*Where visitors came from*',
     ...weeks.sources.map(moverLine),
   ].join('\n');
-}
-
-const SYSTEM = `You help the two people who run AVL GO, a website listing events, food trucks,
-camps and news in Asheville, NC, understand a change in their weekly traffic.
-
-Given visitor counts for two weeks, the pages and referring sites that moved most, and the
-changes they shipped, give 1 to 3 likely causes, most likely first. Each is one short line
-starting with "• ". Point to the numbers that support it. Consider the time of year (holidays,
-school breaks, the tourist season, local news) as well as their changes. Say "maybe" or "likely",
-never state a guess as fact, and don't repeat the numbers you were given. Reply with the lines only.`;
-
-/** Claude's guesses at why, or null when it gives nothing usable */
-export async function guessCauses(weeks: TrafficWeeks, facts: string): Promise<string | null> {
-  // Without the list Claude can still weigh the time of year
-  const shipped = await mergedSince(`${weeks.before.start}T00:00:00Z`).catch((error) => {
-    console.warn('[Traffic] Merged PRs unavailable:', error);
-    return [];
-  });
-  const changes = shipped.length
-    ? shipped.map((pr) => `- ${pr.mergedAt.slice(0, 10)}: ${pr.title}`).join('\n')
-    : '(none found)';
-  return askForBullets(
-    SYSTEM,
-    `${facts}\n\nChanges shipped from ${weeks.before.start} on:\n${changes}`
-  );
 }

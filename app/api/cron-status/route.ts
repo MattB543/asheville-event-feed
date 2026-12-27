@@ -73,7 +73,7 @@ const JOB_METADATA: Record<CronJobName, { displayName: string; description: stri
   },
   'traffic-report': {
     displayName: 'Traffic Report',
-    description: "Posts to Slack when last week's visitors moved a lot, with guesses at why.",
+    description: "Posts to Slack when last week's visitors moved a lot.",
   },
 };
 

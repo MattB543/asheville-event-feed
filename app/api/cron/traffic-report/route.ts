@@ -3,13 +3,13 @@ import { env, isSlackEnabled } from '@/lib/config/env';
 import { verifyAuthToken } from '@/lib/utils/auth';
 import { startCronJob, completeCronJob, failCronJob } from '@/lib/cron/jobTracker';
 import { isPosthogReadable } from '@/lib/reports/posthog';
-import { guessCauses, isNotable, readTrafficWeeks, trafficFacts } from '@/lib/reports/traffic';
+import { isNotable, readTrafficWeeks, trafficFacts } from '@/lib/reports/traffic';
 import { sendTrafficReportNotification } from '@/lib/notifications/slack';
 
 export const maxDuration = 300;
 
 // Compares last week's visitors with the week before (PostHog) and, when they moved a lot, posts
-// the numbers, the pages and sources that moved, and Claude's guesses at why to Slack.
+// the numbers and the pages and sources that moved to Slack.
 //
 // Schedule: Mondays 13:00 UTC (cron: "0 13 * * 1"), 8 or 9 AM Eastern
 export async function GET(request: Request) {
@@ -34,11 +34,8 @@ export async function GET(request: Request) {
   try {
     const weeks = await readTrafficWeeks();
     const notable = isNotable(weeks);
-    if (notable) {
-      const facts = trafficFacts(weeks);
-      const causes = await guessCauses(weeks, facts);
-      const text = causes ? `${facts}\n\n*Why, maybe*\n${causes}` : facts;
-      if (!(await sendTrafficReportNotification(text))) throw new Error('Slack refused the post');
+    if (notable && !(await sendTrafficReportNotification(trafficFacts(weeks)))) {
+      throw new Error('Slack refused the post');
     }
     const result = { notable, before: weeks.before, after: weeks.after };
     await completeCronJob(runId, result);

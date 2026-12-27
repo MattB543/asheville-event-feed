@@ -694,7 +694,7 @@ export async function sendPrSummaryNotification(
   );
 }
 
-/** Last week's traffic moved a lot: the numbers, what moved, and a guess at why */
+/** Last week's traffic moved a lot: the numbers and what moved */
 export async function sendTrafficReportNotification(text: string): Promise<boolean> {
   if (!isSlackEnabled()) return false;
   return postToSlack(

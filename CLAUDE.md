@@ -495,6 +495,7 @@ The burst tests never showed that, only unanswered queries.
 | `/api/cron/camps-refresh`    | Daily 08:15 UTC         | Camps: re-read due providers, re-extract changed ones, import, sync camp feed events |
 | `/api/cron/food-trucks`      | 09:10, 15:10, 21:10 UTC | Food trucks: re-read every calendar into `food_truck_stops`                          |
 | `/api/cron/food-truck-logos` | Mon 14:00 UTC           | Food trucks: add new or changed truck logos for the admins to approve                |
+| `/api/cron/traffic-report`   | Mon 13:00 UTC           | Post to Slack when last week's visitors moved a lot                                  |
 | `/api/cron/email-alerts`     | 11:30, 12:30 UTC        | Email alerts, and on Thursdays the weekly ones, the Thursday email and the Top 30    |
 
 Every cron run (prod and local) is recorded in the `cron_job_runs` table (`job_name`, `status`, `duration_ms`, `result` stats). This is the only durable record — Vercel keeps runtime logs for only a day on this plan (Pro; an hour on Hobby), so console output is useless for after-the-fact auditing.
@@ -636,6 +637,7 @@ missing data. Policy, as of 2026-10-14:
 | Route                        | Method   | Purpose                                                                    |
 | ---------------------------- | -------- | -------------------------------------------------------------------------- |
 | `/api/health`                | GET      | Health check (DB status, event count)                                      |
+| `/api/webhooks/github`       | POST     | GitHub's pull request events: a merged PR's summary to Slack (signed)      |
 | `/api/admin/me`              | GET      | Whether the viewer is an admin (account menu link; anyone may ask)         |
 | `/api/chat`                  | POST     | AI conversational event discovery (rate limited)                           |
 | `/api/camps/chat`            | POST     | AI camp finder for `/camps` (SSE, rate limited)                            |
@@ -1229,6 +1231,22 @@ email, which still go to accounts.
   `email_alert_events`, every day of a multi-day event included. The Friday Top 30 email for accounts still has the full list.
 - **Local and tests**: with `EMAIL_OUTBOX_DIR` set (ignored on Vercel) `sendOnStream` writes each email to a JSON
   file and calls nothing. With `TEST_DATABASE_URL` set it is always on, whatever `.env` says.
+
+### Slack reports (`lib/reports/`)
+
+- **Merged PRs**: GitHub calls `/api/webhooks/github` for pull request events (the repo's webhook
+  settings: content type `application/json`, signed with `GITHUB_WEBHOOK_SECRET`). For a PR merged
+  into main the route answers at once and then posts its title, linked, with 1-3 plain lines Claude
+  writes from its description. A post that fails is only logged; GitHub's delivery still shows
+  success.
+- **Traffic**: `/api/cron/traffic-report` compares last Monday-to-Sunday's PostHog visitors on
+  www.avlgo.com with the week before and posts only when they moved 20% and 100 or more: the
+  numbers, and the pages (event pages counted together) and referring sites that moved most. No AI
+  guesses at why (Matt, 2026-12-27). Needs `POSTHOG_PERSONAL_API_KEY` (a personal key that can
+  read queries; the site's own key only sends) and `POSTHOG_PROJECT_ID`, else it skips. Bots were
+  30k of 31k "visitors" in the week of Dec 7, 2026, so the queries apply the project's "internal
+  and test users" filter (PostHog's settings; `{filters}` in the SQL), the one its charts use: 500
+  to 950 visitors a week in December 2026. Change what counts as a bot there, not here.
 
 ### Local News (`/news`)
 

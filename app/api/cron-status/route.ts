@@ -71,6 +71,10 @@ const JOB_METADATA: Record<CronJobName, { displayName: string; description: stri
     displayName: 'Email Alerts',
     description: 'Sends new events to people who signed up for them by email.',
   },
+  'traffic-report': {
+    displayName: 'Traffic Report',
+    description: "Posts to Slack when last week's visitors moved a lot.",
+  },
 };
 
 // This page is public, and how many people get emails isn't

@@ -380,6 +380,12 @@ One row per picture the weekly logo check found for a truck (migration
 a picture it has seen, and `image` the 480px WebP itself, served at
 `/food-trucks/logos/<id>.webp` while pending or approved. See "Food trucks".
 
+### `food_truck_reviews` Table
+
+One row per truck and site (migration `drizzle/0035_food_truck_reviews.sql`, run by hand before
+deploying): `score` is Google's stars or Facebook's percent who recommend it, `count` how many
+reviews it rests on, `checked_at` when it was last read. No review text is kept. See "Food trucks".
+
 ### Email tables (`email_subscribers`, `email_alerts`, `email_alert_events`, `email_signups`)
 
 The emails people sign up for without an account (migration `drizzle/0034_email_alerts.sql`, run by
@@ -431,6 +437,7 @@ RLS is enabled on all tables. Supabase's "RLS auto-enable trigger" is active, so
 | `camp_calendars`      | —                    | —                                                 |
 | `food_truck_stops`    | —                    | —                                                 |
 | `food_truck_logos`    | —                    | —                                                 |
+| `food_truck_reviews`  | —                    | —                                                 |
 | `email_subscribers`   | —                    | —                                                 |
 | `email_alerts`        | —                    | —                                                 |
 | `email_alert_events`  | —                    | —                                                 |
@@ -1154,6 +1161,21 @@ links here (a rotating tab, see Group Directory's header note).
   trucks, and a database that isn't local needs `--live`. A run that can't read any picture, or
   can't add any it found, fails. The Instagram pictures count against the same hourly limit as the
   schedules below, so don't run it by hand in the hour before the food trucks cron.
+- **Reviews** (Matt, 2026-12-26): a truck's Google stars and count are on its card, once it has 10
+  reviews (`FEWEST_REVIEWS`), and its popup links to its Google and Facebook reviews. Facebook has no
+  stars, and the share who recommend a truck is nearly always 94 to 100%, so only the number of
+  reviews shows. `scripts/food-trucks/reviews.ts` reads both each Monday in the nightly job on Matt's
+  PC, in a visible Chrome, signed out: 34 trucks a week, those that waited longest, so each gets a
+  turn about every three weeks (Matt, 2026-12-27: reviews don't change much). Google refused after
+  about 130 pages in 4 minutes, so it goes one page at a time with a pause, and a site's first
+  refusal ends its run. Don't work around a refusal, and never give it an account. Scores not re-read
+  for 60 days are hidden. A new `googleCid` goes first in the next run; a truck with only a Facebook
+  page needs one run by hand with `--only <key>`, since pages without a score aren't tried again.
+  In `trucks.json`,
+  `googleCid` is the truck's own Google listing, matched by hand (never its restaurant's), and
+  `facebookShared` marks a page that is another business's too, whose reviews are left out. Yelp
+  refuses plain requests and checks browsers, so it is left out. If a truck or a site asks for its
+  scores to come down, remove its `googleCid` or set `facebookShared`.
 - **Small text under a truck stays on one line** (Matt, 2026-12-21): `rare`, `note` and `serves` have
   length limits, checked in `lib/food-trucks/directory.test.ts`.
 - **Not read**: Highland Brewing answers 403 and fails every run, so its stops come only from trucks that
@@ -1361,6 +1383,7 @@ When an event that's over has a later date (`sameEventKey`: same title, venue an
 | `npm run test:bountifulcities` | Test Bountiful Cities calendar scraper         |
 | `npm run test:venues`          | Test the venue calendars (`-- <key>`)          |
 | `npm run food-trucks:refresh`  | Read the food truck calendars (`-- --dry-run`) |
+| `npm run food-trucks:reviews`  | Read trucks' review scores (`-- --dry-run`)    |
 | `npm run db:check`             | Check database connection                      |
 | `npm run db:count`             | Count events by source                         |
 | `npm run db:tags`              | Check tag statistics                           |

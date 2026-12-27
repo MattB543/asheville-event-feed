@@ -3,6 +3,7 @@ import { gte, max } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { foodTruckStops } from '@/lib/db/schema';
 import { getLiveLogos } from '@/lib/db/queries/foodTruckLogos';
+import { currentReviews, getStoredReviews } from '@/lib/db/queries/foodTruckReviews';
 import { FOOD_TRUCK_PLACES, FOOD_TRUCKS } from '@/lib/food-trucks/directory';
 import { addDays } from '@/lib/food-trucks/hours';
 import { stopKey } from '@/lib/food-trucks/refresh';
@@ -61,12 +62,16 @@ export function invalidateFoodTrucksCache(): void {
 export async function getFoodTrucksData(): Promise<FoodTrucksData> {
   const today = getTodayStringEastern();
   // Yesterday's too: one that runs past midnight is still on in the small hours
-  const [{ rows, updatedAt }, logos] = await Promise.all([
+  const [{ rows, updatedAt }, logos, reviews] = await Promise.all([
     getStoredStops(addDays(today, -1)),
     // The page still works without logos: each truck shows its food's picture
     getLiveLogos().catch((error: unknown) => {
       console.error('[Food trucks] Failed to load the logos:', error);
       return {};
+    }),
+    getStoredReviews().catch((error: unknown) => {
+      console.error('[Food trucks] Failed to load the reviews:', error);
+      return [];
     }),
   ]);
   const stops = mergeStops(rows, {
@@ -82,6 +87,7 @@ export async function getFoodTrucksData(): Promise<FoodTrucksData> {
     ),
     updatedAt,
     logos,
+    reviews: currentReviews(reviews, FOOD_TRUCKS, new Date()),
   };
 }
 

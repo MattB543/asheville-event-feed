@@ -57,7 +57,8 @@
         }
       ]
     },
-    "note": "Closes early if they sell out."
+    "note": "Closes early if they sell out.",
+    "googleCid": "17172273481317543195"
   },
   {
     "key": "adventure-dad-tacos",
@@ -95,7 +96,8 @@
       "sourceUrl": "https://ahaaraindiankitchen.com",
       "checkedOn": "2026-12-20"
     },
-    "note": "Check Instagram or Facebook for hours."
+    "note": "Check Instagram or Facebook for hours.",
+    "googleCid": "17489715785539647724"
   },
   {
     "key": "amazing-grace-bbq",
@@ -109,7 +111,8 @@
     "facebookUrl": "https://www.facebook.com/profile.php?id=100057568624946",
     "orderUrl": null,
     "usualSpot": null,
-    "note": "Fletcher area. Check Facebook for stops."
+    "note": "Fletcher area. Check Facebook for stops.",
+    "googleCid": "17863595879325832525"
   },
   {
     "key": "appalachian-smoke-bbq",
@@ -137,7 +140,8 @@
     "facebookUrl": "https://www.facebook.com/profile.php?id=61588959664596",
     "orderUrl": null,
     "usualSpot": null,
-    "note": "Check Facebook to see if they're open."
+    "note": "Check Facebook to see if they're open.",
+    "googleCid": "15812124893392770940"
   },
   {
     "key": "basecamp-grub",
@@ -152,7 +156,8 @@
     "orderUrl": null,
     "usualSpot": null,
     "rare": "Based in Hendersonville",
-    "note": null
+    "note": null,
+    "googleCid": "15540139784872437403"
   },
   {
     "key": "beefie-boys",
@@ -166,7 +171,8 @@
     "facebookUrl": null,
     "orderUrl": null,
     "usualSpot": null,
-    "note": null
+    "note": null,
+    "googleCid": "3315889264498841969"
   },
   {
     "key": "bens-backdraft-barbecue",
@@ -182,7 +188,8 @@
     "phone": "828-400-6334",
     "usualSpot": null,
     "rare": "Visits from Waynesville",
-    "note": "The truck may carry less than this menu."
+    "note": "The truck may carry less than this menu.",
+    "facebookShared": true
   },
   {
     "key": "bennys-bd-pizza",
@@ -238,7 +245,8 @@
     "facebookUrl": "https://www.facebook.com/profile.php?id=100057690870436",
     "orderUrl": null,
     "usualSpot": null,
-    "note": "Posts the day's spot on Facebook."
+    "note": "Posts the day's spot on Facebook.",
+    "googleCid": "4252230394367009602"
   },
   {
     "key": "blue-collar-diner",
@@ -252,7 +260,8 @@
     "facebookUrl": "https://www.facebook.com/bluecollardiner/",
     "orderUrl": null,
     "usualSpot": null,
-    "note": null
+    "note": null,
+    "googleCid": "11175343457901489901"
   },
   {
     "key": "bluebird-bubble-tea",
@@ -266,7 +275,8 @@
     "facebookUrl": "https://www.facebook.com/profile.php?id=100055726537674",
     "orderUrl": null,
     "usualSpot": null,
-    "note": "Mostly farmers markets, so quiet in winter."
+    "note": "Mostly farmers markets, so quiet in winter.",
+    "googleCid": "14201741532762905781"
   },
   {
     "key": "brics-original-dip-and-roll",
@@ -281,7 +291,8 @@
     "orderUrl": null,
     "usualSpot": null,
     "note": null,
-    "rare": "Here a few times a month"
+    "rare": "Here a few times a month",
+    "googleCid": "5326445986885029710"
   },
   {
     "key": "btm",
@@ -304,7 +315,8 @@
       "sourceUrl": "https://www.facebook.com/BTMfoodtruck",
       "checkedOn": "2026-12-20"
     },
-    "note": "Not there? Check Facebook."
+    "note": "Not there? Check Facebook.",
+    "googleCid": "15546443415672541661"
   },
   {
     "key": "bullhded-peanut-co",
@@ -368,7 +380,8 @@
       "sourceUrl": "https://wedgebrewing.com/",
       "checkedOn": "2026-12-20"
     },
-    "note": "Run by the Taco Billy people."
+    "note": "Run by the Taco Billy people.",
+    "googleCid": "5324704720803546336"
   },
   {
     "key": "burriton",
@@ -454,7 +467,8 @@
     "orderUrl": null,
     "usualSpot": null,
     "rare": "Based in Hendersonville",
-    "note": "Posts each week's stops on Facebook."
+    "note": "Posts each week's stops on Facebook.",
+    "googleCid": "4008280378646432218"
   },
   {
     "key": "carolina-fusion-q",
@@ -468,7 +482,8 @@
     "facebookUrl": "https://www.facebook.com/profile.php?id=61559850504514",
     "orderUrl": null,
     "usualSpot": null,
-    "note": "Mostly catering."
+    "note": "Mostly catering.",
+    "googleCid": "14405201774757210616"
   },
   {
     "key": "cassia",
@@ -507,7 +522,8 @@
       "sourceUrl": "https://www.cassia-avl.com/",
       "checkedOn": "2026-12-20"
     },
-    "note": "The menu changes every few weeks."
+    "note": "The menu changes every few weeks.",
+    "googleCid": "3307870664903010016"
   },
   {
     "key": "cecilias-kitchen",
@@ -522,7 +538,8 @@
     "orderUrl": null,
     "phone": "888-434-7810",
     "usualSpot": null,
-    "note": "Also a restaurant at 870 Merrimon Ave."
+    "note": "Also a restaurant at 870 Merrimon Ave.",
+    "facebookShared": true
   },
   {
     "key": "charley-kings-jamaican-cuisine",
@@ -537,7 +554,8 @@
     "orderUrl": null,
     "usualSpot": null,
     "note": null,
-    "rare": "Here about twice a month"
+    "rare": "Here about twice a month",
+    "googleCid": "11405620084001458430"
   },
   {
     "key": "che-fai",
@@ -560,7 +578,8 @@
       "sourceUrl": "https://chefaiblackmountain.com/",
       "checkedOn": "2026-12-20"
     },
-    "note": "Orange trailer. Thursday to Monday from 4."
+    "note": "Orange trailer. Thursday to Monday from 4.",
+    "googleCid": "3183581069743258108"
   },
   {
     "key": "chubwagon",
@@ -634,7 +653,8 @@
     "orderUrl": null,
     "phone": "828-280-7957",
     "usualSpot": null,
-    "note": "The bus says \"Soul on the Road\"."
+    "note": "The bus says \"Soul on the Road\".",
+    "googleCid": "15890248866005307485"
   },
   {
     "key": "cream-works",
@@ -662,7 +682,8 @@
     "facebookUrl": null,
     "orderUrl": null,
     "usualSpot": null,
-    "note": null
+    "note": null,
+    "googleCid": "9419170615906922577"
   },
   {
     "key": "curry-on-cart",
@@ -682,7 +703,8 @@
     "orderUrl": null,
     "phone": "828-393-5501",
     "usualSpot": null,
-    "note": "From Indian Aroma in Hendersonville."
+    "note": "From Indian Aroma in Hendersonville.",
+    "googleCid": "8907589565125716818"
   },
   {
     "key": "curry273",
@@ -725,7 +747,8 @@
     "facebookUrl": null,
     "orderUrl": null,
     "usualSpot": null,
-    "note": "Veteran-owned, from Swannanoa."
+    "note": "Veteran-owned, from Swannanoa.",
+    "googleCid": "9044180459835052421"
   },
   {
     "key": "delish-venezuelan",
@@ -740,7 +763,8 @@
     "orderUrl": null,
     "phone": "828-747-7717",
     "usualSpot": null,
-    "note": "Also a shop at 3871 Sweeten Creek Rd."
+    "note": "Also a shop at 3871 Sweeten Creek Rd.",
+    "googleCid": "9138191260236580893"
   },
   {
     "key": "dinas-tacos",
@@ -795,7 +819,8 @@
       "sourceUrl": "https://www.dinastacosfoodtruck.com",
       "checkedOn": "2026-12-20"
     },
-    "note": null
+    "note": null,
+    "googleCid": "646330832166962356"
   },
   {
     "key": "dirty-gerties-taco-stand",
@@ -824,7 +849,8 @@
     "facebookUrl": "https://www.facebook.com/dreadlifekitchen",
     "orderUrl": null,
     "usualSpot": null,
-    "note": "Hendersonville area. Check Facebook."
+    "note": "Hendersonville area. Check Facebook.",
+    "facebookShared": true
   },
   {
     "key": "el-bodegon-street-food",
@@ -838,7 +864,8 @@
     "facebookUrl": "https://www.facebook.com/elbodegonstreetfood/",
     "orderUrl": null,
     "usualSpot": null,
-    "note": null
+    "note": null,
+    "googleCid": "9678232586589073385"
   },
   {
     "key": "el-querubin",
@@ -907,7 +934,8 @@
       "sourceUrl": "https://eltapatiolataquerianc.com/",
       "checkedOn": "2026-12-20"
     },
-    "note": null
+    "note": null,
+    "googleCid": "14437176368963139500"
   },
   {
     "key": "faithful-flames-bbq",
@@ -950,7 +978,8 @@
     "facebookUrl": "https://www.facebook.com/frioswnc",
     "orderUrl": null,
     "usualSpot": null,
-    "note": "Mostly does events and private parties."
+    "note": "Mostly does events and private parties.",
+    "googleCid": "11739342496741037151"
   },
   {
     "key": "gabys-food-truck",
@@ -999,7 +1028,8 @@
       "sourceUrl": "https://www.restaurantji.com/nc/waynesville/gaby-s-food-truck-/",
       "checkedOn": "2026-12-20"
     },
-    "note": null
+    "note": null,
+    "googleCid": "12553547539345289901"
   },
   {
     "key": "garage-bbq",
@@ -1029,7 +1059,8 @@
     "orderUrl": null,
     "phone": "828-668-6024",
     "usualSpot": null,
-    "note": "Mostly weekday mornings at workplaces."
+    "note": "Mostly weekday mornings at workplaces.",
+    "facebookShared": true
   },
   {
     "key": "grassroots-pizza",
@@ -1073,7 +1104,8 @@
     "facebookUrl": null,
     "orderUrl": null,
     "usualSpot": null,
-    "note": null
+    "note": null,
+    "googleCid": "1432726088231324849"
   },
   {
     "key": "habibi-village",
@@ -1087,7 +1119,8 @@
     "facebookUrl": null,
     "orderUrl": null,
     "usualSpot": null,
-    "note": null
+    "note": null,
+    "googleCid": "2612790248927965796"
   },
   {
     "key": "haus-heidelberg",
@@ -1117,7 +1150,8 @@
       "y": 0.255,
       "w": 0.392,
       "h": 0.731
-    }
+    },
+    "facebookShared": true
   },
   {
     "key": "heidi-ho-on-the-go",
@@ -1162,7 +1196,8 @@
         }
       ]
     },
-    "note": "Only when snow tubing is open."
+    "note": "Only when snow tubing is open.",
+    "facebookShared": true
   },
   {
     "key": "hit-the-pit-bbq",
@@ -1177,7 +1212,8 @@
     "orderUrl": null,
     "phone": "828-481-9729",
     "usualSpot": null,
-    "note": "Mostly catering. Based in Clyde."
+    "note": "Mostly catering. Based in Clyde.",
+    "googleCid": "2080997027359079697"
   },
   {
     "key": "holy-cow",
@@ -1243,7 +1279,8 @@
       "sourceUrl": "https://www.villagefoodtruckpark.com/",
       "checkedOn": "2026-12-20"
     },
-    "note": "Trucks here change daily. Check Instagram."
+    "note": "Trucks here change daily. Check Instagram.",
+    "googleCid": "10694938632221045418"
   },
   {
     "key": "jamaican-fireside-food",
@@ -1291,7 +1328,8 @@
       "sourceUrl": "https://www.instagram.com/jdfastfoodcol/",
       "checkedOn": "2026-11-05"
     },
-    "note": null
+    "note": null,
+    "googleCid": "16624357593107592180"
   },
   {
     "key": "joses-taco-truck",
@@ -1351,7 +1389,8 @@
       "sourceUrl": "https://www.josestacotrucks.com/",
       "checkedOn": "2026-12-20"
     },
-    "note": "One of its three trucks."
+    "note": "One of its three trucks.",
+    "googleCid": "2728074169215761420"
   },
   {
     "key": "kennys-pizza",
@@ -1395,7 +1434,8 @@
       "sourceUrl": "https://www.instagram.com/kennyspizza_avl/",
       "checkedOn": "2026-11-05"
     },
-    "note": null
+    "note": null,
+    "googleCid": "11956279307760191606"
   },
   {
     "key": "kidanes-falafel-and-frites",
@@ -1458,7 +1498,8 @@
     "facebookUrl": "https://www.facebook.com/profile.php?id=61583948821778",
     "orderUrl": null,
     "usualSpot": null,
-    "note": "In Etowah. Check Facebook for days."
+    "note": "In Etowah. Check Facebook for days.",
+    "googleCid": "8540854000578586454"
   },
   {
     "key": "la-michoacana",
@@ -1517,7 +1558,8 @@
       "sourceUrl": "https://lamichoacanarestaurantnc.com/",
       "checkedOn": "2026-12-20"
     },
-    "note": "Has covered picnic tables."
+    "note": "Has covered picnic tables.",
+    "googleCid": "2335520250750940770"
   },
   {
     "key": "lady-liberty-pizza",
@@ -1531,7 +1573,8 @@
     "facebookUrl": null,
     "orderUrl": null,
     "usualSpot": null,
-    "note": "Moves around. Check Instagram first."
+    "note": "Moves around. Check Instagram first.",
+    "googleCid": "1413827705561931317"
   },
   {
     "key": "lauritas-kitchen",
@@ -1584,7 +1627,8 @@
       "sourceUrl": "https://www.instagram.com/lauritaskitchenmexicanfood/",
       "checkedOn": "2026-11-05"
     },
-    "note": null
+    "note": null,
+    "googleCid": "13311635874385634002"
   },
   {
     "key": "le-bon-cafe",
@@ -1643,7 +1687,8 @@
       "sourceUrl": "https://streetfoodfinder.com/leboncafeasheville",
       "checkedOn": "2026-11-05"
     },
-    "note": null
+    "note": null,
+    "googleCid": "1125980289954745907"
   },
   {
     "key": "lets-cook",
@@ -1717,7 +1762,8 @@
       "sourceUrl": "https://www.restaurantji.com/nc/hendersonville/los-3-jalapenos-taqueria-llc-/",
       "checkedOn": "2026-12-20"
     },
-    "note": "Listings disagree on hours. Check Facebook."
+    "note": "Listings disagree on hours. Check Facebook.",
+    "googleCid": "5991396061147971923"
   },
   {
     "key": "mac-and-cheese-hound",
@@ -1731,7 +1777,8 @@
     "facebookUrl": null,
     "orderUrl": null,
     "usualSpot": null,
-    "note": null
+    "note": null,
+    "googleCid": "4775933364560133103"
   },
   {
     "key": "macs-burgers-and-cheesesteaks",
@@ -1786,7 +1833,9 @@
       "sourceUrl": "https://www.macsblackmountain.com",
       "checkedOn": "2026-12-20"
     },
-    "note": "Also a restaurant at 104 West St."
+    "note": "Also a restaurant at 104 West St.",
+    "googleCid": "16076162506791867894",
+    "facebookShared": true
   },
   {
     "key": "madrona",
@@ -1801,7 +1850,8 @@
     "orderUrl": null,
     "phone": "831-334-4983",
     "usualSpot": null,
-    "note": null
+    "note": null,
+    "googleCid": "7829237451249341307"
   },
   {
     "key": "magik-eye-pizza-pie",
@@ -1815,7 +1865,8 @@
     "facebookUrl": "https://www.facebook.com/61578060803229",
     "orderUrl": null,
     "usualSpot": null,
-    "note": "No posts since July, so check first."
+    "note": "No posts since July, so check first.",
+    "googleCid": "3148197298215712950"
   },
   {
     "key": "maiz-y-amor",
@@ -1829,7 +1880,8 @@
     "facebookUrl": null,
     "orderUrl": null,
     "usualSpot": null,
-    "note": null
+    "note": null,
+    "googleCid": "17956917447485526778"
   },
   {
     "key": "master-bbq",
@@ -1894,7 +1946,8 @@
         }
       ]
     },
-    "note": "Open noon to 8 on December 24."
+    "note": "Open noon to 8 on December 24.",
+    "googleCid": "7130105026183985126"
   },
   {
     "key": "master-bbq-rad-brewing",
@@ -1950,7 +2003,8 @@
         }
       ]
     },
-    "note": "Master BBQ's second truck."
+    "note": "Master BBQ's second truck.",
+    "googleCid": "16130367274652984835"
   },
   {
     "key": "mean-mandys",
@@ -1964,7 +2018,8 @@
     "facebookUrl": "https://www.facebook.com/meanmandystruck",
     "orderUrl": null,
     "usualSpot": null,
-    "note": "No stops since mid-November."
+    "note": "No stops since mid-November.",
+    "googleCid": "5138853844535489935"
   },
   {
     "key": "mehfil",
@@ -1984,7 +2039,8 @@
     "facebookUrl": "https://www.facebook.com/100484595956851",
     "orderUrl": null,
     "usualSpot": null,
-    "note": "Now goes by Little Mow."
+    "note": "Now goes by Little Mow.",
+    "facebookShared": true
   },
   {
     "key": "melt-your-heart",
@@ -1998,7 +2054,8 @@
     "facebookUrl": "https://www.facebook.com/people/Melt-Your-Heart/100063521291818/",
     "orderUrl": null,
     "usualSpot": null,
-    "note": "May be off for winter. Check Instagram."
+    "note": "May be off for winter. Check Instagram.",
+    "googleCid": "3859749088371793332"
   },
   {
     "key": "mi-sazon",
@@ -2056,7 +2113,8 @@
       "sourceUrl": "https://www.hotspringsnc.org/business-directory/mitchs-pit-bbq/",
       "checkedOn": "2026-12-20"
     },
-    "note": null
+    "note": null,
+    "googleCid": "2402293094246394554"
   },
   {
     "key": "molka-gt",
@@ -2116,7 +2174,8 @@
       "sourceUrl": "https://molkagtkitchen.net/",
       "checkedOn": "2026-12-20"
     },
-    "note": null
+    "note": null,
+    "googleCid": "10066445283995594693"
   },
   {
     "key": "mountain-man-bbq",
@@ -2145,7 +2204,8 @@
     "facebookUrl": "https://www.facebook.com/MountainViewBBQ/",
     "orderUrl": null,
     "usualSpot": null,
-    "note": "Also has a restaurant in Columbus, NC."
+    "note": "Also has a restaurant in Columbus, NC.",
+    "facebookShared": true
   },
   {
     "key": "munchys",
@@ -2174,7 +2234,8 @@
     "orderUrl": null,
     "usualSpot": null,
     "rare": "Often in Hendersonville",
-    "note": null
+    "note": null,
+    "googleCid": "18378164214351132118"
   },
   {
     "key": "new-moon-donuts",
@@ -2218,7 +2279,8 @@
       "sourceUrl": "https://newmoondonuts.com/pages/contact",
       "checkedOn": "2026-12-20"
     },
-    "note": "Closes early when the donuts sell out."
+    "note": "Closes early when the donuts sell out.",
+    "googleCid": "4510345678837966762"
   },
   {
     "key": "night-dogs",
@@ -2252,7 +2314,8 @@
       "sourceUrl": "https://www.instagram.com/avlnightdogs/",
       "checkedOn": "2026-12-20"
     },
-    "note": "Some nights it stays open until 3am."
+    "note": "Some nights it stays open until 3am.",
+    "googleCid": "9562445340742356860"
   },
   {
     "key": "norahs",
@@ -2280,7 +2343,8 @@
     "facebookUrl": "https://www.facebook.com/people/North-Meats-South-LLC/100091402010527/",
     "orderUrl": null,
     "usualSpot": null,
-    "note": null
+    "note": null,
+    "googleCid": "8840954290357760762"
   },
   {
     "key": "olde-london-road",
@@ -2303,7 +2367,8 @@
       "sourceUrl": "https://olrpub.com",
       "checkedOn": "2026-12-20"
     },
-    "note": "The pub's own truck."
+    "note": "The pub's own truck.",
+    "facebookShared": true
   },
   {
     "key": "papas-express",
@@ -2318,7 +2383,8 @@
     "orderUrl": null,
     "phone": "828-450-8023",
     "usualSpot": null,
-    "note": null
+    "note": null,
+    "googleCid": "4302967210808456906"
   },
   {
     "key": "paperhouse-pizza",
@@ -2397,7 +2463,8 @@
         }
       ]
     },
-    "note": "Closed January through April."
+    "note": "Closed January through April.",
+    "googleCid": "13860985688172496895"
   },
   {
     "key": "poppy-joes-kitchen",
@@ -2425,7 +2492,8 @@
     "facebookUrl": "https://www.facebook.com/profile.php?id=61593781874820",
     "orderUrl": null,
     "usualSpot": null,
-    "note": "From Hendersonville. Check Facebook."
+    "note": "From Hendersonville. Check Facebook.",
+    "googleCid": "7148947927331032505"
   },
   {
     "key": "roam-coffee",
@@ -2439,7 +2507,8 @@
     "facebookUrl": "https://www.facebook.com/p/Roam-Coffee-61578690867491/",
     "orderUrl": null,
     "usualSpot": null,
-    "note": "Mostly markets. No dates since October."
+    "note": "Mostly markets. No dates since October.",
+    "googleCid": "6991989648770399051"
   },
   {
     "key": "rositas",
@@ -2468,7 +2537,8 @@
     "orderUrl": null,
     "phone": "828-329-8281",
     "usualSpot": null,
-    "note": null
+    "note": null,
+    "googleCid": "894427745734697660"
   },
   {
     "key": "silly-willies-hot-dogs",
@@ -2482,7 +2552,8 @@
     "facebookUrl": "https://www.facebook.com/p/Silly-Willies-Hotdogs-61576194659303/",
     "orderUrl": null,
     "usualSpot": null,
-    "note": null
+    "note": null,
+    "googleCid": "17418280669831334757"
   },
   {
     "key": "sissys",
@@ -2542,7 +2613,8 @@
       "sourceUrl": "https://jandmfarmsnc.com/sissys-food-truck",
       "checkedOn": "2026-12-20"
     },
-    "note": "Call 828-685-3311 to order to go."
+    "note": "Call 828-685-3311 to order to go.",
+    "facebookShared": true
   },
   {
     "key": "smasheville",
@@ -2571,7 +2643,8 @@
     "orderUrl": "https://cash.app/$smokeesavl/l/CALL_CAESDUxURVFWS04yVlBLSDI/pickup",
     "phone": "828-484-9396",
     "usualSpot": null,
-    "note": "Tuesdays and Thursdays 4 to 8 at Wagbar."
+    "note": "Tuesdays and Thursdays 4 to 8 at Wagbar.",
+    "googleCid": "13047425675430334019"
   },
   {
     "key": "smoothie-girl",
@@ -2585,7 +2658,8 @@
     "facebookUrl": "https://www.facebook.com/p/Smoothie-Girl-61578229370594/",
     "orderUrl": null,
     "usualSpot": null,
-    "note": "No posts since September."
+    "note": "No posts since September.",
+    "googleCid": "1257909524811788263"
   },
   {
     "key": "souly-flavor",
@@ -2613,7 +2687,8 @@
     "facebookUrl": "https://www.facebook.com/southernhawgbbq/",
     "orderUrl": null,
     "usualSpot": null,
-    "note": "Posts where it will be on Facebook."
+    "note": "Posts where it will be on Facebook.",
+    "googleCid": "11744610233194888435"
   },
   {
     "key": "strictly-wings-south",
@@ -2642,7 +2717,8 @@
     "orderUrl": null,
     "usualSpot": null,
     "rare": "Often in Hendersonville",
-    "note": null
+    "note": null,
+    "googleCid": "14891126302864655264"
   },
   {
     "key": "sweet-and-salty-time",
@@ -2670,7 +2746,8 @@
     "facebookUrl": "https://www.facebook.com/61574160515735/",
     "orderUrl": null,
     "usualSpot": null,
-    "note": "Opening soon. Private events only for now."
+    "note": "Opening soon. Private events only for now.",
+    "googleCid": "7315801447355962253"
   },
   {
     "key": "sweet-southern-funk",
@@ -2745,7 +2822,8 @@
       "sourceUrl": "https://www.sweetsouthernfunk.com/opening-hours",
       "checkedOn": "2026-12-20"
     },
-    "note": "Closes from 3 to 4 between lunch and dinner."
+    "note": "Closes from 3 to 4 between lunch and dinner.",
+    "googleCid": "2445150998515092066"
   },
   {
     "key": "taco-bus-cruz-linares",
@@ -2768,7 +2846,8 @@
       "sourceUrl": "https://www.facebook.com/tacobusCL",
       "checkedOn": "2026-12-20"
     },
-    "note": "Posts the day's hours on Facebook."
+    "note": "Posts the day's hours on Facebook.",
+    "googleCid": "5736898947013656931"
   },
   {
     "key": "taco-n-madre",
@@ -2822,7 +2901,8 @@
       "sourceUrl": "https://www.restaurantji.com/nc/arden/taco-n-madre-/",
       "checkedOn": "2026-12-20"
     },
-    "note": null
+    "note": null,
+    "googleCid": "527960321993123547"
   },
   {
     "key": "taqueria-agus",
@@ -2845,7 +2925,8 @@
       "sourceUrl": "https://startpage.mapquest.com/us/north-carolina/taqueria-agus-646040668",
       "checkedOn": "2026-12-20"
     },
-    "note": "Check Facebook for hours."
+    "note": "Check Facebook for hours.",
+    "googleCid": "15910190722629841788"
   },
   {
     "key": "taqueria-del-sol",
@@ -2904,7 +2985,8 @@
       "sourceUrl": "https://www.restaurantji.com/nc/asheville/taqueria-del-sol-/",
       "checkedOn": "2026-12-20"
     },
-    "note": null
+    "note": null,
+    "googleCid": "17539825521875858346"
   },
   {
     "key": "taqueria-lupita",
@@ -2927,7 +3009,8 @@
       "sourceUrl": "https://www.facebook.com/people/Taquer%C3%ADa-Lupita/61564131836504/",
       "checkedOn": "2026-12-20"
     },
-    "note": "Also Mondays at Whistle Hop Brewing."
+    "note": "Also Mondays at Whistle Hop Brewing.",
+    "googleCid": "2297964863382160516"
   },
   {
     "key": "taqueria-puebla",
@@ -2976,7 +3059,8 @@
       "sourceUrl": "https://www.restaurantji.com/nc/asheville/taqueria-puebla-/",
       "checkedOn": "2026-12-20"
     },
-    "note": null
+    "note": null,
+    "googleCid": "4865885580484505466"
   },
   {
     "key": "taste-of-pea-ridge",
@@ -3007,7 +3091,8 @@
     "phone": "828-319-5473",
     "usualSpot": null,
     "rare": "Often in Waynesville",
-    "note": null
+    "note": null,
+    "googleCid": "11970318475814014890"
   },
   {
     "key": "the-blue-cardinal",
@@ -3021,7 +3106,8 @@
     "facebookUrl": null,
     "orderUrl": null,
     "usualSpot": null,
-    "note": null
+    "note": null,
+    "googleCid": "3046371650864890752"
   },
   {
     "key": "the-chuckwagon",
@@ -3044,7 +3130,8 @@
       "sourceUrl": "https://www.facebook.com/people/The-Chuckwagon/100083019052467/",
       "checkedOn": "2026-12-20"
     },
-    "note": "Winter hours may be different."
+    "note": "Winter hours may be different.",
+    "googleCid": "10713865883917876676"
   },
   {
     "key": "the-garden",
@@ -3058,7 +3145,8 @@
     "facebookUrl": null,
     "orderUrl": null,
     "usualSpot": null,
-    "note": "Mostly catering, so public stops are rare."
+    "note": "Mostly catering, so public stops are rare.",
+    "googleCid": "14937337966186464570"
   },
   {
     "key": "the-happy-belly",
@@ -3072,7 +3160,8 @@
     "facebookUrl": null,
     "orderUrl": null,
     "usualSpot": null,
-    "note": null
+    "note": null,
+    "googleCid": "2274916588105789664"
   },
   {
     "key": "the-outpost",
@@ -3102,7 +3191,8 @@
     "orderUrl": null,
     "usualSpot": null,
     "rare": "Often in Hendersonville",
-    "note": null
+    "note": null,
+    "googleCid": "12842266932319528650"
   },
   {
     "key": "the-proper-bun",
@@ -3147,7 +3237,8 @@
     "phone": "828-506-5162",
     "usualSpot": null,
     "rare": "Often in Bryson City",
-    "note": "Also parks in Cherokee."
+    "note": "Also parks in Cherokee.",
+    "googleCid": "2595956674267107663"
   },
   {
     "key": "the-royall-vegan",
@@ -3214,7 +3305,8 @@
       "sourceUrl": "https://www.thesmokinonion.com/s/order",
       "checkedOn": "2026-12-20"
     },
-    "note": "Also a restaurant at 697 Haywood Rd."
+    "note": "Also a restaurant at 697 Haywood Rd.",
+    "googleCid": "10738299829874361379"
   },
   {
     "key": "the-spotted-banana",
@@ -3228,7 +3320,8 @@
     "facebookUrl": "https://www.facebook.com/spottedbanana1/",
     "orderUrl": null,
     "usualSpot": null,
-    "note": "Often at Tanger Outlets."
+    "note": "Often at Tanger Outlets.",
+    "googleCid": "16725137766047162225"
   },
   {
     "key": "tin-can-pizzeria",
@@ -3242,7 +3335,8 @@
     "facebookUrl": null,
     "orderUrl": null,
     "usualSpot": null,
-    "note": "Mostly catering, so public stops are rare."
+    "note": "Mostly catering, so public stops are rare.",
+    "googleCid": "6112177626444623908"
   },
   {
     "key": "toasted-cuban",
@@ -3365,7 +3459,9 @@
       "sourceUrl": "https://www.wellbredbakery.com/reems-creek-food-truck",
       "checkedOn": "2026-12-20"
     },
-    "note": null
+    "note": null,
+    "facebookShared": true,
+    "googleCid": "7102585595966023890"
   },
   {
     "key": "woof-street-bistro",
@@ -3393,6 +3489,7 @@
     "facebookUrl": null,
     "orderUrl": null,
     "usualSpot": null,
-    "note": "Every other Monday at Lookout Brewing."
+    "note": "Every other Monday at Lookout Brewing.",
+    "googleCid": "1317108101406624172"
   }
 ]

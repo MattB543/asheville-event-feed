@@ -6,6 +6,7 @@
     events  scripts/run-local-events.ts        nightly at 00:00 (only the local-only scrapers:
             NC Stage, Parks & Rec, Facebook; Vercel does the rest + AI; Mountain Xpress
             needs a person to click, so it runs by hand through Windscribe: npm run scrape:mountainx),
+            then on Mondays a third of the food trucks' review scores (about 6 min, in a Chrome window),
             then the camps refresh in what's left of the hour (browser-only camp pages,
             the weekly WebTrac catalog: scripts/camps/refresh.ts --webtrac)
 

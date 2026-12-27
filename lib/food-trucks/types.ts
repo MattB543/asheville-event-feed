@@ -70,6 +70,24 @@ export interface FoodTruck {
   note: string | null;
   /** The part of its logo picture to show, as fractions, while the picture comes from `from` */
   logoCrop?: { from: string; x: number; y: number; w: number; h: number };
+  /**
+   * The number of its own Google Maps listing, checked by hand. Never the listing of a restaurant it
+   * belongs to, a place it parks at or another business of the same name.
+   */
+  googleCid?: string;
+  /** Its Facebook page is another business's too (its restaurant, say), so the score there isn't its own */
+  facebookShared?: true;
+}
+
+export type ReviewSite = 'google' | 'facebook';
+
+/** What a site's reviewers say of a truck */
+export interface TruckReviews {
+  /** Stars out of 5 on Google, the % who recommend it on Facebook */
+  score: number;
+  count: number;
+  /** Where to read them */
+  url: string;
 }
 
 /** A truck's approved logo, as the page gets it */
@@ -154,4 +172,6 @@ export interface FoodTrucksData {
   updatedAt: string | null;
   /** Approved logos by truck key; a truck without one shows its food's picture */
   logos: Record<string, TruckLogo>;
+  /** By truck key; a truck with no reviews we know of has no entry */
+  reviews: Record<string, Partial<Record<ReviewSite, TruckReviews>>>;
 }

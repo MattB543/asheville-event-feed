@@ -67,6 +67,10 @@ const JOB_METADATA: Record<CronJobName, { displayName: string; description: stri
     displayName: 'Food Truck Logos',
     description: 'Finds new or changed food truck logos for the admins to approve.',
   },
+  'food-truck-reviews': {
+    displayName: 'Food Truck Reviews',
+    description: "Reads a third of the trucks' Google and Facebook scores each week, on Matt's PC",
+  },
   'email-alerts': {
     displayName: 'Email Alerts',
     description: 'Sends new events to people who signed up for them by email.',

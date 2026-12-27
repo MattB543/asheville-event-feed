@@ -64,5 +64,7 @@ Instagram through Meta's API, added 2026-12-21 when the token got the permission
   their usual spot that day.
 - Below: every active truck, searchable, with cuisine chips, next stop(s) or usual spot, and links
   (menu, website, Instagram, Facebook, order). A truck with neither says to check its social page.
+- Google stars on a card and links to a truck's reviews in its popup (added 2026-12-26; see
+  CLAUDE.md, "Food trucks").
 - Works on a 360px phone first. Dark mode. Server-rendered content for the first view.
 - Plain words. No jargon like "sources", "scraped", "unverified".

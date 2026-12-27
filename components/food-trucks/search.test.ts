@@ -60,7 +60,7 @@ const stops = [
   { ...stop('', '2027-01-12', 'Taproom', 'Marshall'), truckKey: null, truckName: 'Taco Bus' },
   { ...stop('', '2027-01-19', 'Taproom', 'Marshall'), truckKey: null, truckName: 'Taco Bus' },
 ];
-const data = { trucks, stops, updatedAt: null, logos: {} };
+const data = { trucks, stops, updatedAt: null, logos: {}, reviews: {} };
 const byKey = new Map(trucks.map((t) => [t.key, t]));
 // The first stop is over
 const upcoming = daysOut(data, byKey, new Map(), [35.6, -82.55], {

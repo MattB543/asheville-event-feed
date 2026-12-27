@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { CalendarDays, Clock, Info, MapPin, Navigation, X } from 'lucide-react';
 import { currentHours, reopensOn, type EasternNow } from '@/lib/food-trucks/hours';
-import type { TruckLogo } from '@/lib/food-trucks/types';
+import type { FoodTrucksData, TruckLogo } from '@/lib/food-trucks/types';
 import {
   closesIn,
   formatMiles,
@@ -17,6 +17,7 @@ import {
 import { truckPicture } from './food';
 import { directionsUrl, formatDay, formatHours, otherTown, usualPlace, weekHours } from './format';
 import TruckLinks, { hasLinks } from './TruckLinks';
+import TruckReviewLinks from './TruckReviews';
 
 const PILL: Record<VisitState, string> = {
   open: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300',
@@ -37,6 +38,7 @@ export default function TruckSheet({
   card,
   place,
   logos,
+  reviews,
   date,
   now,
   holiday,
@@ -47,6 +49,7 @@ export default function TruckSheet({
   /** The place shown on the card or row that opened it */
   place?: string;
   logos: Record<string, TruckLogo>;
+  reviews: FoodTrucksData['reviews'];
   date: string;
   now: EasternNow;
   holiday: boolean;
@@ -91,7 +94,8 @@ export default function TruckSheet({
     <dialog
       ref={ref}
       aria-labelledby="truck-sheet-title"
-      onClose={onClose}
+      // In development React mounts it twice, and the first one's close arrives once it's open again
+      onClose={() => !ref.current?.open && onClose()}
       // A click on the backdrop lands on the dialog itself
       onClick={(event) => event.target === ref.current && ref.current.close()}
       className="truck-sheet"
@@ -128,6 +132,7 @@ export default function TruckSheet({
           {truck?.serves && (
             <p className="mt-1 text-[15px] text-gray-600 dark:text-gray-400">{truck.serves}</p>
           )}
+          {truck && <TruckReviewLinks name={truck.name} reviews={reviews[truck.key]} />}
           {rare && (
             <p className="mt-1 text-sm font-medium text-amber-800 dark:text-amber-300">{rare}</p>
           )}

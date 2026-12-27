@@ -2,7 +2,7 @@ import { db } from '@/lib/db';
 import { cronJobRuns } from '@/lib/db/schema';
 import { eq, desc, and } from 'drizzle-orm';
 
-/** Every tracked cron job: the last path segment of its /api/cron/ route */
+/** Every tracked job: the last path segment of its /api/cron/ route, if it has one */
 export const CRON_JOB_NAMES = [
   'scrape',
   'ai',
@@ -18,6 +18,7 @@ export const CRON_JOB_NAMES = [
   'camps-refresh',
   'food-trucks',
   'food-truck-logos',
+  'food-truck-reviews',
   'email-alerts',
   'traffic-report',
 ] as const;

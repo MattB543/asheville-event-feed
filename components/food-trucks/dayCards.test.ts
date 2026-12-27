@@ -78,7 +78,7 @@ describe('dayCards', () => {
   const cardsOn = (stops: TruckStop[]) =>
     dayCards(
       planDay(
-        { trucks: [rover], stops, updatedAt: null, logos: {} },
+        { trucks: [rover], stops, updatedAt: null, logos: {}, reviews: {} },
         '2026-12-18',
         at('2026-12-18', '12:00')
       ),
@@ -124,6 +124,7 @@ describe('dayCards', () => {
         stops: [{ ...stop('Far', 35.9), date: '2026-12-25' }],
         updatedAt: null,
         logos: {},
+        reviews: {},
       },
       '2026-12-25',
       at('2026-12-18', '12:00')

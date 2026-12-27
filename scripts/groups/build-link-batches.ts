@@ -11,6 +11,7 @@
  *
  * Run: npx tsx scripts/groups/build-link-batches.ts
  */
+import { publicGroupValue } from './publicData';
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -124,7 +125,7 @@ records.forEach((r, i) => batches[i % batchCount].push(r));
 batches.forEach((b, i) =>
   writeFileSync(
     join(OUT, `batch-${String(i + 1).padStart(2, '0')}.json`),
-    JSON.stringify({ batch: i + 1, records: b }, null, 2)
+    JSON.stringify({ batch: i + 1, records: b }, publicGroupValue, 2)
   )
 );
 

@@ -20,6 +20,7 @@
  *
  * Run: npx tsx scripts/groups/build-candidates.ts
  */
+import { publicGroupValue } from './publicData';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ClassifiedUnit, Evidence } from './merge-results';
@@ -207,7 +208,7 @@ function main() {
 
   writeFileSync(
     join(DIR, 'candidates.json'),
-    JSON.stringify({ generated_at: new Date().toISOString(), candidates }, null, 2)
+    JSON.stringify({ generated_at: new Date().toISOString(), candidates }, publicGroupValue, 2)
   );
 
   const byStatus: Record<string, number> = {};

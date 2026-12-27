@@ -10,6 +10,7 @@
  *
  * Run: npx tsx scripts/groups/merge-results.ts
  */
+import { publicGroupValue } from './publicData';
 import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Unit } from './build-buckets';
@@ -156,11 +157,11 @@ function main() {
   const now = new Date().toISOString();
   writeFileSync(
     join(DIR, 'classified.json'),
-    JSON.stringify({ generated_at: now, units: classified }, null, 2)
+    JSON.stringify({ generated_at: now, units: classified }, publicGroupValue, 2)
   );
   writeFileSync(
     join(DIR, 'grey.json'),
-    JSON.stringify({ generated_at: now, groups: grey }, null, 2)
+    JSON.stringify({ generated_at: now, groups: grey }, publicGroupValue, 2)
   );
 
   const byVerdict: Record<string, number> = {};

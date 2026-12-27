@@ -15,6 +15,7 @@
  *
  * Run:  npx tsx scripts/groups/build-research-batches.ts
  */
+import { publicGroupValue } from './publicData';
 import '../../lib/config/env';
 import postgres from 'postgres';
 import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
@@ -236,14 +237,14 @@ async function main() {
   batches.forEach((b, i) =>
     writeFileSync(
       join(OUT, 'input', `batch-${String(i + 1).padStart(2, '0')}.json`),
-      JSON.stringify({ batch: i + 1, records: b }, null, 2)
+      JSON.stringify({ batch: i + 1, records: b }, publicGroupValue, 2)
     )
   );
   writeFileSync(
     join(OUT, 'index.json'),
     JSON.stringify(
       sortedRecords.map((r) => ({ key: r.key, name: r.name, type: r.type })),
-      null,
+      publicGroupValue,
       2
     )
   );

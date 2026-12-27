@@ -29,6 +29,7 @@
  *
  * Run: npx tsx scripts/groups/build-directory.ts
  */
+import { publicGroupValue } from './publicData';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { GROUP_CATEGORIES, isGroupCategory } from '../../lib/groups/categories';
@@ -425,7 +426,7 @@ function main() {
     count: groups.length,
     groups,
   };
-  writeFileSync(join(DIR, 'directory.json'), JSON.stringify(directory, null, 2) + '\n');
+  writeFileSync(join(DIR, 'directory.json'), JSON.stringify(directory, publicGroupValue, 2) + '\n');
 
   // --- Report.
   const researchRejects = [...research.values()].filter((r) => r.verdict === 'reject').length;

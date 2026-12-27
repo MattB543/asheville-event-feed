@@ -1,3 +1,4 @@
+import { getQuestionOptionLabel, parseMatchingQuestionConfig } from '@/lib/matching/questions';
 import Link from 'next/link';
 import { eq, asc } from 'drizzle-orm';
 import Header from '@/components/Header';
@@ -18,13 +19,14 @@ export default async function ClosedMatching({ program }: { program: MatchingPro
     ? await db
         .select({
           prompt: matchingQuestions.prompt,
+          options: matchingQuestions.configJson,
           text: matchingAnswers.answerText,
           values: matchingAnswers.answerJson,
         })
         .from(matchingAnswers)
         .innerJoin(matchingQuestions, eq(matchingQuestions.id, matchingAnswers.questionId))
         .where(eq(matchingAnswers.profileId, profile.id))
-        .orderBy(asc(matchingQuestions.order))
+        .orderBy(asc(matchingQuestions.section), asc(matchingQuestions.order))
     : [];
   return (
     <>
@@ -44,13 +46,14 @@ export default async function ClosedMatching({ program }: { program: MatchingPro
             <h2 className="font-semibold">Your saved answers</h2>
             {answers.length === 0 && <p>You have no saved answers.</p>}
             <dl className="mb-6">
-              {answers.map(({ prompt, text, values }, index) => (
+              {answers.map(({ prompt, text, values, options }, index) => (
                 <div key={index}>
                   <dt className="mt-4 font-medium">{prompt}</dt>
                   <dd className="whitespace-pre-wrap break-words">
-                    {Array.isArray(values)
-                      ? values.filter((v) => typeof v === 'string').join(', ') || text
-                      : text}
+                    {(Array.isArray(values) && values.length > 0 ? values : [text])
+                      .filter((v): v is string => typeof v === 'string')
+                      .map((v) => getQuestionOptionLabel(parseMatchingQuestionConfig(options), v))
+                      .join(', ')}
                   </dd>
                 </div>
               ))}

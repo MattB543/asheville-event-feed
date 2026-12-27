@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { GET } from './route';
+import { GET, type CronStatusResponse } from './route';
 import { getLatestJobRuns } from '@/lib/cron/jobTracker';
 
 vi.mock('@/lib/cron/jobTracker', async (original) => ({
@@ -21,13 +21,12 @@ it.each(['success', 'failed'] as const)(
       },
     ]);
     const response = await GET();
-    const data = await response.json();
-    expect(data.jobs).toContainEqual(
-      expect.objectContaining({
-        name: 'ai',
-        lastRun: expect.objectContaining({ status, durationMs: 123, result: null }),
-      })
-    );
+    const data = (await response.json()) as CronStatusResponse;
+    expect(data.jobs.find((job) => job.name === 'ai')?.lastRun).toMatchObject({
+      status,
+      durationMs: 123,
+      result: null,
+    });
     expect(JSON.stringify(data)).not.toContain('"private"');
   }
 );

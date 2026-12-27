@@ -192,10 +192,7 @@ export async function GET(request: Request) {
     // Recorded before Slack, so the record doesn't depend on the webhook
     currentStep = 'recording the run';
     const attempted = stats.eventsChecked + stats.eventsSkipped;
-    if (
-      filteredEvents.length &&
-      (attempted === stats.eventsErrored || byOutcome('write_failed').length === attempted)
-    ) {
+    if (filteredEvents.length && attempted === stats.eventsErrored) {
       const message = 'Verification produced no successful checks or writes';
       await failCronJob(runId, new Error(message), { ...resultSummary, outcomes });
       return NextResponse.json({ success: false, error: message }, { status: 500 });

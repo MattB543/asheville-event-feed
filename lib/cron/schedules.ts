@@ -1,5 +1,12 @@
 import { crons } from '../../vercel.json';
 
+// These two weekly schedules were added between Mondays. Reports covering
+// their launch must not count the previous Monday as a missed run.
+const firstScheduledDay: Record<string, string> = {
+  'food-truck-logos': '2026-12-28',
+  'traffic-report': '2026-12-28',
+};
+
 type Run = { job_name: string; started_at: Date };
 
 // Vercel schedules use UTC. Reject unsupported expressions so a new schedule
@@ -23,6 +30,7 @@ export function missedSchedules(runs: Run[], now: Date, days: number, schedules 
     if (dom !== '*' || month !== '*' || rest.length)
       throw new Error('Unsupported schedule: ' + schedule);
     const job = path.split('/').pop()!;
+    const first = Date.parse(firstScheduledDay[job] ?? '1970-01-01');
     const successes = runs.filter((r) => r.job_name === job).map((r) => r.started_at.getTime());
     const weekdays = values(dow, 7);
     const hours = values(h, 24);
@@ -41,7 +49,7 @@ export function missedSchedules(runs: Run[], now: Date, days: number, schedules 
       for (const hour of hours)
         for (const min of minutes) {
           const due = midnight + (hour * 60 + min) * minute;
-          if (due > end) continue;
+          if (due > end || due < first) continue;
           lastDue = Math.max(lastDue, due);
           if (due >= start && !covered(due)) missed.push(due);
         }

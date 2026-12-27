@@ -22,3 +22,14 @@ it('a later manual run cannot fill a previous gap, while a late start gets grace
   expect(check(['00:05', '09:00'])).toHaveLength(1);
   expect(check(['00:05', '06:15'])).toEqual([]);
 });
+
+it('does not report a missed job before its first scheduled run', () => {
+  const check = (now: string) =>
+    missedSchedules([], new Date(now), 14).filter((p) =>
+      /^(traffic-report|food-truck-logos):/.test(p)
+    );
+  expect(check('2026-12-27T22:00Z')).toEqual([]);
+  expect(check('2026-12-28T13:35Z')).toHaveLength(1);
+  expect(check('2026-12-28T14:35Z').every((p) => p.includes('1 missing'))).toBe(true);
+  expect(check('2026-12-28T14:35Z')).toHaveLength(2);
+});

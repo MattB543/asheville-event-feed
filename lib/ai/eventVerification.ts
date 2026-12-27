@@ -722,7 +722,7 @@ async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | unde
 export interface VerificationRunStats {
   /** Events whose page was judged (by the AI, or as missing from its status) */
   eventsChecked: number;
-  /** Provider or fetch errors, including timeouts. */
+  /** Events with a provider, fetch or write error, counted once. */
   eventsErrored: number;
   /** Events whose page couldn't be fetched */
   eventsSkipped: number;
@@ -764,7 +764,8 @@ export async function runVerification(
   const missingBySource = new Map<string, number>();
   const deadCandidates: Array<{ event: EventForVerification; result: VerificationResult }> = [];
 
-  const record = (outcome: VerificationOutcome) => {
+  const record = (outcome: VerificationOutcome, checkFailed = false) => {
+    if (checkFailed || outcome.outcome === 'write_failed') stats.eventsErrored++;
     onOutcome(outcome);
     if (outcome.outcome !== 'kept') {
       const changed = outcome.changes
@@ -828,8 +829,7 @@ export async function runVerification(
     } else {
       stats.eventsChecked++;
     }
-    if (result.error) stats.eventsErrored++;
-    else {
+    if (!result.error) {
       judgedBySource.set(event.source, (judgedBySource.get(event.source) ?? 0) + 1);
       if (result.action === 'missing') {
         missingBySource.set(event.source, (missingBySource.get(event.source) ?? 0) + 1);
@@ -842,7 +842,7 @@ export async function runVerification(
     if (!result.error && result.action === 'missing' && isUnlisted(event, now)) {
       deadCandidates.push({ event, result });
     } else {
-      record(await applyVerification(event, result, now));
+      record(await applyVerification(event, result, now), !!result.error);
     }
   }
 

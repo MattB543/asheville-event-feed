@@ -73,6 +73,11 @@ export async function upsertScrapedEvent(event: ScrapedEvent): Promise<{ inserte
       setWhere: venueOwned ? undefined : sql`${events.source} <> 'VENUE_CALENDAR'`,
       set: {
         ...(venueOwned && { source: event.source, sourceId: event.sourceId }),
+        // Record the stable ID on the first refresh of a legacy calendar URL.
+        ...(((event.source === 'UDHARMA' && event.sourceId.startsWith('udharma-gc-')) ||
+          (event.source === 'ASHEVILLE_ON_BIKES' && event.sourceId.startsWith('aob-ical-'))) && {
+          sourceId: sql`CASE WHEN ${events.source}=${event.source} THEN ${event.sourceId} ELSE ${events.sourceId} END`,
+        }),
         title: unlessEdited('title', events.title, sql`${event.title}::text`),
         // Keep the longer description — the verify cron fills thin
         // descriptions, so a raw re-scrape must not overwrite that with

@@ -16,19 +16,20 @@ export async function GET(request: Request) {
   if (!verifyAuthToken(request.headers.get('authorization'), env.CRON_SECRET)) {
     return new NextResponse('Unauthorized', { status: 401 });
   }
-  if (!isOpenRouterEnabled()) {
-    return NextResponse.json({
-      success: true,
-      skipped: true,
-      reason: 'OpenRouter API not configured',
-    });
-  }
-
   let runId: string | null = null;
   try {
     runId = await startCronJob('top30-rank');
   } catch (trackerErr) {
     console.error('[Top30Rank] Failed to start cron job tracker:', trackerErr);
+  }
+  if (!isOpenRouterEnabled()) {
+    const skipped = {
+      success: true,
+      skipped: true,
+      reason: 'OpenRouter API not configured',
+    };
+    await completeCronJob(runId, skipped);
+    return NextResponse.json(skipped);
   }
 
   const result: Record<string, unknown> = {};

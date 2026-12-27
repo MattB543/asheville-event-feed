@@ -75,6 +75,9 @@ describe('saving a scraped event', () => {
       expect(current.url).toBe(url);
       expect(await upsertScrapedEvent(current)).toEqual({ inserted: false });
       expect((await db.select().from(events)).map((e) => e.startDate)).toEqual([current.startDate]);
+      const timed = { ...current, url: URL + '#changed', timeUnknown: false };
+      await restoreCalendarUrls([timed]);
+      expect(timed.url).toBe(url);
     }
   );
 

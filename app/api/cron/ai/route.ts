@@ -44,7 +44,7 @@ import { CAMPS_SOURCE } from '@/lib/utils/eventFilterMatch';
 
 export const maxDuration = 800; // 13+ minutes (requires Fluid Compute)
 
-// Backoff schedule for events whose tag/summary generation failed. Transient
+// Backoff schedule for events whose tag/summary generation or scoring failed. Transient
 // failures (rate limits, timeouts) come back quickly; content/validation
 // failures are capped at a long wait rather than excluded forever, so an
 // outage or misconfiguration can't permanently strand valid events.
@@ -421,6 +421,7 @@ export async function GET(request: Request) {
         price: events.price,
         recurringType: events.recurringType,
         score: events.score,
+        aiAttempts: events.aiAttempts,
         scoreRarity: events.scoreRarity,
         scoreUnique: events.scoreUnique,
         scoreMagnitude: events.scoreMagnitude,
@@ -444,9 +445,13 @@ export async function GET(request: Request) {
           isNotNull(events.aiSummary),
           sql`${events.startDate} >= ${now.toISOString()}`,
           sql`${events.startDate} <= ${threeMonthsFromNow.toISOString()}`,
-          liveEvent
+          liveEvent,
+          // Scoring runs downstream of summaries and shares the per-event retry
+          // clock. A run of repeatedly rejected events must not monopolize the batch.
+          or(isNull(events.aiNextAttemptAt), lte(events.aiNextAttemptAt, now))
         )
       )
+      .orderBy(asc(events.aiAttempts), asc(events.startDate), asc(events.id))
       .limit(50); // Smaller batch - scoring uses more context
 
     stats.scoring.total = eventsNeedingScores.length;
@@ -456,13 +461,21 @@ export async function GET(request: Request) {
       const scoringStartTime = Date.now();
 
       for (const event of eventsNeedingScores) {
+        const unchanged = and(
+          textUnchanged(event),
+          eq(events.aiAttempts, event.aiAttempts),
+          sql`${events.recurringType} IS NOT DISTINCT FROM ${event.recurringType}::text`
+        );
         try {
           // Daily and weekly events get a fixed score
           const fixedScore = await recurringScore(event);
           if (fixedScore) {
             const updateData = buildMissingScoreUpdate(event, fixedScore);
             if (Object.keys(updateData).length > 0) {
-              await db.update(events).set(updateData).where(eq(events.id, event.id));
+              await db
+                .update(events)
+                .set({ ...updateData, aiAttempts: 0, aiNextAttemptAt: null })
+                .where(unchanged);
               eventsChanged = true;
             }
 
@@ -506,7 +519,10 @@ export async function GET(request: Request) {
           if (scoreResult) {
             const updateData = buildMissingScoreUpdate(event, scoreResult);
             if (Object.keys(updateData).length > 0) {
-              await db.update(events).set(updateData).where(eq(events.id, event.id));
+              await db
+                .update(events)
+                .set({ ...updateData, aiAttempts: 0, aiNextAttemptAt: null })
+                .where(unchanged);
               eventsChanged = true;
             }
 
@@ -515,14 +531,24 @@ export async function GET(request: Request) {
               `[AI] Scored "${event.title.slice(0, 30)}...": ${scoreResult.score}/30 (R:${scoreResult.rarity} U:${scoreResult.unique} M:${scoreResult.magnitude} AW:${scoreResult.ashevilleWeird} S:${scoreResult.social}) [${similarEvents.length} similar]`
             );
           } else {
-            stats.scoring.failed++;
-            console.warn('[AI] No score returned. Leaving event eligible for retry.');
+            await new Promise((r) => setTimeout(r, 500));
+            throw new Error('No score returned');
           }
 
           // Delay between scoring calls (more expensive)
           await new Promise((r) => setTimeout(r, 500));
         } catch (err) {
           stats.scoring.failed++;
+          const attempts = event.aiAttempts + 1;
+          const delay = nextAttemptDelayMs(attempts === 1 ? 'transient' : 'permanent', attempts);
+          await db
+            .update(events)
+            .set({
+              aiAttempts: attempts,
+              aiLastAttemptAt: new Date(),
+              aiNextAttemptAt: new Date(Date.now() + delay),
+            })
+            .where(unchanged);
           if (err instanceof ScoringUnavailableError) {
             // OpenRouter couldn't be reached. A fallback score is permanent, so these events stay
             // unscored for the next run, and this run stops asking.
@@ -940,8 +966,17 @@ export async function GET(request: Request) {
       },
     };
 
-    if (stats.scoring.failed && !stats.scoring.success) {
-      const message = 'All attempted AI scores failed';
+    const scoringOffline = stats.scoring.failed && !stats.scoring.success;
+    const noProgress =
+      (stats.combined.failed || stats.embeddings.failed) &&
+      !stats.combined.success &&
+      !stats.embeddings.success &&
+      !stats.scoring.success &&
+      !stats.scoring.skippedRecurring;
+    if (scoringOffline || noProgress) {
+      const message = scoringOffline
+        ? 'All attempted AI scores failed'
+        : 'All attempted AI enrichment failed';
       await failCronJob(runId, new Error(message), result);
       return NextResponse.json({ success: false, error: message }, { status: 500 });
     }

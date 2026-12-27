@@ -1,10 +1,11 @@
 import { crons } from '../../vercel.json';
 
-// These two weekly schedules were added between Mondays. Reports covering
-// their launch must not count the previous Monday as a missed run.
+// Exclude schedule windows before a job was introduced. Dates are UTC.
 const firstScheduledDay: Record<string, string> = {
   'food-truck-logos': '2026-12-28',
   'traffic-report': '2026-12-28',
+  'email-alerts': '2026-12-24',
+  'food-trucks': '2026-12-21',
 };
 
 type Run = { job_name: string; started_at: Date };

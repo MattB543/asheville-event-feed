@@ -413,8 +413,8 @@ RLS is enabled on all tables. Supabase's "RLS auto-enable trigger" is active, so
 | `submitted_events`    | INSERT               | INSERT                               |
 | `user_preferences`    | —                    | SELECT, INSERT, UPDATE (own)         |
 | `newsletter_settings` | —                    | SELECT, INSERT, UPDATE (own)         |
-| `matching_profiles`   | —                    | SELECT, INSERT, UPDATE (own)         |
-| `matching_answers`    | —                    | SELECT, INSERT, UPDATE (own)         |
+| `matching_profiles`   | —                    | SELECT (own)                         |
+| `matching_answers`    | —                    | SELECT (own)                         |
 | `cron_job_runs`       | —                    | —                                    |
 | `poster_uploads`      | —                    | —                                    |
 | `poster_extractions`  | —                    | —                                    |

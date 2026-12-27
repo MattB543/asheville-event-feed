@@ -1,3 +1,4 @@
+import { clearExpiredPayloads } from '@/lib/matching/retention';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { events } from '@/lib/db/schema';
@@ -93,6 +94,7 @@ export async function GET(request: Request) {
   let eventsChanged = false;
 
   try {
+    await clearExpiredPayloads();
     const { startDays, endDays, label } = getDateWindowForRun();
 
     console.log(`[Cleanup] Starting cleanup job (window: ${label})...`);

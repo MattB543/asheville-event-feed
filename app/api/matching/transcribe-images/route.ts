@@ -1,3 +1,4 @@
+import { MATCHING_OPEN } from '@/lib/matching/programs';
 import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { visionChatCompletion, isOpenRouterEnabled } from '@/lib/ai/provider-clients';
@@ -35,6 +36,8 @@ Rules:
 - Deduplicate across images — if the same book appears in multiple photos, list it only once`;
 
 export async function POST(request: NextRequest) {
+  if (!MATCHING_OPEN)
+    return NextResponse.json({ error: 'Matching has closed for this event.' }, { status: 410 });
   try {
     // Auth check
     const supabase = await createClient();

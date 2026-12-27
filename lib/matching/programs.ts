@@ -1,3 +1,5 @@
+// Both programs have ended. Reopen only for a scheduled cohort.
+export const MATCHING_OPEN = false;
 export const MATCHING_PROGRAMS = ['tedx', 'vibe'] as const;
 
 export type MatchingProgram = (typeof MATCHING_PROGRAMS)[number];
@@ -137,7 +139,7 @@ export const MATCHING_PROGRAM_CONFIGS: Record<MatchingProgram, MatchingProgramCo
       'Switchyards Vibe Match is a meetup for Switchyards members and guests on Sat April 11th at 4:30 PM.',
       "Answer a short survey about yourself. We'll use AI to match you with 3 attendees you'd vibe with. Then at the event you will have three 10 min conversations with your matches plus plenty of time to mingle.",
       'The survey is fun and introspective. All questions are optional, but the more you share the better your matches will be. Use desktop over mobile if possible.',
-      'Your raw answers stay private. They are used only to build stronger introductions and matches for this event (example below). Questions? Email hi@avlgo.com',
+      'Your raw answers stay private. They are used only to build stronger introductions and matches for this event. Questions? Email hi@avlgo.com',
     ],
     onboardingTitle: 'Switchyards Vibe Match',
     onboardingDescription: 'Switchyards Vibe Match attendee matching setup flow.',
@@ -152,7 +154,7 @@ export const MATCHING_PROGRAM_CONFIGS: Record<MatchingProgram, MatchingProgramCo
       'We will mix and mingle a bit to formally meet other Switchyard members you see every day. Then there will be three 10 minute conversations with your top matches. Then whoever wants to stick around can grab drinks and food at Funkatorium. Questions? Email hi@avlgo.com',
     privacyHeading: 'Your Privacy',
     privacyPoints: [
-      'Your raw answers are not shown directly to other attendees. Example match shown below.',
+      'Your raw answers are not shown directly to other attendees.',
       "We use your data only for the Vibe Match flow, we don't share it.",
       'Every question is optional, you control how much context you share.',
     ],
@@ -199,7 +201,6 @@ export const MATCHING_PROGRAM_CONFIGS: Record<MatchingProgram, MatchingProgramCo
     eventCtaLabel: 'Open Vibe Match',
     flowPageTitlePrefix: 'Switchyards Vibe Match',
     flowPageDescription: 'Switchyards Vibe Match attendee matching setup flow.',
-    exampleMatchImage: '/example-match.png',
     landingSource: 'vibe_landing',
     matchesEvent: ({ title, organizer }) => {
       const normalizedTitle = title?.toLowerCase() ?? '';
@@ -225,6 +226,7 @@ export function getMatchingProgramsForEvent(event: {
   title?: string | null;
   organizer?: string | null;
 }): MatchingProgramConfig[] {
+  if (!MATCHING_OPEN) return [];
   return MATCHING_PROGRAMS.map((program) => MATCHING_PROGRAM_CONFIGS[program]).filter((config) =>
     config.matchesEvent(event)
   );

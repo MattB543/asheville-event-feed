@@ -1,7 +1,5 @@
 import 'dotenv/config';
-import { and, isNotNull, lt } from 'drizzle-orm';
-import { db } from '../lib/db';
-import { matchingEnrichmentItems } from '../lib/db/schema';
+import { clearExpiredPayloads } from '../lib/matching/retention';
 
 function parseDaysArg(argv: string[]): number {
   const idx = argv.findIndex((arg) => arg === '--days');
@@ -15,26 +13,7 @@ function parseDaysArg(argv: string[]): number {
 
 async function main() {
   const days = parseDaysArg(process.argv.slice(2));
-  const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-
-  console.log(`[Matching Cleanup] Nulling raw_payload older than ${days} days`);
-  console.log(`[Matching Cleanup] Cutoff: ${cutoff.toISOString()}`);
-
-  const updatedRows = await db
-    .update(matchingEnrichmentItems)
-    .set({
-      rawPayload: null,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        lt(matchingEnrichmentItems.createdAt, cutoff),
-        isNotNull(matchingEnrichmentItems.rawPayload)
-      )
-    )
-    .returning({ id: matchingEnrichmentItems.id });
-
-  console.log(`[Matching Cleanup] Updated rows: ${updatedRows.length}`);
+  console.log('[Matching Cleanup] Cleared payloads', await clearExpiredPayloads(days));
   process.exit(0);
 }
 

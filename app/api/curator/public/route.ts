@@ -26,7 +26,9 @@ export async function GET(request: NextRequest) {
         displayName: curatorProfiles.displayName,
         title: curatorProfiles.title,
         bio: curatorProfiles.bio,
-        avatarUrl: curatorProfiles.avatarUrl,
+        avatarUrl: sql<
+          string | null
+        >`CASE WHEN ${curatorProfiles.showProfilePicture} THEN ${curatorProfiles.avatarUrl} END`,
         showProfilePicture: curatorProfiles.showProfilePicture,
         curationCount: sql<number>`count(${curatedEvents.id})::int`,
       })

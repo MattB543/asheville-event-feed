@@ -15,6 +15,7 @@
  * Run:  npx tsx scripts/groups/build-buckets.ts
  * Then: one Opus agent per bucket writes data/groups/results/bucket-NN.json (see data/groups/README.md)
  */
+import { publicGroupValue } from './publicData';
 import '../../lib/config/env';
 import postgres from 'postgres';
 import { mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs';
@@ -188,13 +189,13 @@ async function main() {
 
   writeFileSync(
     join(OUT, 'meetup-groups.json'),
-    JSON.stringify({ generated_at: now.toISOString(), groups: meetupOut }, null, 2)
+    JSON.stringify({ generated_at: now.toISOString(), groups: meetupOut }, publicGroupValue, 2)
   );
   writeFileSync(
     join(OUT, 'units.json'),
     JSON.stringify(
       { generated_at: now.toISOString(), min_count: MIN_COUNT, bucket_size: BUCKET_SIZE, units },
-      null,
+      publicGroupValue,
       2
     )
   );
@@ -206,7 +207,7 @@ async function main() {
       .slice(b * BUCKET_SIZE, (b + 1) * BUCKET_SIZE)
       .map(({ event_ids: _omit, ...rest }) => rest);
     // One row per line (still valid JSON) so an agent can read a whole bucket in one pass.
-    const body = `{"bucket":"${name}","rows":[\n${slice.map((r) => JSON.stringify(r)).join(',\n')}\n]}\n`;
+    const body = `{"bucket":"${name}","rows":[\n${slice.map((r) => JSON.stringify(r, publicGroupValue)).join(',\n')}\n]}\n`;
     writeFileSync(join(bucketsDir, `${name}.json`), body);
   }
 

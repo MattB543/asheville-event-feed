@@ -156,6 +156,10 @@ export async function GET(request: Request) {
       }
     }
 
+    if (result.errors.length && result.errors.length >= result.daysProcessed) {
+      throw new Error('AI deduplication failed on every attempted day');
+    }
+
     // Soft-delete duplicates (set deduped_at instead of hard-deleting, so a bad
     // merge can be recovered by clearing deduped_at + setting dedup_skip=true).
     // softDeleteDuplicates re-checks at write time: a row hidden, removed or

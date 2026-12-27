@@ -3,6 +3,7 @@
  * Runs in a loop until all events are processed.
  */
 
+import { requireLocalDatabase } from '../requireLocalDatabase';
 import { db } from '../../lib/db';
 import { events } from '../../lib/db/schema';
 import { eq, or, sql, isNull, and, isNotNull } from 'drizzle-orm';
@@ -425,6 +426,7 @@ async function getRemainingCounts() {
 }
 
 async function main() {
+  requireLocalDatabase();
   if (!isOpenRouterEnabled()) {
     console.error('OpenRouter API not enabled (OPENROUTER_API_KEY required)');
     process.exit(1);

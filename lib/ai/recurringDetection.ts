@@ -5,6 +5,7 @@
  * other events with the same title and location appearing multiple times.
  */
 
+import { adjacentWeeks } from './weeklyDates';
 import { db } from '../db';
 import { events } from '../db/schema';
 import { and, ne, gte, lte, sql, or, isNull } from 'drizzle-orm';
@@ -74,7 +75,7 @@ export async function checkWeeklyRecurring(
       venueCondition = sql`TRUE`;
     }
 
-    const matches = await db
+    const candidates = await db
       .select({ id: events.id, startDate: events.startDate })
       .from(events)
       .where(
@@ -85,11 +86,13 @@ export async function checkWeeklyRecurring(
           gte(events.startDate, lookbackDate),
           lte(events.startDate, endDate),
           // A deduped copy of this same occurrence is not a second week
+          sql`${events.hidden} IS NOT TRUE`,
           isNull(events.dedupedAt),
           isNull(events.deadAt)
         )
       );
 
+    const matches = adjacentWeeks(startDate, candidates);
     // If no venue/organizer info, require more matches to be confident
     const threshold = !normalizedLocation && !normalizedOrganizer ? 3 : 2;
     const isWeeklyRecurring = matches.length >= threshold;
@@ -114,11 +117,7 @@ export async function checkWeeklyRecurring(
       `[AI:Recurring] Error checking "${title.slice(0, 40)}...":`,
       error instanceof Error ? error.message : error
     );
-    return {
-      isWeeklyRecurring: false,
-      matchCount: 0,
-      matchingEventIds: [],
-    };
+    throw error;
   }
 }
 

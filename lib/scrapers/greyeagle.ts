@@ -71,7 +71,7 @@ async function fetchEventUrls(): Promise<string[]> {
     return [...urls];
   } catch (error) {
     console.error('[GreyEagle] Error fetching calendar:', error);
-    return [];
+    throw error;
   }
 }
 

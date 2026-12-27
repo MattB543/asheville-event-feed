@@ -12,13 +12,13 @@ import { THIN_DESCRIPTION_LENGTH } from '@/lib/config/verification';
 import { type ScrapedEvent } from './types';
 import { isNonNCEvent } from '@/lib/utils/geo';
 import { getZipFromCoords, getZipFromCity } from '@/lib/utils/geo';
-import { exec } from 'child_process';
+import { execFile } from 'node:child_process';
 import { promisify } from 'util';
 import { parseAsEastern } from '@/lib/utils/timezone';
 import { decodeHtmlEntities } from '@/lib/utils/parsers';
 import { DEFAULT_FETCH_TIMEOUT_MS, HttpResponseError } from '@/lib/utils/retry';
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 /**
  * Parse a date string from the API as Eastern Time.
@@ -39,22 +39,12 @@ const PAGE_SIZE = 50;
 const MAX_PAGES = 15;
 const DELAY_MS = 200;
 
-// Headers for curl - mimics a real Firefox browser request
-const CURL_HEADERS = [
-  '-H "Accept: */*"',
-  '-H "Accept-Language: en-US,en;q=0.5"',
-  // Avoid br since Windows curl can fail with CURLE_BAD_CONTENT_ENCODING (code 61)
-  '-H "Accept-Encoding: gzip, deflate"',
-  '-H "Referer: https://www.exploreasheville.com/events"',
-  '-H "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0"',
-  '-H "Connection: keep-alive"',
-  '-H "Sec-Fetch-Dest: empty"',
-  '-H "Sec-Fetch-Mode: cors"',
-  '-H "Sec-Fetch-Site: same-origin"',
-  '-H "DNT: 1"',
-  '-H "Priority: u=4"',
-  '--compressed', // Handle gzip/br compression
-].join(' ');
+function detailUrl(value: string): string | undefined {
+  if (!value || !URL.canParse(value, BASE_URL)) return;
+  const url = new URL(value, BASE_URL);
+  if (url.origin !== BASE_URL || url.username || url.password) return;
+  return url.href;
+}
 
 /**
  * API Response Types
@@ -123,11 +113,28 @@ export function createCurlFallbackState(): CurlFallbackState {
  */
 async function runCurl(url: string): Promise<string> {
   const maxTimeSeconds = Math.ceil(DEFAULT_FETCH_TIMEOUT_MS / 1000);
-  const command = `curl -s --max-time ${maxTimeSeconds} "${url}" ${CURL_HEADERS}`;
-  const { stdout } = await execAsync(command, {
-    maxBuffer: 10 * 1024 * 1024,
-    timeout: DEFAULT_FETCH_TIMEOUT_MS + 1000,
-  });
+  const headers = Object.entries(FETCH_HEADERS).flatMap(([name, value]) => [
+    '-H',
+    name + ': ' + (name === 'Accept-Encoding' ? 'gzip, deflate' : value),
+  ]);
+  const { stdout } = await execFileAsync(
+    'curl',
+    [
+      '--disable',
+      '--silent',
+      '--globoff',
+      '--max-time',
+      String(maxTimeSeconds),
+      '--compressed',
+      ...headers,
+      '--',
+      url,
+    ],
+    {
+      maxBuffer: 10 * 1024 * 1024,
+      timeout: DEFAULT_FETCH_TIMEOUT_MS + 1000,
+    }
+  );
   return stdout;
 }
 
@@ -138,6 +145,7 @@ async function runCurl(url: string): Promise<string> {
 async function runNativeFetch(url: string): Promise<Response> {
   const response = await fetch(url, {
     headers: FETCH_HEADERS,
+    redirect: 'error',
     cache: 'no-store',
     signal: AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS),
   });
@@ -181,7 +189,8 @@ export async function fetchEventDescription(
 ): Promise<string | undefined> {
   try {
     // Handle both full URLs and paths
-    const fullUrl = pathOrUrl.startsWith('http') ? pathOrUrl : `${BASE_URL}${pathOrUrl}`;
+    const fullUrl = detailUrl(pathOrUrl);
+    if (!fullUrl) return;
     const html = await fetchText(fullUrl, state);
 
     // Try og:description first (usually cleaner)
@@ -278,6 +287,7 @@ export async function scrapeExploreAsheville(): Promise<ScrapedEvent[]> {
       await new Promise((r) => setTimeout(r, DELAY_MS));
     } catch (error) {
       console.error(`[ExploreAsheville] Error fetching page ${page}:`, error);
+      if (!allEvents.length) throw error;
       break;
     }
   }
@@ -454,7 +464,8 @@ function formatEvents(event: ExploreAshevilleEvent): ScrapedEvent[] {
   }
 
   const organizer = event.partnerName || event.venueName || undefined;
-  const url = `${BASE_URL}${event.path}`;
+  const url = detailUrl(event.path);
+  if (!url) return [];
 
   // Helper to check if original time string was midnight (date-only, no specific time)
   // We check the original string because after ET->UTC conversion, midnight ET becomes 05:00 UTC

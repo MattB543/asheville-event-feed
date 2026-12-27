@@ -382,7 +382,7 @@ export function extractPriceFromText(
   // Pattern 1: Price range with context (high confidence)
   // "Tickets: $15 - $30", "Admission $20-$50", "Price: $25 to $35"
   const contextualRangeMatch = text.match(
-    /(?:tickets?|price|admission|cover|entry)[:\s]*\$(\d+(?:\.\d{2})?)\s*[--to]+\s*\$(\d+(?:\.\d{2})?)/i
+    /(?:tickets?|price|admission|cover|entry)[:\s]*\$(\d+(?:\.\d{2})?)\s*(?:[-–—]|to)\s*\$(\d+(?:\.\d{2})?)/i
   );
   if (contextualRangeMatch) {
     const min = Math.round(parseFloat(contextualRangeMatch[1]));
@@ -438,7 +438,7 @@ export function extractPriceFromText(
   // Pattern 5: Sliding scale (medium confidence)
   // "Sliding scale $15-$30", "Pay what you can $10-$25"
   const slidingScaleMatch = text.match(
-    /(?:sliding\s+scale|pay\s+what\s+you\s+can)[:\s]*\$(\d+(?:\.\d{2})?)\s*[--to]+\s*\$(\d+(?:\.\d{2})?)/i
+    /(?:sliding\s+scale|pay\s+what\s+you\s+can)[:\s]*\$(\d+(?:\.\d{2})?)\s*(?:[-–—]|to)\s*\$(\d+(?:\.\d{2})?)/i
   );
   if (slidingScaleMatch) {
     const min = Math.round(parseFloat(slidingScaleMatch[1]));
@@ -668,7 +668,7 @@ export function extractTimeFromText(text: string): TimeExtractionResult | null {
 
   // Pattern 4: "7:00 PM - 10:00 PM" time range (medium confidence, take start)
   const timeRangeMatch = text.match(
-    /(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s*[--to]+\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i
+    /(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s*(?:[-–—]|to)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i
   );
   if (timeRangeMatch) {
     const { hour, minute } = parse12HourTime(
@@ -686,7 +686,7 @@ export function extractTimeFromText(text: string): TimeExtractionResult | null {
   }
 
   // Pattern 5: 24-hour format "19:00" or "19:30" (medium confidence)
-  const time24Match = text.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
+  const time24Match = text.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b(?!\s*[ap]\.?m)/i);
   if (time24Match) {
     const hour = parseInt(time24Match[1], 10);
     const minute = parseInt(time24Match[2], 10);

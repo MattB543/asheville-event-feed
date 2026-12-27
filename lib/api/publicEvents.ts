@@ -134,8 +134,10 @@ export function parseExportFilters(searchParams: URLSearchParams): ExportFilters
     tagsExclude: csv('tagsExclude'),
     days: csv('days').map(Number),
     times: parseTimes(searchParams.get('times')),
-    blockedHosts: csv('blockedHosts'),
-    blockedKeywords: csv('blockedKeywords'),
+    blockedHosts: [...searchParams.getAll('blockedHost'), ...csv('blockedHosts')].filter(Boolean),
+    blockedKeywords: [...searchParams.getAll('blockedKeyword'), ...csv('blockedKeywords')].filter(
+      Boolean
+    ),
     hiddenEvents: parseHiddenEvents(searchParams.get('hiddenEvents')),
     useDefaultFilters: searchParams.get('useDefaultFilters') !== 'false',
     locations: csv('locations'),

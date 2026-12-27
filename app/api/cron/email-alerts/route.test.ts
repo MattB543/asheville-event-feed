@@ -49,3 +49,10 @@ it('tells Slack when a run ends with a problem, or breaks, but not about anyone'
   );
   expect(failCronJob).toHaveBeenCalledTimes(2);
 });
+
+it('records the heartbeat even when alert delivery is disabled', async () => {
+  vi.stubEnv('EMAIL_POSTAL_ADDRESS', '');
+  expect((await run()).status).toBe(200);
+  expect(completeCronJob).toHaveBeenCalledWith('run', expect.objectContaining({ skipped: true }));
+  expect(sendDueEmails).not.toHaveBeenCalled();
+});

@@ -1,9 +1,11 @@
+import { requireLocalDatabase } from '../requireLocalDatabase';
 import { scrapeFacebookEvents } from '../../lib/scrapers/facebook';
 import { db } from '../../lib/db';
 import { events } from '../../lib/db/schema';
 import { isFacebookEnabled } from '../../lib/config/env';
 
 async function main() {
+  if (process.argv.includes('--db')) requireLocalDatabase(true);
   console.log('Checking Facebook config...');
   console.log('Facebook enabled:', isFacebookEnabled());
 
@@ -32,6 +34,7 @@ async function main() {
       return;
     }
 
+    if (!process.argv.includes('--db')) return;
     // Upsert to DB
     let success = 0;
     let failed = 0;

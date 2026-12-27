@@ -1,3 +1,5 @@
+import { pairedListings } from './pairedListings';
+import { load } from 'cheerio';
 /**
  * Harrah's Cherokee Center Asheville Scraper - Ticketmaster API Version
  *
@@ -11,7 +13,7 @@
 
 import { type ScrapedEvent } from './types';
 import { fetchEventData } from './base';
-import { parseAsEastern } from '../utils/timezone';
+import { parseAsEastern, getDateStringEastern } from '../utils/timezone';
 import {
   fetchTicketmasterEvents as fetchTicketmasterVenueEvents,
   getLocalDateKey,
@@ -221,8 +223,44 @@ async function fetchHTMLEvents(tmEvents: ScrapedEvent[]): Promise<ScrapedEvent[]
     return events;
   } catch (error) {
     console.error('[Harrahs-HTML] Error:', error);
-    return [];
+    throw error;
   }
+}
+
+/** The calendar often has a midnight placeholder. Doors are a separate field. */
+export function harrahsTiming(html: string) {
+  const match = html.match(/dates=(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?/i);
+  if (!match) return null;
+  const [, year, month, day, hour, minute, second = '00', utc] = match;
+  const rawDay = year + '-' + month + '-' + day;
+  const time = hour + ':' + minute + ':' + second;
+  const validClock =
+    hour && minute && Number(hour) < 24 && Number(minute) < 60 && Number(second) < 60;
+  // A genuine 00:00 UTC start can be a 7pm show. An identical midnight
+  // start and end is a date placeholder in the venue's calendar widget.
+  const end = html.slice((match.index ?? 0) + match[0].length).match(/^(?:\/|%2f)([0-9TZ]+)/i)?.[1];
+  const placeholder = hour + minute === '0000' && (!utc || !end || end === match[0].slice(6));
+  const instant = validClock && utc && !placeholder ? new Date(rawDay + 'T' + time + 'Z') : null;
+  if (instant && !Number.isFinite(instant.getTime())) return null;
+  const date = instant ? getDateStringEastern(instant) : rawDay;
+  const midnight = parseAsEastern(date, '00:00:00');
+  const $ = load(html);
+  $('script,style').remove();
+  const show = $('body')
+    .text()
+    .match(/\bevent\s*time(?:\(s\)|s)?\s*:?\s*(1[012]|0?[1-9])(?::([0-5]\d))?\s*([ap])\.?m\.?/i);
+  if (show) {
+    const h = (Number(show[1]) % 12) + (show[3].toLowerCase() === 'p' ? 12 : 0);
+    return {
+      startDate: parseAsEastern(date, String(h).padStart(2, '0') + ':' + (show[2] ?? '00') + ':00'),
+      timeUnknown: false,
+    };
+  }
+  if (validClock && !placeholder) {
+    const startDate = instant ?? parseAsEastern(date, time);
+    if (startDate.getTime() !== midnight.getTime()) return { startDate, timeUnknown: false };
+  }
+  return { startDate: midnight, timeUnknown: true };
 }
 
 /**
@@ -255,16 +293,8 @@ async function scrapeEventPage(url: string): Promise<ScrapedEvent | null> {
       .replace(/\s*-\s*HCCA$/i, '')
       .trim();
 
-    // Extract date from Google Calendar link
-    const gcalMatch = html.match(/dates=(\d{8})T/);
-    if (!gcalMatch) return null;
-
-    const dateStr = gcalMatch[1];
-    const year = dateStr.slice(0, 4);
-    const month = dateStr.slice(4, 6);
-    const day = dateStr.slice(6, 8);
-    // Parse as Eastern time to handle DST correctly
-    const startDate = parseAsEastern(`${year}-${month}-${day}`, '19:00:00');
+    const timing = harrahsTiming(html);
+    if (!timing) return null;
 
     // Extract description
     const descMatch = html.match(/<meta\s+name="description"\s+content="([^"]+)"/);
@@ -284,7 +314,7 @@ async function scrapeEventPage(url: string): Promise<ScrapedEvent | null> {
       source: 'HARRAHS',
       title,
       description,
-      startDate,
+      ...timing,
       location: "Harrah's Cherokee Center Asheville, 87 Haywood St, Asheville, NC",
       zip: '28801',
       organizer: "Harrah's Cherokee Center Asheville",
@@ -305,10 +335,7 @@ export async function scrapeHarrahs(): Promise<ScrapedEvent[]> {
   console.log('[Harrahs] Starting hybrid scrape...');
 
   // Primary: Ticketmaster API
-  const tmEvents = await fetchTicketmasterEvents();
-
-  // Secondary: HTML scraping for non-TM events + enriches TM events with descriptions
-  const htmlEvents = await fetchHTMLEvents(tmEvents);
+  const [tmEvents, htmlEvents] = await pairedListings(fetchTicketmasterEvents(), fetchHTMLEvents);
 
   // Combine and sort
   const allEvents = [...tmEvents, ...htmlEvents];

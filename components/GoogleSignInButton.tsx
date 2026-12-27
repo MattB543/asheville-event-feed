@@ -3,6 +3,7 @@
 import Script from 'next/script';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { loginDestination } from '@/lib/utils/loginDestination';
 import { useRouter } from 'next/navigation';
 
 // TypeScript declarations for Google Identity Services
@@ -66,8 +67,7 @@ export function GoogleSignInButton({ className, redirectTo = '/events' }: Google
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
   const initializedRef = useRef(false);
-  const safeRedirect =
-    redirectTo.startsWith('/') && !redirectTo.startsWith('//') ? redirectTo : '/events';
+  const safeRedirect = loginDestination(redirectTo);
 
   const initializeButton = useCallback(async () => {
     // Prevent re-initialization

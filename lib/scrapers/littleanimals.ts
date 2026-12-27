@@ -200,6 +200,7 @@ async function fetchCalendarEvents(): Promise<SquarespaceEvent[]> {
       }
     } catch (error) {
       console.error(`[LittleAnimals] Error fetching page ${pageCount}:`, error);
+      if (!allEvents.length) throw error;
       break;
     }
   }
@@ -251,7 +252,7 @@ export async function scrapeLittleAnimals(includePast = false): Promise<ScrapedE
     return events;
   } catch (error) {
     console.error('[LittleAnimals] Scrape failed:', error);
-    return [];
+    throw error;
   }
 }
 

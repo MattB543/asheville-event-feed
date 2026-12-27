@@ -2,6 +2,7 @@
  * Run both rule-based and AI deduplication locally.
  * Usage: npx tsx scripts/run-dedup-local.ts
  */
+import { requireLocalDatabase } from './requireLocalDatabase';
 import 'dotenv/config';
 import { db } from '../lib/db';
 import { events } from '../lib/db/schema';
@@ -12,6 +13,7 @@ import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 const dedupEligible = and(
   isNull(events.dedupedAt),
   isNull(events.deadAt),
+  sql`${events.hidden} IS NOT TRUE`,
   or(isNull(events.dedupSkip), eq(events.dedupSkip, false)),
   sql`${events.editedFields} = '{}'::jsonb`
 );
@@ -23,6 +25,7 @@ import {
 } from '../lib/ai/aiDeduplication';
 
 async function main() {
+  requireLocalDatabase();
   console.log('═══════════════════════════════════════════════════════════════');
   console.log('  Running Deduplication (Rule-Based + AI)');
   console.log('═══════════════════════════════════════════════════════════════\n');
@@ -82,13 +85,19 @@ async function main() {
     if (fieldUpdates.length > 0) {
       console.log(`Applying ${fieldUpdates.length} data merges...`);
       for (const update of fieldUpdates) {
-        await db.update(events).set(update.fields).where(eq(events.id, update.id));
+        await db
+          .update(events)
+          .set(update.fields)
+          .where(and(dedupEligible, eq(events.id, update.id)));
       }
     }
 
     // Soft-delete duplicates
     console.log(`Soft-deleting ${idsToRemove.length} duplicate events...`);
-    await db.update(events).set({ dedupedAt: new Date() }).where(inArray(events.id, idsToRemove));
+    await db
+      .update(events)
+      .set({ dedupedAt: new Date() })
+      .where(and(dedupEligible, inArray(events.id, idsToRemove)));
     console.log('Done.\n');
   }
 
@@ -111,7 +120,12 @@ async function main() {
         source: events.source,
       })
       .from(events)
-      .where(dedupEligible);
+      .where(
+        and(
+          dedupEligible,
+          sql`${events.startDate} >= now() AND ${events.startDate} < now() + interval '30 days'`
+        )
+      );
 
     console.log(`Analyzing ${remainingEvents.length} remaining events...\n`);
 
@@ -132,12 +146,14 @@ async function main() {
       verbose: true,
     });
 
+    if (result.errors.length && result.errors.length >= result.daysProcessed)
+      throw new Error('Dedup failed on all dates');
     if (result.idsToRemove.length > 0) {
       console.log(`\nSoft-deleting ${result.idsToRemove.length} AI-detected duplicates...`);
       await db
         .update(events)
         .set({ dedupedAt: new Date() })
-        .where(inArray(events.id, result.idsToRemove));
+        .where(and(dedupEligible, inArray(events.id, result.idsToRemove)));
       console.log('Done.');
     } else {
       console.log('\nNo AI duplicates found.');

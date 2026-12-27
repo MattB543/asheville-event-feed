@@ -1,3 +1,5 @@
+import { MATCHING_OPEN } from '@/lib/matching/programs';
+import ClosedMatching from './ClosedMatching';
 import { redirect } from 'next/navigation';
 import Header from '@/components/Header';
 import MatchingOnboardingClient from '@/components/matching/MatchingOnboardingClient';
@@ -17,6 +19,7 @@ export default async function MatchingStepPage({
   step,
   searchParams,
 }: MatchingStepPageProps) {
+  if (!MATCHING_OPEN) return <ClosedMatching program={program} />;
   if (!isMatchingFlowStep(step)) {
     redirect(getMatchingFlowPath('intro', program));
   }

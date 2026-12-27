@@ -1,3 +1,4 @@
+import { clearExpiredPayloads } from '@/lib/matching/retention';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { events } from '@/lib/db/schema';
@@ -513,7 +514,11 @@ export async function GET(request: Request) {
       `[Cleanup] Complete in ${totalDuration}s. Removed ${totalDeleted} events (${deadEvents.length} dead, ${nonNCEventIds.length} non-NC, ${cancelledEventIds.length} cancelled, ${softDeletedCount} duplicates soft-deleted)`
     );
 
+    // Run retention last so a failure is reported without blocking event cleanup.
+    const clearedPayloads = await clearExpiredPayloads();
+    console.log('[Cleanup] Cleared expired matching payloads', clearedPayloads);
     const result = {
+      clearedPayloads,
       window: label,
       checked: candidates.length,
       deadSoftDeleted: deadEvents.length,

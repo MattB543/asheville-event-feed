@@ -370,9 +370,7 @@ function slugify(value: string): string {
 /**
  * One event for the whole early-voting period, instead of one per day.
  *
- * `recurringType: 'daily'` was considered and rejected: the scrape route's upsert does not write
- * recurringType at all (dropped when the cron was split in Jan 2026), and where it is set the feed
- * hides the row by default behind "Show daily recurring events" and auto-scores it 5/30 - wrong
+ * Using recurringType 'daily' would hide the row by default behind "Show daily recurring events" and auto-scores it 5/30 - wrong
  * for the single most important civic event of the season. Instead the event "rolls": its start is
  * the next early-voting day that has not finished yet, so it sits on today's feed throughout the
  * period, and the description carries the full schedule and the site list.

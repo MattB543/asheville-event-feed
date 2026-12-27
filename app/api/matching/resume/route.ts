@@ -1,3 +1,4 @@
+import { MATCHING_OPEN } from '@/lib/matching/programs';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { getModel, isAIEnabled } from '@/lib/ai/provider-clients';
@@ -145,6 +146,8 @@ function stripHallucinatedUrls(markdown: string, allowedUrls: Set<string>): stri
 }
 
 export async function POST(request: Request) {
+  if (!MATCHING_OPEN)
+    return NextResponse.json({ error: 'Matching has closed for this event.' }, { status: 410 });
   try {
     const supabase = await createClient();
     const {

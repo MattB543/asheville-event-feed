@@ -19,6 +19,10 @@ export async function upsertScrapedEvent(event: ScrapedEvent): Promise<{ inserte
   // date every run.
   // An admin-edited title is compared as the source had it.
   const newEvent = sql`COALESCE(${events.editedFields} ->> 'title', ${events.title}) IS DISTINCT FROM ${event.title}::text`;
+  // Daily entries receive a fixed score. Switching cadence invalidates only
+  // the derived score, leaving a curator or admin override in force.
+  const previousScore = (column: AnyPgColumn) =>
+    sql`CASE WHEN ${newEvent} OR ${events.recurringType} IS DISTINCT FROM ${event.recurringType ?? null}::text THEN NULL ELSE ${column} END`;
   const unlessNewEvent = (column: AnyPgColumn, fresh: SQL = sql`NULL`) =>
     sql`CASE WHEN ${newEvent} THEN ${fresh} ELSE ${column} END`;
   // Some sources send only spaces and line breaks, which must never replace real text
@@ -50,6 +54,8 @@ export async function upsertScrapedEvent(event: ScrapedEvent): Promise<{ inserte
       title: event.title,
       description,
       startDate: event.startDate,
+      recurringType: event.recurringType ?? null,
+      recurringEndDate: event.recurringType ? (event.recurringEndDate ?? null) : null,
       location: event.location,
       zip: event.zip,
       organizer: event.organizer,
@@ -67,15 +73,22 @@ export async function upsertScrapedEvent(event: ScrapedEvent): Promise<{ inserte
       setWhere: venueOwned ? undefined : sql`${events.source} <> 'VENUE_CALENDAR'`,
       set: {
         ...(venueOwned && { source: event.source, sourceId: event.sourceId }),
+        // Record the stable ID on the first refresh of a legacy calendar URL.
+        ...(((event.source === 'UDHARMA' && event.sourceId.startsWith('udharma-gc-')) ||
+          (event.source === 'ASHEVILLE_ON_BIKES' && event.sourceId.startsWith('aob-ical-'))) && {
+          sourceId: sql`CASE WHEN ${events.source}=${event.source} THEN ${event.sourceId} ELSE ${events.sourceId} END`,
+        }),
         title: unlessEdited('title', events.title, sql`${event.title}::text`),
         // Keep the longer description — the verify cron fills thin
         // descriptions, so a raw re-scrape must not overwrite that with
         // shorter text
         description: sql`CASE WHEN ${newEvent} OR ${firstDescription} OR length(coalesce(${description}::text, '')) > length(coalesce(${events.description}, '')) THEN ${description}::text ELSE ${events.description} END`,
         startDate: event.startDate,
+        recurringType: event.recurringType ?? null,
+        recurringEndDate: event.recurringType ? (event.recurringEndDate ?? null) : null,
         // Moves with startDate, so a placeholder time never reads as a real one (or
         // the reverse). Many scrapers never set it; their undefined keeps the row's value.
-        timeUnknown: sql`COALESCE(${event.timeUnknown ?? null}::boolean, ${events.timeUnknown})`,
+        timeUnknown: sql`COALESCE(${event.timeUnknown ?? null}::boolean, CASE WHEN ${newEvent} THEN false ELSE ${events.timeUnknown} END)`,
         location: unlessEdited(
           'location',
           events.location,
@@ -102,13 +115,13 @@ export async function upsertScrapedEvent(event: ScrapedEvent): Promise<{ inserte
         tags: unlessNewEvent(events.tags, sql`'{}'::text[]`),
         aiSummary: unlessNewText(events.aiSummary),
         embedding: unlessNewText(events.embedding),
-        score: unlessNewEvent(events.score),
-        scoreRarity: unlessNewEvent(events.scoreRarity),
-        scoreUnique: unlessNewEvent(events.scoreUnique),
-        scoreMagnitude: unlessNewEvent(events.scoreMagnitude),
-        scoreReason: unlessNewEvent(events.scoreReason),
-        scoreAshevilleWeird: unlessNewEvent(events.scoreAshevilleWeird),
-        scoreSocial: unlessNewEvent(events.scoreSocial),
+        score: previousScore(events.score),
+        scoreRarity: previousScore(events.scoreRarity),
+        scoreUnique: previousScore(events.scoreUnique),
+        scoreMagnitude: previousScore(events.scoreMagnitude),
+        scoreReason: previousScore(events.scoreReason),
+        scoreAshevilleWeird: previousScore(events.scoreAshevilleWeird),
+        scoreSocial: previousScore(events.scoreSocial),
         aiAttempts: unlessNewText(events.aiAttempts, sql`0`),
         aiNextAttemptAt: unlessNewText(events.aiNextAttemptAt),
         lastVerifiedAt: unlessNewEvent(events.lastVerifiedAt),

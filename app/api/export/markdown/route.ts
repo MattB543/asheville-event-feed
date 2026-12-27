@@ -16,7 +16,7 @@ import { extractCity, isAshevilleArea } from '@/lib/utils/geo';
 import { isRecord, isString } from '@/lib/utils/validation';
 import { campsRequested, isCampEvent, isFreeEvent, parsePrice } from '@/lib/utils/eventFilterMatch';
 import { parsePublicOfferPrice } from '@/lib/utils/publicEventPrice';
-import { isInDateRange, resolveCustomDateRange } from '@/lib/api/publicEvents';
+import { isInDateRange, resolveCustomDateRange, parseExportFilters } from '@/lib/api/publicEvents';
 import {
   PUBLIC_EXPORT_ERROR_HEADERS,
   PUBLIC_EXPORT_SUCCESS_HEADERS,
@@ -105,14 +105,14 @@ function matchesTimeOfDay(date: Date, times: TimeOfDay[]): boolean {
   });
 }
 
-function formatDate(date: Date): string {
+function formatDate(date: Date, unknown?: boolean | null): string {
   return date.toLocaleDateString('en-US', {
     weekday: 'long',
     year: 'numeric',
     month: 'long',
     day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
+    hour: unknown ? undefined : 'numeric',
+    minute: unknown ? undefined : '2-digit',
     timeZone: 'America/New_York',
   });
 }
@@ -142,10 +142,7 @@ export async function GET(request: Request) {
     const selectedTimes = parseTimes(timesParam);
 
     // Client-side filters
-    const blockedHostsParam = searchParams.get('blockedHosts');
-    const blockedHosts = blockedHostsParam ? blockedHostsParam.split(',') : [];
-    const blockedKeywordsParam = searchParams.get('blockedKeywords');
-    const blockedKeywords = blockedKeywordsParam ? blockedKeywordsParam.split(',') : [];
+    const { blockedHosts, blockedKeywords } = parseExportFilters(searchParams);
     const hiddenEventsParam = searchParams.get('hiddenEvents');
     const hiddenEvents = parseHiddenEvents(hiddenEventsParam);
     const useDefaultFilters = searchParams.get('useDefaultFilters') !== 'false';
@@ -315,7 +312,7 @@ export async function GET(request: Request) {
         lines.push('');
 
         // Date
-        lines.push(`**Date:** ${formatDate(new Date(event.startDate))}`);
+        lines.push(`**Date:** ${formatDate(new Date(event.startDate), event.timeUnknown)}`);
 
         // Location
         if (event.location) {

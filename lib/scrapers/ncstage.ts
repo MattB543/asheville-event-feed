@@ -308,11 +308,8 @@ export async function scrapeNCStage(): Promise<ScrapedEvent[]> {
 
     return allEvents;
   } catch (err) {
-    console.error(
-      '[NC Stage] Scrape failed - ThunderTix unreachable after every retry, returning 0 events:',
-      err
-    );
-    return [];
+    console.error('[NC Stage] Scrape failed - ThunderTix unreachable after every retry:', err);
+    throw err;
   } finally {
     await dispatcher.close();
   }

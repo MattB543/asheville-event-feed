@@ -278,7 +278,7 @@ async function fetchEventUrls(): Promise<string[]> {
     return [...urls];
   } catch (error) {
     console.error('[StoryParlor] Error fetching events listing:', error);
-    return [];
+    throw error;
   }
 }
 

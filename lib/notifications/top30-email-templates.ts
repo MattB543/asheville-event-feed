@@ -7,6 +7,7 @@ export interface Top30Event {
   id: string;
   title: string;
   startDate: Date;
+  timeUnknown?: boolean | null;
   location?: string | null;
   organizer?: string | null;
   price?: string | null;
@@ -39,7 +40,7 @@ function generateTop30EventCard(event: Top30Event, appUrl: string): string {
     event.id
   )}`;
   const date = formatEasternDate(new Date(event.startDate));
-  const time = formatEasternTime(new Date(event.startDate));
+  const time = event.timeUnknown ? 'Time TBA' : formatEasternTime(new Date(event.startDate));
   const imageUrl = event.imageUrl?.startsWith('http')
     ? event.imageUrl
     : event.imageUrl
@@ -50,7 +51,7 @@ function generateTop30EventCard(event: Top30Event, appUrl: string): string {
   const displayTags = (event.tags || []).slice(0, 3);
 
   // Build the details line: "Saturday, Jan 4 at 8:00 PM | $40 | The Omni Grove Park Inn"
-  const detailParts = [`${date} at ${time}`];
+  const detailParts = [event.timeUnknown ? date + ' · Time TBA' : `${date} at ${time}`];
   if (event.price) detailParts.push(escapeHtml(event.price));
   const place = event.location || event.organizer ? venueLine(event) : '';
   if (place) detailParts.push(escapeHtml(place));
@@ -247,13 +248,13 @@ export function generateTop30LiveEmailText(options: Top30LiveEmailOptions): stri
   const eventList = newEvents
     .map((event) => {
       const date = formatEasternDate(new Date(event.startDate));
-      const time = formatEasternTime(new Date(event.startDate));
+      const time = event.timeUnknown ? 'Time TBA' : formatEasternTime(new Date(event.startDate));
       const eventUrl = `${appUrl}/events/${generateEventSlug(
         event.title,
         new Date(event.startDate),
         event.id
       )}`;
-      const detailParts = [`${date} at ${time}`];
+      const detailParts = [event.timeUnknown ? date + ' · Time TBA' : `${date} at ${time}`];
       if (event.price) detailParts.push(event.price);
       const place = event.location || event.organizer ? venueLine(event) : '';
       if (place) detailParts.push(place);
@@ -436,7 +437,9 @@ export function generateTop30WeeklyEmailText(options: Top30WeeklyEmailOptions): 
     .map(([dateKey, dateEvents]) => {
       const eventList = dateEvents
         .map((event) => {
-          const time = formatEasternTime(new Date(event.startDate));
+          const time = event.timeUnknown
+            ? 'Time TBA'
+            : formatEasternTime(new Date(event.startDate));
           const eventUrl = `${appUrl}/events/${generateEventSlug(
             event.title,
             new Date(event.startDate),

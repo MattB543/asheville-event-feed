@@ -172,6 +172,7 @@ export async function GET(request: Request) {
       eventsFiltered: filteredEvents.length,
       spamFiltered,
       eventsChecked: stats.eventsChecked,
+      eventsErrored: stats.eventsErrored,
       eventsSkipped: stats.eventsSkipped,
       eventsNotAttempted: stats.eventsNotAttempted,
       stoppedEarly: stats.stoppedEarly ?? null,
@@ -190,6 +191,12 @@ export async function GET(request: Request) {
 
     // Recorded before Slack, so the record doesn't depend on the webhook
     currentStep = 'recording the run';
+    const attempted = stats.eventsChecked + stats.eventsSkipped;
+    if (filteredEvents.length && attempted === stats.eventsErrored) {
+      const message = 'Verification produced no successful checks or writes';
+      await failCronJob(runId, new Error(message), { ...resultSummary, outcomes });
+      return NextResponse.json({ success: false, error: message }, { status: 500 });
+    }
     await completeCronJob(runId, { ...resultSummary, outcomes });
 
     currentStep = 'sending Slack notification';

@@ -145,7 +145,7 @@ export async function scrapePechaKucha(): Promise<ScrapedEvent[]> {
     return results;
   } catch (error) {
     console.error('[PechaKucha] Scrape failed:', error);
-    return [];
+    throw error;
   }
 }
 

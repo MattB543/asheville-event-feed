@@ -4,6 +4,7 @@ import { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import IntentLink from '@/components/IntentLink';
+import { getDateStringEastern, calendarDay } from '@/lib/utils/timezone';
 import EventCard, { CARD_BOX, LAST_CARD_ROUNDED } from '@/components/EventCard';
 import { ToastProvider } from '@/components/ui/Toast';
 import { generateEventSlug } from '@/lib/utils/slugify';
@@ -126,6 +127,7 @@ export default function SimilarEventsSection({
         (groups, event) => {
           const date = new Date(event.startDate);
           const dateKey = date.toLocaleDateString('en-US', {
+            timeZone: 'America/New_York',
             weekday: 'short',
             month: 'short',
             day: 'numeric',
@@ -143,16 +145,14 @@ export default function SimilarEventsSection({
   // Format date header with Today/Tomorrow support
   const formatDateHeader = (date: Date): string => {
     const today = new Date();
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-
-    if (date.toDateString() === today.toDateString()) {
-      return `Today, ${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+    if (getDateStringEastern(date) === getDateStringEastern(today)) {
+      return `Today, ${date.toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' })}`;
     }
-    if (date.toDateString() === tomorrow.toDateString()) {
-      return `Tomorrow, ${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+    if (calendarDay(date) === calendarDay(today, true)) {
+      return `Tomorrow, ${date.toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' })}`;
     }
     return date.toLocaleDateString('en-US', {
+      timeZone: 'America/New_York',
       weekday: 'short',
       month: 'short',
       day: 'numeric',
@@ -268,8 +268,7 @@ export default function SimilarEventsSection({
                         timeUnknown: similarEvent.timeUnknown,
                         recurringType: similarEvent.recurringType,
                       }}
-                      onHide={() => {}}
-                      onBlockHost={() => {}}
+                      showCurate={false}
                       isFavorited={favoriteIds.has(similarEvent.id)}
                       favoriteCount={favoriteCounts[similarEvent.id] || 0}
                       onToggleFavorite={onToggleFavorite}
@@ -309,8 +308,7 @@ export default function SimilarEventsSection({
                   timeUnknown: similarEvent.timeUnknown,
                   recurringType: similarEvent.recurringType,
                 }}
-                onHide={() => {}}
-                onBlockHost={() => {}}
+                showCurate={false}
                 isFavorited={favoriteIds.has(similarEvent.id)}
                 favoriteCount={favoriteCounts[similarEvent.id] || 0}
                 onToggleFavorite={onToggleFavorite}

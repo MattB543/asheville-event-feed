@@ -402,46 +402,46 @@ after a day. See "Email alerts".
 
 RLS is enabled on all tables. Supabase's "RLS auto-enable trigger" is active, so new tables will have RLS enabled automatically. All database writes from the app go through server-side Drizzle ORM using `DATABASE_URL` (the `postgres` role), which bypasses RLS. RLS policies only govern access via Supabase's PostgREST API (the `anon` and `authenticated` roles exposed by the client-side anon key).
 
-**Important:** Drizzle ORM does not manage RLS. When adding new tables via `drizzle-kit push`, you must manually create RLS policies and configure grants via SQL (Supabase Dashboard SQL Editor or a migration file). Without policies, RLS defaults to deny-all for `anon`/`authenticated`.
+**Important:** Apply reviewed incremental SQL on hosted databases. Schema push can disable existing RLS because the TypeScript schema does not declare policies. Check RLS and the effective grants for both client roles after each migration. See `drizzle/0036_server_access.sql`.
 
-| Table                 | anon                 | authenticated                                     |
-| --------------------- | -------------------- | ------------------------------------------------- |
-| `events`              | SELECT               | SELECT                                            |
-| `curated_events`      | SELECT               | SELECT, INSERT, UPDATE, DELETE (own)              |
-| `curator_profiles`    | SELECT (public only) | SELECT (own + public), INSERT (own), UPDATE (own) |
-| `matching_questions`  | SELECT (active only) | SELECT (active only)                              |
-| `submitted_events`    | INSERT               | INSERT                                            |
-| `user_preferences`    | —                    | SELECT, INSERT, UPDATE (own)                      |
-| `newsletter_settings` | —                    | SELECT, INSERT, UPDATE (own)                      |
-| `matching_profiles`   | —                    | SELECT, INSERT, UPDATE (own)                      |
-| `matching_answers`    | —                    | SELECT, INSERT, UPDATE (own)                      |
-| `cron_job_runs`       | —                    | —                                                 |
-| `poster_uploads`      | —                    | —                                                 |
-| `poster_extractions`  | —                    | —                                                 |
-| `groups`              | —                    | —                                                 |
-| `news_sources`        | —                    | —                                                 |
-| `news_articles`       | —                    | —                                                 |
-| `news_stories`        | —                    | —                                                 |
-| `news_days`           | —                    | —                                                 |
-| `event_tracks`        | —                    | —                                                 |
-| `playlist_picks`      | —                    | —                                                 |
-| `genre_notes`         | —                    | —                                                 |
-| `season_picks`        | —                    | —                                                 |
-| `season_settings`     | —                    | —                                                 |
-| `letter_signatures`   | —                    | —                                                 |
-| `top30_ranks`         | —                    | —                                                 |
-| `camp_providers`      | —                    | —                                                 |
-| `camps`               | —                    | —                                                 |
-| `camp_sites`          | —                    | —                                                 |
-| `camp_views`          | —                    | —                                                 |
-| `camp_calendars`      | —                    | —                                                 |
-| `food_truck_stops`    | —                    | —                                                 |
-| `food_truck_logos`    | —                    | —                                                 |
-| `food_truck_reviews`  | —                    | —                                                 |
-| `email_subscribers`   | —                    | —                                                 |
-| `email_alerts`        | —                    | —                                                 |
-| `email_alert_events`  | —                    | —                                                 |
-| `email_signups`       | —                    | —                                                 |
+| Table                 | anon                 | authenticated                        |
+| --------------------- | -------------------- | ------------------------------------ |
+| `events`              | —                    | —                                    |
+| `curated_events`      | SELECT               | SELECT, INSERT, UPDATE, DELETE (own) |
+| `curator_profiles`    | SELECT (public only) | SELECT (own + public)                |
+| `matching_questions`  | SELECT (active only) | SELECT (active only)                 |
+| `submitted_events`    | INSERT               | INSERT                               |
+| `user_preferences`    | —                    | SELECT, INSERT, UPDATE (own)         |
+| `newsletter_settings` | —                    | SELECT, INSERT, UPDATE (own)         |
+| `matching_profiles`   | —                    | SELECT (own)                         |
+| `matching_answers`    | —                    | SELECT (own)                         |
+| `cron_job_runs`       | —                    | —                                    |
+| `poster_uploads`      | —                    | —                                    |
+| `poster_extractions`  | —                    | —                                    |
+| `groups`              | —                    | —                                    |
+| `news_sources`        | —                    | —                                    |
+| `news_articles`       | —                    | —                                    |
+| `news_stories`        | —                    | —                                    |
+| `news_days`           | —                    | —                                    |
+| `event_tracks`        | —                    | —                                    |
+| `playlist_picks`      | —                    | —                                    |
+| `genre_notes`         | —                    | —                                    |
+| `season_picks`        | —                    | —                                    |
+| `season_settings`     | —                    | —                                    |
+| `letter_signatures`   | —                    | —                                    |
+| `top30_ranks`         | —                    | —                                    |
+| `camp_providers`      | —                    | —                                    |
+| `camps`               | —                    | —                                    |
+| `camp_sites`          | —                    | —                                    |
+| `camp_views`          | —                    | —                                    |
+| `camp_calendars`      | —                    | —                                    |
+| `food_truck_stops`    | —                    | —                                    |
+| `food_truck_logos`    | —                    | —                                    |
+| `food_truck_reviews`  | —                    | —                                    |
+| `email_subscribers`   | —                    | —                                    |
+| `email_alerts`        | —                    | —                                    |
+| `email_alert_events`  | —                    | —                                    |
+| `email_signups`       | —                    | —                                    |
 
 "Own" means the policy restricts access to rows where `user_id = auth.uid()` (or `profile_id` belongs to the user for `matching_answers`).
 
@@ -1346,7 +1346,6 @@ When an event that's over has a later date (`sameEventKey`: same title, venue an
 | `npm run test:greyeagle`       | Test Grey Eagle scraper                        |
 | `npm run test:storyparlor`     | Test Story Parlor scraper                      |
 | `npm run test:misfit`          | Test Misfit Improv scraper                     |
-| `npm run test:udharma`         | Test UDharma scraper                           |
 | `npm run test:library`         | Test library scraper (7 systems)               |
 | `npm run test:cityofasheville` | Test City of Asheville meetings scraper        |
 | `npm run test:buncombecounty`  | Test Buncombe County calendar scraper          |
@@ -1357,9 +1356,6 @@ When an event that's over has a later date (`sameEventKey`: same title, venue an
 | `npm run food-trucks:reviews`  | Read trucks' review scores (`-- --dry-run`)    |
 | `npm run db:check`             | Check database connection                      |
 | `npm run db:count`             | Count events by source                         |
-| `npm run db:tags`              | Check tag statistics                           |
-| `npm run db:clear`             | Clear all events (destructive!)                |
-| `npm run backfill`             | Backfill Eventbrite events                     |
 | `npm run backfill:embeddings`  | Backfill embeddings for existing events        |
 | `npm run tag:events`           | Tag all untagged events                        |
 
@@ -1514,18 +1510,14 @@ npm install
 cp .env.example .env
 # Edit .env with your Supabase DATABASE_URL and optional API keys
 
-# 3. Push database schema
-npx drizzle-kit push
+# 3. Apply reviewed SQL migrations in Supabase and check RLS and grants.
 
 # 4. Test scrapers
 npm run test:avl
 npm run test:eventbrite
 npm run test:meetup
 
-# 5. Backfill data
-npm run backfill
-
-# 6. Start dev server
+# 5. Start dev server
 npm run dev
 
 # 7. Trigger manual scrape (in another terminal)

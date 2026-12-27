@@ -29,6 +29,7 @@
  *
  * Run: npx tsx scripts/groups/build-directory.ts
  */
+import { publicGroupValue } from './publicData';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { GROUP_CATEGORIES, isGroupCategory } from '../../lib/groups/categories';
@@ -393,6 +394,22 @@ function main() {
     }
   }
 
+  // Sanitize before validation so required identities cannot be blanked on write.
+  for (const g of groups) {
+    for (const field of [
+      'description',
+      'website',
+      'meetup_url',
+      'schedule',
+      'home_base',
+    ] as const) {
+      if (publicGroupValue(field, g[field]) !== g[field]) g[field] = null;
+    }
+    if (JSON.stringify(g) !== JSON.stringify(g, publicGroupValue)) {
+      fail('A directory identity contains private contact or meeting details.');
+    }
+  }
+  bail();
   // --- Validate.
   const slugs = new Map<string, string>();
   const directoryKeys = new Set<string>();

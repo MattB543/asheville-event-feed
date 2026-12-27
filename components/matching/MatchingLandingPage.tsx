@@ -1,3 +1,5 @@
+import { MATCHING_OPEN } from '@/lib/matching/programs';
+import ClosedMatching from './ClosedMatching';
 import Image from 'next/image';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -20,6 +22,7 @@ interface MatchingLandingPageProps {
 }
 
 export default async function MatchingLandingPage({ program }: MatchingLandingPageProps) {
+  if (!MATCHING_OPEN) return <ClosedMatching program={program} />;
   const config = getMatchingProgramConfig(program);
   const supabase = await createClient();
   const {

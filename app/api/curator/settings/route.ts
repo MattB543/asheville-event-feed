@@ -51,7 +51,12 @@ export async function POST(request: NextRequest) {
     const showProfilePicture = isBoolean(parsed.showProfilePicture)
       ? parsed.showProfilePicture
       : undefined;
-    const avatarUrl = isString(parsed.avatarUrl) ? parsed.avatarUrl : undefined;
+    const avatarUrl =
+      showProfilePicture === false || parsed.avatarUrl === null
+        ? null
+        : isString(parsed.avatarUrl)
+          ? parsed.avatarUrl
+          : undefined;
 
     // Ensure profile exists first
     await getOrCreateCuratorProfile(user.id, user.email || '');

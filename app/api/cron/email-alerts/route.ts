@@ -17,19 +17,20 @@ export async function GET(request: Request) {
   if (!verifyAuthToken(request.headers.get('authorization'), env.CRON_SECRET)) {
     return new NextResponse('Unauthorized', { status: 401 });
   }
-  if (!emailOffer().alerts) {
-    return NextResponse.json({
-      success: true,
-      skipped: true,
-      reason: 'EMAIL_POSTAL_ADDRESS is not set',
-    });
-  }
-
   let runId: string | null = null;
   try {
     runId = await startCronJob('email-alerts');
   } catch (trackerErr) {
     console.error('[EmailAlerts] Failed to start cron job tracker:', trackerErr);
+  }
+  if (!emailOffer().alerts) {
+    const skipped = {
+      success: true,
+      skipped: true,
+      reason: 'EMAIL_POSTAL_ADDRESS is not set',
+    };
+    await completeCronJob(runId, skipped);
+    return NextResponse.json(skipped);
   }
   try {
     const { problem, ...run } = await sendDueEmails();

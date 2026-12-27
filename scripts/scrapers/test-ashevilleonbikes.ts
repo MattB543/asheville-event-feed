@@ -6,6 +6,7 @@
  *   npx tsx scripts/scrapers/test-ashevilleonbikes.ts --db
  */
 
+import { requireLocalDatabase } from '../requireLocalDatabase';
 import 'dotenv/config';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -180,14 +181,10 @@ async function runDatabaseTest(scrapedEvents: ScrapedEvent[]): Promise<void> {
     console.log(`  URL: ${event.url}`);
     console.log();
   }
-
-  console.log('To remove test events:');
-  console.log(
-    `  npx tsx -e "import { db } from './lib/db'; import { events } from './lib/db/schema'; import { eq } from 'drizzle-orm'; await db.delete(events).where(eq(events.source, '${SOURCE}'))"`
-  );
 }
 
 async function main() {
+  if (process.argv.includes('--db')) requireLocalDatabase(true);
   const runDbTest = process.argv.includes('--db');
 
   try {

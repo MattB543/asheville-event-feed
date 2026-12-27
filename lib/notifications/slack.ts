@@ -26,12 +26,14 @@ export async function sendSubmissionNotification(submission: EventSubmission): P
 
   // Format the date nicely
   const dateStr = submission.startDate.toLocaleDateString('en-US', {
+    timeZone: 'America/New_York',
     weekday: 'short',
     month: 'short',
     day: 'numeric',
     year: 'numeric',
   });
   const timeStr = submission.startDate.toLocaleTimeString('en-US', {
+    timeZone: 'America/New_York',
     hour: 'numeric',
     minute: '2-digit',
     hour12: true,

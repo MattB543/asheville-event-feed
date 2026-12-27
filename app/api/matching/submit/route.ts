@@ -1,3 +1,4 @@
+import { MATCHING_OPEN } from '@/lib/matching/programs';
 import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { db } from '@/lib/db';
@@ -13,6 +14,8 @@ import {
 import { isValidHttpsUrl } from '@/lib/matching/urlValidation';
 
 export async function POST(request: NextRequest) {
+  if (!MATCHING_OPEN)
+    return NextResponse.json({ error: 'Matching has closed for this event.' }, { status: 410 });
   try {
     const supabase = await createClient();
     const {

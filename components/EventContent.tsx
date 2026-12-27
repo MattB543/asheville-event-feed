@@ -118,6 +118,7 @@ export default function EventContent({
       generateCalendarUrlForEvent({
         title: event.title,
         startDate,
+        timeUnknown: event.timeUnknown,
         description: event.description ?? null,
         location: event.location ?? null,
         pageUrl: calendarPageUrl,
@@ -131,6 +132,7 @@ export default function EventContent({
     downloadEventAsICS({
       title: event.title,
       startDate,
+      timeUnknown: event.timeUnknown,
       description: event.description ?? null,
       location: event.location ?? null,
       url: event.url,

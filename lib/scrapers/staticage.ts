@@ -356,7 +356,7 @@ function formatEvent(event: StaticAgeEvent): ScrapedEvent | null {
     price: formatPrice(event.price, event.dayOfPrice),
     url,
     imageUrl: getImageUrl(event),
-    recurringType: event.isReoccurring ? 'daily' : undefined,
+    // isReoccurring gives no cadence. Only confirmed daily listings use the daily filter.
   };
 }
 
@@ -389,8 +389,7 @@ export async function scrapeStaticAge(): Promise<ScrapedEvent[]> {
       /<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/
     );
     if (!nextDataMatch) {
-      console.error('[StaticAge] Could not find __NEXT_DATA__ script tag');
-      return [];
+      throw new Error('[StaticAge] Missing listing data');
     }
 
     let nextData: NextData;
@@ -398,7 +397,7 @@ export async function scrapeStaticAge(): Promise<ScrapedEvent[]> {
       nextData = JSON.parse(nextDataMatch[1]) as NextData;
     } catch (parseError) {
       console.error('[StaticAge] Failed to parse __NEXT_DATA__:', parseError);
-      return [];
+      throw parseError;
     }
 
     await debugSave('01-raw-next-data.json', nextData);
@@ -436,7 +435,7 @@ export async function scrapeStaticAge(): Promise<ScrapedEvent[]> {
     return events;
   } catch (error) {
     console.error('[StaticAge] Scrape failed:', error);
-    return [];
+    throw error;
   }
 }
 

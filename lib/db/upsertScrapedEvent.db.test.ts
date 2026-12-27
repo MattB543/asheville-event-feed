@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 import { db } from './index';
 import { events } from './schema';
+import { restoreCalendarUrls } from './calendarUrls';
 import { upsertScrapedEvent } from './upsertScrapedEvent';
 import type { ScrapedEvent } from '@/lib/scrapers/types';
 
@@ -24,6 +25,87 @@ const stored = async () => (await db.select().from(events).where(eq(events.url, 
 describe('saving a scraped event', () => {
   beforeEach(async () => {
     await db.execute(sql`TRUNCATE events CASCADE`);
+  });
+
+  it('reuses a previous calendar URL only for the session that owned it', async () => {
+    const startDate = new Date('2027-01-03T00:00Z');
+    const url = URL + '#2027-01-03-' + startDate.getTime();
+    await upsertScrapedEvent(
+      scraped({
+        source: 'UDHARMA',
+        sourceId: 'udharma-gc-series@google.com-' + startDate.getTime(),
+        url,
+        startDate,
+      })
+    );
+    const session = (name: string) =>
+      scraped({
+        source: 'UDHARMA',
+        sourceId: 'udharma-gc-' + name + '-2027-01-02',
+        url: URL + '#' + name,
+        startDate,
+      });
+    const rows = [session('other'), session('series')];
+    await restoreCalendarUrls(rows);
+    expect(rows.map((row) => row.url)).toEqual([URL + '#other', url]);
+    for (const row of rows) await upsertScrapedEvent(row);
+    expect(await db.select({ id: events.id }).from(events)).toHaveLength(2);
+  });
+
+  it.each([
+    ['UDHARMA', 'udharma-gc-demo', 'udharma-gc-demo-2027-01-02', '2027-01-02T00:00Z'],
+    ['ASHEVILLE_ON_BIKES', 'aob-demo@google.com', 'aob-ical-demo', '2027-01-02T00:00Z'],
+    ['ASHEVILLE_ON_BIKES', 'aob-demo@google.com', 'aob-ical-demo-2027-01-02', '2027-01-01T05:00Z'],
+  ] as const)(
+    'updates the legacy all-day calendar row for %s (%s) instead of duplicating it',
+    async (source, oldId, sourceId, oldDate) => {
+      const startDate = new Date(oldDate);
+      const url = URL + '#2027-01-02-' + startDate.getTime();
+      await upsertScrapedEvent(
+        scraped({ source, sourceId: oldId + '-' + startDate.getTime(), url, startDate })
+      );
+      const current = scraped({
+        source,
+        sourceId,
+        url: URL + '#new',
+        timeUnknown: true,
+        startDate: new Date('2027-01-02T05:00Z'),
+      });
+      await restoreCalendarUrls([current]);
+      expect(current.url).toBe(url);
+      expect(await upsertScrapedEvent(current)).toEqual({ inserted: false });
+      expect((await db.select().from(events)).map((e) => e.startDate)).toEqual([current.startDate]);
+      const timed = { ...current, url: URL + '#changed', timeUnknown: false };
+      await restoreCalendarUrls([timed]);
+      expect(timed.url).toBe(url);
+    }
+  );
+
+  it('clears only derived scores when a listing changes its daily cadence', async () => {
+    await upsertScrapedEvent(scraped());
+    const override = { score: 20 };
+    for (const type of ['daily', undefined] as const) {
+      await db
+        .update(events)
+        .set({ score: 5, scoreReason: 'old', scoreSocial: 3, scoreOverride: override });
+      await upsertScrapedEvent(scraped({ recurringType: type }));
+      expect(await stored()).toMatchObject({
+        score: null,
+        scoreReason: null,
+        scoreSocial: null,
+        scoreOverride: override,
+      });
+    }
+  });
+  it('saves daily recurrence, refreshes the end date and clears it on a one-off', async () => {
+    const first = inDays(20),
+      last = inDays(30);
+    for (const recurringEndDate of [first, last]) {
+      await upsertScrapedEvent(scraped({ recurringType: 'daily', recurringEndDate }));
+      expect(await stored()).toMatchObject({ recurringType: 'daily', recurringEndDate });
+    }
+    await upsertScrapedEvent(scraped());
+    expect(await stored()).toMatchObject({ recurringType: null, recurringEndDate: null });
   });
 
   it('inserts a new URL, then updates it on the next scrape', async () => {

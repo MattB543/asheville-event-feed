@@ -549,7 +549,7 @@ export async function scrapeRevolve(): Promise<ScrapedEvent[]> {
     return events;
   } catch (error) {
     console.error('[Revolve] Scrape failed:', error);
-    return [];
+    throw error;
   }
 }
 

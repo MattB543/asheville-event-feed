@@ -1,3 +1,4 @@
+import { calendarDay } from './timezone';
 /**
  * Google Calendar URL Generator
  *
@@ -21,27 +22,9 @@ interface GoogleCalendarEventParams {
   pageUrl?: string;
 }
 
-/**
- * Format date for all-day events (YYYYMMDD)
- */
-function formatDateOnly(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}${month}${day}`;
-}
-
-/**
- * Format date for timed events (YYYYMMDDTHHmmss)
- */
+// Explicit instants avoid interpreting a visitor's wall time as Eastern.
 function formatDateTime(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  const hours = String(date.getHours()).padStart(2, '0');
-  const minutes = String(date.getMinutes()).padStart(2, '0');
-  const seconds = String(date.getSeconds()).padStart(2, '0');
-  return `${year}${month}${day}T${hours}${minutes}${seconds}`;
+  return date.toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
 }
 
 /**
@@ -49,15 +32,6 @@ function formatDateTime(date: Date): string {
  */
 function addHours(date: Date, hours: number): Date {
   return new Date(date.getTime() + hours * 60 * 60 * 1000);
-}
-
-/**
- * Add days to a date
- */
-function addDays(date: Date, days: number): Date {
-  const result = new Date(date);
-  result.setDate(result.getDate() + days);
-  return result;
 }
 
 /**
@@ -91,13 +65,13 @@ export function generateGoogleCalendarUrl(params: GoogleCalendarEventParams): st
   // Required: Dates
   if (params.isAllDay) {
     // All-day format: YYYYMMDD/YYYYMMDD (end date must be +1 day)
-    const startStr = formatDateOnly(startDate);
+    const startStr = calendarDay(startDate);
     const endDate = params.endDate
       ? params.endDate instanceof Date
         ? params.endDate
         : new Date(params.endDate)
       : startDate;
-    const endStr = formatDateOnly(addDays(endDate, 1));
+    const endStr = calendarDay(endDate, true);
     urlParams.set('dates', `${startStr}/${endStr}`);
   } else {
     // Timed format: YYYYMMDDTHHmmss/YYYYMMDDTHHmmss
@@ -132,6 +106,7 @@ export function generateGoogleCalendarUrl(params: GoogleCalendarEventParams): st
  * (convenience wrapper for the EventCard component)
  */
 export function generateCalendarUrlForEvent(event: {
+  timeUnknown?: boolean | null;
   title: string;
   startDate: Date;
   description?: string | null;
@@ -141,6 +116,7 @@ export function generateCalendarUrlForEvent(event: {
   return generateGoogleCalendarUrl({
     title: event.title,
     startDate: event.startDate,
+    isAllDay: event.timeUnknown === true,
     description: event.description,
     location: event.location,
     timezone: 'America/New_York', // Asheville timezone

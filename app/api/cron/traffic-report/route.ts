@@ -16,19 +16,20 @@ export async function GET(request: Request) {
   if (!verifyAuthToken(request.headers.get('authorization'), env.CRON_SECRET)) {
     return new NextResponse('Unauthorized', { status: 401 });
   }
-  if (!isSlackEnabled() || !isPosthogReadable()) {
-    return NextResponse.json({
-      success: true,
-      skipped: true,
-      reason: 'SLACK_WEBHOOK, POSTHOG_PERSONAL_API_KEY or POSTHOG_PROJECT_ID is not set',
-    });
-  }
-
   let runId: string | null = null;
   try {
     runId = await startCronJob('traffic-report');
   } catch (trackerErr) {
     console.error('[TrafficReport] Failed to start cron job tracker:', trackerErr);
+  }
+  if (!isSlackEnabled() || !isPosthogReadable()) {
+    const skipped = {
+      success: true,
+      skipped: true,
+      reason: 'SLACK_WEBHOOK, POSTHOG_PERSONAL_API_KEY or POSTHOG_PROJECT_ID is not set',
+    };
+    await completeCronJob(runId, skipped);
+    return NextResponse.json(skipped);
   }
 
   try {

@@ -37,6 +37,7 @@ import type { ScrapedEvent } from '@/lib/scrapers/types';
 import { env, isFacebookEnabled, isLocalScrapeRuntime } from '@/lib/config/env';
 import { findDuplicates, getIdsToRemove } from '@/lib/utils/deduplication';
 import { applyDuplicateGroup } from '@/lib/db/dedupWrites';
+import { restoreCalendarUrls } from '@/lib/db/calendarUrls';
 import { upsertScrapedEvent } from '@/lib/db/upsertScrapedEvent';
 import { copyFacebookImages } from '@/lib/events/facebookImages';
 import { verifyAuthToken } from '@/lib/utils/auth';
@@ -361,6 +362,7 @@ export async function GET(request: Request) {
     // Two sources can list one URL (AVL Today links to venues' own event pages). Writing both
     // would flip the row between their titles and times on every run, and the upsert reads a new
     // title as a new event, dropping its AI work and admin edits. Keep the later source's copy.
+    await restoreCalendarUrls(allEvents);
     const eventsToSave = [...new Map(allEvents.map((event) => [event.url, event])).values()];
 
     // Upsert phase
@@ -571,6 +573,7 @@ export async function GET(request: Request) {
       updated: stats.upsert.updated,
       duplicatesRemoved: stats.dedup.removed,
       ...(onlyLocal && { onlyLocal: true }),
+      ...(onlySource && { onlySource }),
       skippedSources,
       pausedSources,
       scrapers: scraperStats,
@@ -588,6 +591,14 @@ export async function GET(request: Request) {
       facebookImages,
     };
 
+    if (
+      (failCount && !scraperStats.some((s) => s.ok)) ||
+      (stats.upsert.failed && !stats.upsert.success)
+    ) {
+      const message = 'All active scrapers or all event writes failed';
+      await failCronJob(runId, new Error(message), result);
+      return NextResponse.json({ success: false, error: message }, { status: 500 });
+    }
     await completeCronJob(runId, result);
 
     return NextResponse.json({

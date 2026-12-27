@@ -7,6 +7,7 @@ interface DigestEvent {
   id: string;
   title: string;
   startDate: Date;
+  timeUnknown?: boolean | null;
   location?: string | null;
   organizer?: string | null;
   price?: string | null;
@@ -206,7 +207,7 @@ function generateEventCard(event: DigestEvent, appUrl: string): string {
     new Date(event.startDate),
     event.id
   )}`;
-  const time = formatEasternTime(new Date(event.startDate));
+  const time = event.timeUnknown ? 'Time TBA' : formatEasternTime(new Date(event.startDate));
   const imageUrl = event.imageUrl?.startsWith('http')
     ? event.imageUrl
     : event.imageUrl
@@ -347,7 +348,9 @@ Manage preferences: ${appUrl}/profile
     curatedEvents && curatedEvents.length > 0
       ? `Curated picks\n${'-'.repeat(13)}\n${curatedEvents
           .map((event) => {
-            const time = formatEasternTime(new Date(event.startDate));
+            const time = event.timeUnknown
+              ? 'Time TBA'
+              : formatEasternTime(new Date(event.startDate));
             const eventUrl = `${appUrl}/events/${generateEventSlug(
               event.title,
               new Date(event.startDate),
@@ -376,7 +379,9 @@ Manage preferences: ${appUrl}/profile
     .map(([dateKey, dateEvents]) => {
       const eventList = dateEvents
         .map((event) => {
-          const time = formatEasternTime(new Date(event.startDate));
+          const time = event.timeUnknown
+            ? 'Time TBA'
+            : formatEasternTime(new Date(event.startDate));
           const eventUrl = `${appUrl}/events/${generateEventSlug(
             event.title,
             new Date(event.startDate),

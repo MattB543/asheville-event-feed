@@ -1,3 +1,4 @@
+import { parseSubmittedDate } from '@/lib/utils/timezone';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { submittedEvents } from '@/lib/db/schema';
@@ -126,7 +127,7 @@ export async function POST(request: Request) {
   }
 
   // Parse and validate start date
-  const startDate = new Date(startDateRaw);
+  const startDate = parseSubmittedDate(startDateRaw);
   if (isNaN(startDate.getTime())) {
     return NextResponse.json(
       {
@@ -141,7 +142,7 @@ export async function POST(request: Request) {
   // Parse optional end date
   let endDate: Date | null = null;
   if (endDateRaw) {
-    endDate = new Date(endDateRaw);
+    endDate = parseSubmittedDate(endDateRaw);
     if (isNaN(endDate.getTime())) {
       return NextResponse.json(
         {

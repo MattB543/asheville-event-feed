@@ -1096,7 +1096,9 @@ async function readVenue(venue: VenueCalendar, now: Date, horizon: Date): Promis
       return readTicketmaster(venue);
 
     case 'ical': {
-      const occurrences = await expandCalendar(await fetchText(venue, venue.url), now, horizon);
+      const occurrences = await expandCalendar(await fetchText(venue, venue.url), now, horizon, {
+        includeCancelled: true,
+      });
       return occurrences.map(({ entry, id, startDate }) => ({
         id,
         title: entry.summary ?? '',

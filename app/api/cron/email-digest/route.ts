@@ -1,3 +1,4 @@
+import { encodeUnsubscribeToken } from '@/lib/notifications/unsubscribe-token';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import {
@@ -482,6 +483,7 @@ export async function GET(request: Request) {
 
     if (activeUsers.length === 0) {
       console.log('[Newsletter] No active users, exiting early');
+      await completeCronJob(runId, stats);
       const totalDuration = Date.now() - jobStartTime;
       return NextResponse.json({
         success: true,
@@ -501,6 +503,7 @@ export async function GET(request: Request) {
 
     if (authError) {
       console.error('[Newsletter] Failed to fetch auth users:', authError);
+      await failCronJob(runId, new Error('Failed to fetch auth users'));
       return NextResponse.json(
         { success: false, error: 'Failed to fetch user emails' },
         { status: 500 }
@@ -616,6 +619,7 @@ export async function GET(request: Request) {
               id: events.id,
               title: events.title,
               startDate: events.startDate,
+              timeUnknown: events.timeUnknown,
               location: events.location,
               organizer: events.organizer,
               price: events.price,
@@ -689,6 +693,7 @@ export async function GET(request: Request) {
         id: event.id,
         title: event.title,
         startDate: event.startDate,
+        timeUnknown: event.timeUnknown,
         location: event.location,
         organizer: event.organizer,
         price: event.price,
@@ -706,7 +711,7 @@ export async function GET(request: Request) {
       }
 
       const appUrl = env.NEXT_PUBLIC_APP_URL;
-      const unsubscribeUrl = `${appUrl}/profile?unsubscribe=true`;
+      const unsubscribeUrl = `${appUrl}/api/email-digest/unsubscribe?token=${encodeUnsubscribeToken(digestUser.userId, 'digest')}`;
 
       const htmlBody = generateDigestEmailHtml({
         recipientName: digestUser.name,
@@ -802,6 +807,7 @@ interface DigestEvent {
   id: string;
   title: string;
   startDate: Date;
+  timeUnknown?: boolean | null;
   location?: string | null;
   organizer?: string | null;
   price?: string | null;

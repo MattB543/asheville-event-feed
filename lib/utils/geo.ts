@@ -284,8 +284,10 @@ const ZIP_ZONES: ZipZone[] = [
   // Black Mountain area
   { zip: '28711', name: 'Black Mountain', bounds: [35.58, 35.68, -82.38, -82.28] },
 
-  // West Asheville / Candler
-  { zip: '28806', name: 'West Asheville', bounds: [35.54, 35.62, -82.62, -82.54] },
+  // Check the narrower downtown area before the overlapping western zone.
+  { zip: '28801', name: 'Downtown Asheville', bounds: [35.57, 35.62, -82.57, -82.52] },
+  // West Asheville
+  { zip: '28806', name: 'West Asheville', bounds: [35.54, 35.62, -82.62, -82.57] },
 
   // South Asheville / Biltmore
   { zip: '28803', name: 'South Asheville', bounds: [35.48, 35.56, -82.58, -82.48] },
@@ -304,9 +306,6 @@ const ZIP_ZONES: ZipZone[] = [
 
   // Woodfin
   { zip: '28804', name: 'Woodfin', bounds: [35.62, 35.68, -82.54, -82.48] },
-
-  // Downtown Asheville (default area)
-  { zip: '28801', name: 'Downtown Asheville', bounds: [35.56, 35.62, -82.58, -82.52] },
 ];
 
 const CITY_ZIPS: Record<string, string> = {
@@ -557,8 +556,7 @@ export function getZipFromCoords(
     }
   }
 
-  // Default to downtown Asheville if in the general area but no specific zone matched
-  return '28801';
+  return undefined;
 }
 
 /**

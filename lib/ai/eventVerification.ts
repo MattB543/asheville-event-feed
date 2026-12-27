@@ -722,6 +722,8 @@ async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | unde
 export interface VerificationRunStats {
   /** Events whose page was judged (by the AI, or as missing from its status) */
   eventsChecked: number;
+  /** Events with a provider, fetch or write error, counted once. */
+  eventsErrored: number;
   /** Events whose page couldn't be fetched */
   eventsSkipped: number;
   /** Events left for a later run because the deadline or a rate limit hit first */
@@ -752,6 +754,7 @@ export async function runVerification(
   const startTime = Date.now();
   const stats: VerificationRunStats = {
     eventsChecked: 0,
+    eventsErrored: 0,
     eventsSkipped: 0,
     eventsNotAttempted: 0,
     totalTokensUsed: 0,
@@ -761,7 +764,8 @@ export async function runVerification(
   const missingBySource = new Map<string, number>();
   const deadCandidates: Array<{ event: EventForVerification; result: VerificationResult }> = [];
 
-  const record = (outcome: VerificationOutcome) => {
+  const record = (outcome: VerificationOutcome, checkFailed = false) => {
+    if (checkFailed || outcome.outcome === 'write_failed') stats.eventsErrored++;
     onOutcome(outcome);
     if (outcome.outcome !== 'kept') {
       const changed = outcome.changes
@@ -838,7 +842,7 @@ export async function runVerification(
     if (!result.error && result.action === 'missing' && isUnlisted(event, now)) {
       deadCandidates.push({ event, result });
     } else {
-      record(await applyVerification(event, result, now));
+      record(await applyVerification(event, result, now), !!result.error);
     }
   }
 

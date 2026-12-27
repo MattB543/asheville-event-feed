@@ -138,6 +138,7 @@ export async function GET(request: Request) {
       id: e.id,
       title: e.title,
       startDate: e.startDate,
+      timeUnknown: e.timeUnknown,
       location: e.location,
       organizer: e.organizer,
       price: e.price,

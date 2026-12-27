@@ -138,7 +138,7 @@ export default async function CuratorProfilePage({ params }: PageProps) {
             bio={profile.bio}
             curationCount={curations.length}
             showProfilePicture={profile.showProfilePicture}
-            avatarUrl={profile.avatarUrl}
+            avatarUrl={profile.showProfilePicture ? profile.avatarUrl : null}
             isVerified={profile.isVerified}
             showVerifyToggle={viewerIsAdmin}
             curatorUserId={profile.userId}

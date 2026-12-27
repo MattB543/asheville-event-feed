@@ -1,3 +1,4 @@
+import { encodeUnsubscribeToken } from '@/lib/notifications/unsubscribe-token';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import Link from 'next/link';
@@ -5,10 +6,15 @@ import { Mail, Shield, User, Heart, ChevronRight, Sparkles, Users, ListChecks } 
 import Header from '@/components/Header';
 import CuratorProfileSettings from '@/components/CuratorProfileSettings';
 import EmailDigestSettings from '@/components/EmailDigestSettings';
-import { getMatchingProgramConfig } from '@/lib/matching/programs';
+import { MATCHING_OPEN, getMatchingProgramConfig } from '@/lib/matching/programs';
 import { getSafeProgram, listMatchingProfilesForUser } from '@/lib/matching/utils';
 
-export default async function ProfilePage() {
+export default async function ProfilePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ unsubscribe?: string }>;
+}) {
+  const wantsUnsubscribe = (await searchParams).unsubscribe === 'true';
   const supabase = await createClient();
 
   // Server-side protection - always use getUser() not getSession()
@@ -18,8 +24,14 @@ export default async function ProfilePage() {
   } = await supabase.auth.getUser();
 
   if (error || !user) {
-    redirect('/login');
+    redirect(
+      wantsUnsubscribe ? '/login?next=' + encodeURIComponent('/profile?unsubscribe=true') : '/login'
+    );
   }
+
+  // Older digest messages linked here without a token. Confirm against the signed-in account.
+  if (wantsUnsubscribe)
+    redirect('/api/email-digest/unsubscribe?token=' + encodeUnsubscribeToken(user.id, 'digest'));
 
   let matchingProfileEntries: Awaited<ReturnType<typeof listMatchingProfilesForUser>> = [];
   try {
@@ -238,11 +250,13 @@ export default async function ProfilePage() {
                           {config.profileTitle}
                         </h2>
                         <p className="text-sm text-gray-600 dark:text-gray-400">
-                          {matchingProfile.status === 'submitted'
-                            ? matchingProfile.allowEditing
-                              ? 'View or edit your submitted profile'
-                              : 'View your submitted answers'
-                            : 'Continue your matching profile'}
+                          {!MATCHING_OPEN
+                            ? 'View saved answers'
+                            : matchingProfile.status === 'submitted'
+                              ? matchingProfile.allowEditing
+                                ? 'View or edit your submitted profile'
+                                : 'View your submitted answers'
+                              : 'Continue your matching profile'}
                         </p>
                       </div>
                     </div>

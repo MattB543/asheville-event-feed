@@ -12,6 +12,7 @@
  *   --dry-run          Show what would be processed without making changes
  */
 
+import { requireLocalDatabase } from '../requireLocalDatabase';
 import 'dotenv/config';
 import { db } from '../../lib/db';
 import { events } from '../../lib/db/schema';
@@ -50,6 +51,7 @@ const chunk = <T>(arr: T[], size: number) =>
   );
 
 async function backfill() {
+  if (!dryRun) requireLocalDatabase();
   console.log('=== Backfill AI Summaries and Embeddings ===\n');
 
   if (dryRun) {

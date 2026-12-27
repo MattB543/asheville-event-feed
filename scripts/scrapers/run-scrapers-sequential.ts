@@ -1,3 +1,4 @@
+import { upsertScrapedEvent } from '../../lib/db/upsertScrapedEvent';
 import { requireLocalDatabase } from '../requireLocalDatabase';
 import { scrapeAvlToday } from '../../lib/scrapers/avltoday';
 import { scrapeEventbrite } from '../../lib/scrapers/eventbrite';
@@ -27,39 +28,7 @@ async function upsertEvents(scrapedEvents: ScrapedEventWithTags[], sourceName: s
     await Promise.all(
       batch.map(async (event) => {
         try {
-          await db
-            .insert(events)
-            .values({
-              sourceId: event.sourceId,
-              source: event.source,
-              title: event.title,
-              description: event.description,
-              startDate: event.startDate,
-              location: event.location,
-              zip: event.zip,
-              organizer: event.organizer,
-              price: event.price,
-              url: event.url,
-              imageUrl: event.imageUrl,
-              tags: event.tags || [],
-              interestedCount: event.interestedCount,
-              goingCount: event.goingCount,
-            })
-            .onConflictDoUpdate({
-              target: events.url,
-              set: {
-                title: event.title,
-                description: event.description,
-                startDate: event.startDate,
-                location: event.location,
-                zip: event.zip,
-                organizer: event.organizer,
-                price: event.price,
-                imageUrl: event.imageUrl,
-                interestedCount: event.interestedCount,
-                goingCount: event.goingCount,
-              },
-            });
+          await upsertScrapedEvent(event);
           success++;
         } catch (err) {
           failed++;

@@ -1,3 +1,4 @@
+import { upsertScrapedEvent } from '../lib/db/upsertScrapedEvent';
 import { requireLocalDatabase } from './requireLocalDatabase';
 import { env } from '../lib/config/env';
 import { GET as scrapeCron } from '../app/api/cron/scrape/route';
@@ -6,8 +7,6 @@ import { GET as dedupCron } from '../app/api/cron/dedup/route';
 import { GET as aiCron } from '../app/api/cron/ai/route';
 import { isOpenRouterEnabled } from '../lib/ai/provider-clients';
 import { scrapeLittleAnimals } from '../lib/scrapers/littleanimals';
-import { db } from '../lib/db';
-import { events } from '../lib/db/schema';
 import type { ScrapedEvent } from '../lib/scrapers/types';
 
 type StepResult = {
@@ -67,42 +66,7 @@ async function upsertScrapedEvents(scrapedEvents: ScrapedEvent[], sourceName: st
     await Promise.all(
       batch.map(async (event) => {
         try {
-          await db
-            .insert(events)
-            .values({
-              sourceId: event.sourceId,
-              source: event.source,
-              title: event.title,
-              description: event.description,
-              startDate: event.startDate,
-              location: event.location,
-              zip: event.zip,
-              organizer: event.organizer,
-              price: event.price,
-              url: event.url,
-              imageUrl: event.imageUrl,
-              tags: [],
-              interestedCount: event.interestedCount,
-              goingCount: event.goingCount,
-              timeUnknown: event.timeUnknown || false,
-              lastSeenAt: new Date(),
-            })
-            .onConflictDoUpdate({
-              target: events.url,
-              set: {
-                title: event.title,
-                description: event.description,
-                startDate: event.startDate,
-                location: event.location,
-                zip: event.zip,
-                organizer: event.organizer,
-                price: event.price,
-                imageUrl: event.imageUrl,
-                interestedCount: event.interestedCount,
-                goingCount: event.goingCount,
-                lastSeenAt: new Date(),
-              },
-            });
+          await upsertScrapedEvent(event);
           success++;
         } catch (err) {
           failed++;

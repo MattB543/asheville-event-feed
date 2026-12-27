@@ -16,7 +16,7 @@ import { extractCity, isAshevilleArea } from '@/lib/utils/geo';
 import { isRecord, isString } from '@/lib/utils/validation';
 import { campsRequested, isCampEvent, isFreeEvent, parsePrice } from '@/lib/utils/eventFilterMatch';
 import { parsePublicOfferPrice } from '@/lib/utils/publicEventPrice';
-import { isInDateRange, resolveCustomDateRange } from '@/lib/api/publicEvents';
+import { isInDateRange, resolveCustomDateRange, parseExportFilters } from '@/lib/api/publicEvents';
 import {
   PUBLIC_EXPORT_ERROR_HEADERS,
   PUBLIC_EXPORT_SUCCESS_HEADERS,
@@ -142,16 +142,7 @@ export async function GET(request: Request) {
     const selectedTimes = parseTimes(timesParam);
 
     // Client-side filters
-    const blockedHostsParam = searchParams.get('blockedHosts');
-    const blockedHosts = [
-      ...searchParams.getAll('blockedHost'),
-      ...(blockedHostsParam?.split(',') ?? []),
-    ].filter(Boolean);
-    const blockedKeywordsParam = searchParams.get('blockedKeywords');
-    const blockedKeywords = [
-      ...searchParams.getAll('blockedKeyword'),
-      ...(blockedKeywordsParam?.split(',') ?? []),
-    ].filter(Boolean);
+    const { blockedHosts, blockedKeywords } = parseExportFilters(searchParams);
     const hiddenEventsParam = searchParams.get('hiddenEvents');
     const hiddenEvents = parseHiddenEvents(hiddenEventsParam);
     const useDefaultFilters = searchParams.get('useDefaultFilters') !== 'false';

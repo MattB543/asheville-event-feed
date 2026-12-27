@@ -52,6 +52,22 @@ describe('saving a scraped event', () => {
     expect(await db.select({ id: events.id }).from(events)).toHaveLength(2);
   });
 
+  it('clears only derived scores when a listing changes its daily cadence', async () => {
+    await upsertScrapedEvent(scraped());
+    const override = { score: 20 };
+    for (const type of ['daily', undefined] as const) {
+      await db
+        .update(events)
+        .set({ score: 5, scoreReason: 'old', scoreSocial: 3, scoreOverride: override });
+      await upsertScrapedEvent(scraped({ recurringType: type }));
+      expect(await stored()).toMatchObject({
+        score: null,
+        scoreReason: null,
+        scoreSocial: null,
+        scoreOverride: override,
+      });
+    }
+  });
   it('saves daily recurrence, refreshes the end date and clears it on a one-off', async () => {
     const first = inDays(20),
       last = inDays(30);

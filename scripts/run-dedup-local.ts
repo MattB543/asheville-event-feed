@@ -85,7 +85,10 @@ async function main() {
     if (fieldUpdates.length > 0) {
       console.log(`Applying ${fieldUpdates.length} data merges...`);
       for (const update of fieldUpdates) {
-        await db.update(events).set(update.fields).where(eq(events.id, update.id));
+        await db
+          .update(events)
+          .set(update.fields)
+          .where(and(dedupEligible, eq(events.id, update.id)));
       }
     }
 

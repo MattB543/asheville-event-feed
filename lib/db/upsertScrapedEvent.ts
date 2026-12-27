@@ -19,6 +19,10 @@ export async function upsertScrapedEvent(event: ScrapedEvent): Promise<{ inserte
   // date every run.
   // An admin-edited title is compared as the source had it.
   const newEvent = sql`COALESCE(${events.editedFields} ->> 'title', ${events.title}) IS DISTINCT FROM ${event.title}::text`;
+  // Daily entries receive a fixed score. Switching cadence invalidates only
+  // the derived score, leaving a curator or admin override in force.
+  const previousScore = (column: AnyPgColumn) =>
+    sql`CASE WHEN ${newEvent} OR ${events.recurringType} IS DISTINCT FROM ${event.recurringType ?? null}::text THEN NULL ELSE ${column} END`;
   const unlessNewEvent = (column: AnyPgColumn, fresh: SQL = sql`NULL`) =>
     sql`CASE WHEN ${newEvent} THEN ${fresh} ELSE ${column} END`;
   // Some sources send only spaces and line breaks, which must never replace real text
@@ -106,13 +110,13 @@ export async function upsertScrapedEvent(event: ScrapedEvent): Promise<{ inserte
         tags: unlessNewEvent(events.tags, sql`'{}'::text[]`),
         aiSummary: unlessNewText(events.aiSummary),
         embedding: unlessNewText(events.embedding),
-        score: unlessNewEvent(events.score),
-        scoreRarity: unlessNewEvent(events.scoreRarity),
-        scoreUnique: unlessNewEvent(events.scoreUnique),
-        scoreMagnitude: unlessNewEvent(events.scoreMagnitude),
-        scoreReason: unlessNewEvent(events.scoreReason),
-        scoreAshevilleWeird: unlessNewEvent(events.scoreAshevilleWeird),
-        scoreSocial: unlessNewEvent(events.scoreSocial),
+        score: previousScore(events.score),
+        scoreRarity: previousScore(events.scoreRarity),
+        scoreUnique: previousScore(events.scoreUnique),
+        scoreMagnitude: previousScore(events.scoreMagnitude),
+        scoreReason: previousScore(events.scoreReason),
+        scoreAshevilleWeird: previousScore(events.scoreAshevilleWeird),
+        scoreSocial: previousScore(events.scoreSocial),
         aiAttempts: unlessNewText(events.aiAttempts, sql`0`),
         aiNextAttemptAt: unlessNewText(events.aiNextAttemptAt),
         lastVerifiedAt: unlessNewEvent(events.lastVerifiedAt),

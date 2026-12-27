@@ -1,3 +1,4 @@
+import { requireLocalDatabase } from '../requireLocalDatabase';
 import { db } from '../../lib/db';
 import { events } from '../../lib/db/schema';
 import { generateEventTags } from '../../lib/ai/tagAndSummarize';
@@ -5,6 +6,7 @@ import { eq } from 'drizzle-orm';
 import { isOpenRouterEnabled } from '../../lib/ai/provider-clients';
 
 async function main() {
+  requireLocalDatabase();
   const openRouterEnabled = isOpenRouterEnabled();
   console.log('Environment check:');
   console.log(`OpenRouter enabled: ${openRouterEnabled}`);

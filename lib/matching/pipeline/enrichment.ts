@@ -90,7 +90,6 @@ async function findReusableCompletedEnrichmentItem(args: {
   const [row] = await db
     .select({
       normalizedText: matchingEnrichmentItems.normalizedText,
-      rawPayload: matchingEnrichmentItems.rawPayload,
       httpStatus: matchingEnrichmentItems.httpStatus,
       errorText: matchingEnrichmentItems.errorText,
     })
@@ -178,7 +177,8 @@ async function upsertEnrichmentItem(args: {
       status: reusable ? 'completed' : args.status,
       sourceSurveyUpdatedAt: args.sourceSurveyUpdatedAt,
       normalizedText: reusable?.normalizedText ?? args.normalizedText ?? null,
-      rawPayload: reusable?.rawPayload ?? args.rawPayload ?? null,
+      // Reusing the normalized text must not reset the raw-data retention clock.
+      rawPayload: reusable ? null : (args.rawPayload ?? null),
       errorText: reusable?.errorText ?? args.errorText ?? null,
       httpStatus: reusable?.httpStatus ?? args.httpStatus ?? null,
       // Reused rows were not dispatched in this run, so keep externalId empty.

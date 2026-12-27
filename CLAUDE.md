@@ -1346,7 +1346,6 @@ When an event that's over has a later date (`sameEventKey`: same title, venue an
 | `npm run test:greyeagle`       | Test Grey Eagle scraper                        |
 | `npm run test:storyparlor`     | Test Story Parlor scraper                      |
 | `npm run test:misfit`          | Test Misfit Improv scraper                     |
-| `npm run test:udharma`         | Test UDharma scraper                           |
 | `npm run test:library`         | Test library scraper (7 systems)               |
 | `npm run test:cityofasheville` | Test City of Asheville meetings scraper        |
 | `npm run test:buncombecounty`  | Test Buncombe County calendar scraper          |
@@ -1357,9 +1356,6 @@ When an event that's over has a later date (`sameEventKey`: same title, venue an
 | `npm run food-trucks:reviews`  | Read trucks' review scores (`-- --dry-run`)    |
 | `npm run db:check`             | Check database connection                      |
 | `npm run db:count`             | Count events by source                         |
-| `npm run db:tags`              | Check tag statistics                           |
-| `npm run db:clear`             | Clear all events (destructive!)                |
-| `npm run backfill`             | Backfill Eventbrite events                     |
 | `npm run backfill:embeddings`  | Backfill embeddings for existing events        |
 | `npm run tag:events`           | Tag all untagged events                        |
 
@@ -1521,10 +1517,7 @@ npm run test:avl
 npm run test:eventbrite
 npm run test:meetup
 
-# 5. Backfill data
-npm run backfill
-
-# 6. Start dev server
+# 5. Start dev server
 npm run dev
 
 # 7. Trigger manual scrape (in another terminal)

@@ -1,3 +1,4 @@
+import { requireLocalDatabase } from './requireLocalDatabase';
 import { env } from '../lib/config/env';
 import { GET as scrapeCron } from '../app/api/cron/scrape/route';
 import { GET as cleanupCron } from '../app/api/cron/cleanup/route';
@@ -139,6 +140,7 @@ async function runLittleAnimalsStep(): Promise<StepResult> {
 }
 
 async function main() {
+  requireLocalDatabase();
   if (!env.CRON_SECRET) {
     console.error('CRON_SECRET not set in .env');
     process.exit(1);

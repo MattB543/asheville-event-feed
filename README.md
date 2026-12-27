@@ -64,13 +64,9 @@ npm install
 
 For hosted Supabase, use a reviewed SQL migration in the SQL editor. Keep RLS enabled and check grants for both client roles. For a new project, generate and review a baseline from the current schema in an empty local database first. The incremental files in `drizzle/` assume existing tables. Never push the Drizzle schema to a hosted database. It omits the live policies and can disable RLS.
 
-### 4. Get some events
+### 4. Check a scraper
 
-```bash
-npm run backfill
-```
-
-This scrapes ~30 pages of Eventbrite events and saves them to your database. Takes a couple minutes.
+`npm run test:avl` previews upcoming events without storing them. For scraper tests that support `--db`, set `TEST_DATABASE_URL` to a disposable local PostgreSQL database whose name ends in `_test`. The manual AI, deduplication and sequential scraping scripts require a local database. Scheduled jobs use their own configuration.
 
 ### 5. Run it
 
@@ -157,8 +153,6 @@ npm run cron:schedule   # View cron job schedules and next run times
 ```bash
 npm run db:check     # Check database connection
 npm run db:count     # Count events by source
-npm run db:tags      # Check tag statistics
-npm run db:clear     # Clear all events (use with caution)
 ```
 
 ### Scrapers
@@ -170,7 +164,6 @@ npm run test:meetup      # Test Meetup scraper
 npm run test:harrahs     # Test Harrah's scraper
 npm run test:orangepeel  # Test Orange Peel scraper
 npm run test:greyeagle   # Test Grey Eagle scraper
-npm run backfill         # Backfill events from Eventbrite
 ```
 
 ### AI Features

@@ -1,4 +1,5 @@
 import { defineConfig } from 'drizzle-kit';
+import { assertLocalDatabase } from './lib/config/localDatabase';
 import { env } from './lib/config/env';
 
 // Prefer DIRECT db connection (5432) for migrations/introspection,
@@ -6,16 +7,7 @@ import { env } from './lib/config/env';
 function getDirectDatabaseUrl(): string {
   const url = env.DATABASE_URL;
   if (process.argv.slice(2).find((arg) => !arg.startsWith('-')) === 'push') {
-    const target = new URL(url);
-    if (
-      !['localhost', '127.0.0.1', '[::1]'].includes(target.hostname.toLowerCase()) ||
-      target.searchParams.has('host') ||
-      target.searchParams.has('hostaddr')
-    ) {
-      throw new Error(
-        'Schema push is local only. Apply reviewed SQL migrations on hosted databases.'
-      );
-    }
+    assertLocalDatabase(url);
   }
   // Replace pooler port (6543) with direct port (5432)
   return url.replace(/:6543\//, ':5432/');

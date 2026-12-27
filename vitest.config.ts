@@ -1,6 +1,9 @@
 import { defineConfig } from 'vitest/config';
 import tsconfigPaths from 'vite-tsconfig-paths';
 
+// Applied before Vitest starts its workers on Windows and Unix.
+process.env.TZ = 'UTC';
+
 // Nested worktrees contain independent copies of the suites and their dependencies.
 const excluded = ['node_modules/**', '.next/**', '.claude/worktrees/**'];
 

@@ -124,3 +124,29 @@ test('a filtered link never shows the unfiltered list while the app loads', asyn
   await expect(page.locator('.feed-skeleton')).toBeVisible();
   await expect(eventLink(page, 'Sample Bluegrass Jam')).toBeHidden();
 });
+
+test('shared ZIP and daily filters reach the events API', async ({page})=>{
+ const pending=page.waitForRequest(r=>new URL(r.url()).pathname==='/api/events' && new URL(r.url()).searchParams.get('zips')==='28801');
+ await page.goto('/events?zips=28801&showDailyEvents=true');
+ const request=await pending;
+ expect(new URL(request.url()).searchParams.get('showDailyEvents')).toBe('true');
+});
+
+test('retry sends the failed chat question once, without partial answers',async({page})=>{
+ const questions:unknown[]=[];
+ await page.route('**/api/chat',async route=>{
+  const payload=route.request().postDataJSON() as {messages:unknown[]};
+  questions.push(payload.messages);
+  const body='data: '+JSON.stringify({choices:[{delta:{content:questions.length===1?'Partial response':'Complete response'}}]})+'\n\n';
+  await route.fulfill({contentType:'text/event-stream',body:body+(questions.length===1?'':'data: [DONE]\n\n')});
+ });
+ await page.goto('/events');
+ await feedReady(page);
+ await page.getByRole('button',{name:'Ask AI',exact:true}).first().click();
+ const field=page.getByPlaceholder('Ask about events...');
+ await field.fill('Any jazz?');
+ await field.press('Enter');
+ await page.getByRole('button',{name:'Try again'}).click();
+ await expect(page.getByText('Complete response')).toBeVisible();
+ expect(questions).toEqual(Array(2).fill([{role:'user',content:'Any jazz?'}]));
+});

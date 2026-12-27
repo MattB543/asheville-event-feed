@@ -1,3 +1,4 @@
+import { requireLocalDatabase } from './requireLocalDatabase';
 import 'dotenv/config';
 import { db } from '../lib/db';
 import { events } from '../lib/db/schema';
@@ -259,6 +260,7 @@ const socialCorrections: DimensionCorrection[] = [
 // ============================================================================
 
 async function main() {
+  requireLocalDatabase();
   let updated = 0;
   let notFound = 0;
   let errors = 0;

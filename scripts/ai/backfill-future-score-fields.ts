@@ -1,3 +1,4 @@
+import { requireLocalDatabase } from '../requireLocalDatabase';
 import { db } from '../../lib/db';
 import { events } from '../../lib/db/schema';
 import { and, eq, isNotNull, isNull, or, sql } from 'drizzle-orm';
@@ -255,6 +256,7 @@ async function processScorePass(stats: Stats): Promise<number> {
 }
 
 async function main() {
+  requireLocalDatabase();
   if (!isOpenRouterEnabled()) {
     console.error('OpenRouter API not enabled (OPENROUTER_API_KEY required)');
     process.exit(1);

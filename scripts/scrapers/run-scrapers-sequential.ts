@@ -1,3 +1,4 @@
+import { requireLocalDatabase } from '../requireLocalDatabase';
 import { scrapeAvlToday } from '../../lib/scrapers/avltoday';
 import { scrapeEventbrite } from '../../lib/scrapers/eventbrite';
 import { scrapeMeetup } from '../../lib/scrapers/meetup';
@@ -7,7 +8,7 @@ import { scrapeGreyEagle } from '../../lib/scrapers/greyeagle';
 import { scrapeLiveMusicAvl } from '../../lib/scrapers/livemusicavl';
 import { db } from '../../lib/db';
 import { events } from '../../lib/db/schema';
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray, isNull, and, sql } from 'drizzle-orm';
 import { findDuplicates, getIdsToRemove, getFieldUpdates } from '../../lib/utils/deduplication';
 import type { ScrapedEventWithTags } from '../../lib/scrapers/types';
 
@@ -76,6 +77,7 @@ async function upsertEvents(scrapedEvents: ScrapedEventWithTags[], sourceName: s
 }
 
 async function main() {
+  requireLocalDatabase();
   console.log('═══════════════════════════════════════════════════════════');
   console.log('Running scrapers sequentially with DB insertion...');
   console.log('═══════════════════════════════════════════════════════════\n');
@@ -194,6 +196,11 @@ async function main() {
 
   // 8. Deduplication
   console.log('8️⃣  Running deduplication...');
+  const eligible = and(
+    isNull(events.dedupedAt),
+    isNull(events.deadAt),
+    sql`${events.hidden} IS NOT TRUE AND ${events.dedupSkip} IS NOT TRUE AND ${events.editedFields} = '{}'::jsonb`
+  );
   const allDbEvents = await db
     .select({
       id: events.id,
@@ -210,7 +217,8 @@ async function main() {
       interestedCount: events.interestedCount,
       goingCount: events.goingCount,
     })
-    .from(events);
+    .from(events)
+    .where(eligible);
 
   const duplicateGroups = findDuplicates(allDbEvents);
   const duplicateIdsToRemove = getIdsToRemove(duplicateGroups);
@@ -218,14 +226,20 @@ async function main() {
 
   // Salvage the losers' data onto the winners before removing them.
   for (const update of fieldUpdates) {
-    await db.update(events).set(update.fields).where(eq(events.id, update.id));
+    await db
+      .update(events)
+      .set(update.fields)
+      .where(and(eligible, eq(events.id, update.id)));
   }
   if (fieldUpdates.length > 0) {
     console.log(`   ✅ Merged data into ${fieldUpdates.length} kept events`);
   }
 
   if (duplicateIdsToRemove.length > 0) {
-    await db.delete(events).where(inArray(events.id, duplicateIdsToRemove));
+    await db
+      .update(events)
+      .set({ dedupedAt: new Date() })
+      .where(and(eligible, inArray(events.id, duplicateIdsToRemove)));
     console.log(`   ✅ Removed ${duplicateIdsToRemove.length} duplicate events`);
   } else {
     console.log('   ✅ No duplicates found');

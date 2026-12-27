@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 import { db } from './index';
 import { events } from './schema';
+import { restoreUrbanDharmaUrls } from './urbanDharmaUrls';
 import { upsertScrapedEvent } from './upsertScrapedEvent';
 import type { ScrapedEvent } from '@/lib/scrapers/types';
 
@@ -24,6 +25,31 @@ const stored = async () => (await db.select().from(events).where(eq(events.url, 
 describe('saving a scraped event', () => {
   beforeEach(async () => {
     await db.execute(sql`TRUNCATE events CASCADE`);
+  });
+
+  it('reuses a previous calendar URL only for the session that owned it', async () => {
+    const startDate = new Date('2027-01-03T00:00Z');
+    const url = URL + '#2027-01-03-' + startDate.getTime();
+    await upsertScrapedEvent(
+      scraped({
+        source: 'UDHARMA',
+        sourceId: 'udharma-gc-series@google.com-' + startDate.getTime(),
+        url,
+        startDate,
+      })
+    );
+    const session = (name: string) =>
+      scraped({
+        source: 'UDHARMA',
+        sourceId: 'udharma-gc-' + name + '-2027-01-02',
+        url: URL + '#' + name,
+        startDate,
+      });
+    const rows = [session('other'), session('series')];
+    await restoreUrbanDharmaUrls(rows);
+    expect(rows.map((row) => row.url)).toEqual([URL + '#other', url]);
+    for (const row of rows) await upsertScrapedEvent(row);
+    expect(await db.select({ id: events.id }).from(events)).toHaveLength(2);
   });
 
   it('saves daily recurrence, refreshes the end date and clears it on a one-off', async () => {

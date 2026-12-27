@@ -70,3 +70,39 @@ it('opts into date-only recurrence without shifting dates or ignoring exclusions
     '2027-03-15T04:00:00.000Z',
   ]);
 });
+
+it('keeps the local show date when the calendar uses UTC, with or without a placeholder', () => {
+  expect(
+    harrahsTiming(
+      'dates=20270101T010000Z/20270101T030000Z EVENT TIME(S) 8 PM'
+    )?.startDate.toISOString()
+  ).toBe('2027-01-01T01:00:00.000Z');
+  expect(harrahsTiming('dates=20270101T050000Z')?.timeUnknown).toBe(true);
+  expect(harrahsTiming('dates=20270101T000000Z/20270101T000000Z')?.timeUnknown).toBe(true);
+  expect(harrahsTiming('dates=20270101T000000Z/20270101T020000Z')?.timeUnknown).toBe(false);
+});
+it('supports venue cancellation updates and date-only exclusions on timed series', async () => {
+  const cal = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'BEGIN:VEVENT',
+    'UID:series',
+    'DTSTART:20270101T170000Z',
+    'RRULE:FREQ=DAILY;COUNT=3',
+    'EXDATE;VALUE=DATE:20270102',
+    'END:VEVENT',
+    'BEGIN:VEVENT',
+    'UID:gone',
+    'DTSTART:20270104T170000Z',
+    'STATUS:CANCELLED',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+  const from = new Date('2026-12-29Z'),
+    to = new Date('2027-01-09Z');
+  const dates = await expandCalendar(cal, from, to);
+  expect(dates.map((d) => d.id)).toEqual(['series-2027-01-01', 'series-2027-01-03']);
+  expect(
+    (await expandCalendar(cal, from, to, { includeCancelled: true })).at(-1)?.entry.status
+  ).toBe('CANCELLED');
+});

@@ -67,7 +67,7 @@ export async function expandCalendar(
   ics: string,
   now: Date,
   horizon: Date,
-  { includeAllDay = false } = {}
+  { includeAllDay = false, includeCancelled = false } = {}
 ): Promise<CalendarOccurrence[]> {
   if (!ics.includes('BEGIN:VCALENDAR') || !ics.includes('END:VCALENDAR')) {
     throw new Error('Calendar response is not a complete iCal feed');
@@ -75,7 +75,7 @@ export async function expandCalendar(
   const parsed = await ical.async.parseICS(movedCopiesLast(ics));
   const occurrences: CalendarOccurrence[] = [];
   const add = (entry: CalendarEntry, id: string, startDate: Date) => {
-    if (entry.status?.toUpperCase() === 'CANCELLED') return;
+    if (!includeCancelled && entry.status?.toUpperCase() === 'CANCELLED') return;
     if (
       (startDate >= now ||
         (entry.start?.dateOnly && getDateStringEastern(startDate) === getDateStringEastern(now))) &&
@@ -96,8 +96,8 @@ export async function expandCalendar(
       (copy): copy is CalendarEntry & { recurrenceid: Date } => copy.recurrenceid instanceof Date
     );
 
-    const dayOf = (date: Date) =>
-      entry.start?.dateOnly ? calendarDate(date) : getDateStringEastern(date);
+    const dayOf = (date: Date & { dateOnly?: boolean }) =>
+      date.dateOnly ? calendarDate(date) : getDateStringEastern(date);
     if (entry.rrule) {
       // Dates this series skips: cancelled ones, and ones a moved copy replaces.
       const skipped = new Set(

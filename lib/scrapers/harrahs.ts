@@ -13,7 +13,7 @@ import { load } from 'cheerio';
 
 import { type ScrapedEvent } from './types';
 import { fetchEventData } from './base';
-import { parseAsEastern } from '../utils/timezone';
+import { parseAsEastern, getDateStringEastern } from '../utils/timezone';
 import {
   fetchTicketmasterEvents as fetchTicketmasterVenueEvents,
   getLocalDateKey,
@@ -232,7 +232,18 @@ export function harrahsTiming(html: string) {
   const match = html.match(/dates=(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?/i);
   if (!match) return null;
   const [, year, month, day, hour, minute, second = '00', utc] = match;
-  const date = year + '-' + month + '-' + day;
+  const rawDay = year + '-' + month + '-' + day;
+  const time = hour + ':' + minute + ':' + second;
+  const validClock =
+    hour && minute && Number(hour) < 24 && Number(minute) < 60 && Number(second) < 60;
+  // A genuine 00:00 UTC start can be a 7pm show. An identical midnight
+  // start and end is a date placeholder in the venue's calendar widget.
+  const end = html.slice((match.index ?? 0) + match[0].length).match(/^(?:\/|%2f)([0-9TZ]+)/i)?.[1];
+  const placeholder = hour + minute === '0000' && (!utc || !end || end === match[0].slice(6));
+  const instant = validClock && utc && !placeholder ? new Date(rawDay + 'T' + time + 'Z') : null;
+  if (instant && !Number.isFinite(instant.getTime())) return null;
+  const date = instant ? getDateStringEastern(instant) : rawDay;
+  const midnight = parseAsEastern(date, '00:00:00');
   const $ = load(html);
   $('script,style').remove();
   const show = $('body')
@@ -245,20 +256,11 @@ export function harrahsTiming(html: string) {
       timeUnknown: false,
     };
   }
-  if (
-    hour &&
-    minute &&
-    Number(hour) < 24 &&
-    Number(minute) < 60 &&
-    (utc || hour + minute !== '0000')
-  ) {
-    const time = hour + ':' + minute + ':' + second;
-    return {
-      startDate: utc ? new Date(date + 'T' + time + 'Z') : parseAsEastern(date, time),
-      timeUnknown: false,
-    };
+  if (validClock && !placeholder) {
+    const startDate = instant ?? parseAsEastern(date, time);
+    if (startDate.getTime() !== midnight.getTime()) return { startDate, timeUnknown: false };
   }
-  return { startDate: parseAsEastern(date, '00:00:00'), timeUnknown: true };
+  return { startDate: midnight, timeUnknown: true };
 }
 
 /**

@@ -1,6 +1,7 @@
 import { pairedListings } from './pairedListings';
 import { type ScrapedEvent } from './types';
 import { fetchWithRetry } from '@/lib/utils/retry';
+import { getDateStringEastern } from '../utils/timezone';
 import { expandCalendar } from './icalendar';
 import { stripHtml } from '@/lib/utils/parsers';
 import { debugSave } from './base';
@@ -167,10 +168,8 @@ async function scrapeGoogleCalendarEvents(): Promise<ScrapedEvent[]> {
     for (const { entry, id, startDate } of occurrences) {
       const title = entry.summary;
       if (!title || shouldExclude(title)) continue;
-      const day = startDate.toISOString().slice(0, 10);
-      const original = BASE_URL + '/events#' + day + '-' + startDate.getTime();
-      // Preserve the existing key for single sessions. Give simultaneous listings distinct URLs.
-      const url = urls.has(original) ? original + '-' + encodeURIComponent(id) : original;
+      // UID plus the original recurrence day survives reordering and rescheduling.
+      const url = BASE_URL + '/events#' + encodeURIComponent(id);
       if (urls.has(url)) continue;
       urls.add(url);
       events.push({
@@ -206,15 +205,15 @@ export async function scrapeUDharma(): Promise<ScrapedEvent[]> {
 
   // Combine and deduplicate
   const allEvents: ScrapedEvent[] = [...specialEvents];
-  const specialTitles = new Set(
-    specialEvents.map((e) => e.title.toLowerCase() + '|' + e.startDate.getTime())
-  );
-
-  // Add calendar events that don't duplicate special events
   for (const calEvent of calendarEvents) {
-    if (!specialTitles.has(calEvent.title.toLowerCase() + '|' + calEvent.startDate.getTime())) {
-      allEvents.push(calEvent);
-    }
+    const duplicate = specialEvents.some(
+      (e) =>
+        e.title.toLowerCase().trim() === calEvent.title.toLowerCase().trim() &&
+        (calEvent.timeUnknown
+          ? getDateStringEastern(e.startDate) === getDateStringEastern(calEvent.startDate)
+          : e.startDate.getTime() === calEvent.startDate.getTime())
+    );
+    if (!duplicate) allEvents.push(calEvent);
   }
 
   await debugSave('04-combined-events.json', allEvents);

@@ -394,6 +394,22 @@ function main() {
     }
   }
 
+  // Sanitize before validation so required identities cannot be blanked on write.
+  for (const g of groups) {
+    for (const field of [
+      'description',
+      'website',
+      'meetup_url',
+      'schedule',
+      'home_base',
+    ] as const) {
+      if (publicGroupValue(field, g[field]) !== g[field]) g[field] = null;
+    }
+    if (JSON.stringify(g) !== JSON.stringify(g, publicGroupValue)) {
+      fail('A directory identity contains private contact or meeting details.');
+    }
+  }
+  bail();
   // --- Validate.
   const slugs = new Map<string, string>();
   const directoryKeys = new Set<string>();
@@ -426,7 +442,7 @@ function main() {
     count: groups.length,
     groups,
   };
-  writeFileSync(join(DIR, 'directory.json'), JSON.stringify(directory, publicGroupValue, 2) + '\n');
+  writeFileSync(join(DIR, 'directory.json'), JSON.stringify(directory, null, 2) + '\n');
 
   // --- Report.
   const researchRejects = [...research.values()].filter((r) => r.verdict === 'reject').length;

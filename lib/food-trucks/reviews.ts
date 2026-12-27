@@ -6,8 +6,8 @@ import type { FoodTruck, ReviewSite } from './types';
  * each week in an ordinary, signed-out Chrome. Only the score and the count are kept, never a review.
  */
 
-/** Fewer reviews than this get a link and no stars: two people's 5.0 says little */
-export const FEWEST_REVIEWS = 10;
+/** Fewer reviews than this get a link and no score: two people's 5.0 says little */
+export const FEWEST_REVIEWS = 5;
 
 /** Trucks a weekly run reads: about 100 have reviews, so each gets its turn every three weeks */
 export const TRUCKS_A_WEEK = 34;

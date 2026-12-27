@@ -1119,10 +1119,11 @@ links here (a rotating tab, see Group Directory's header note).
   trucks, and a database that isn't local needs `--live`. A run that can't read any picture, or
   can't add any it found, fails. The Instagram pictures count against the same hourly limit as the
   schedules below, so don't run it by hand in the hour before the food trucks cron.
-- **Reviews** (Matt, 2026-12-26): a truck's Google stars and count are on its card, once it has 10
-  reviews (`FEWEST_REVIEWS`), and its popup links to its Google and Facebook reviews. Facebook has no
-  stars, and the share who recommend a truck is nearly always 94 to 100%, so only the number of
-  reviews shows. `scripts/food-trucks/reviews.ts` reads both each Monday in the nightly job on Matt's
+- **Reviews** (Matt, 2026-12-26): a truck's Google stars and count are on its card, once it has 5
+  reviews (`FEWEST_REVIEWS`; Matt, 2026-12-27), and its popup links to its Google and Facebook reviews.
+  Facebook has no stars, and the share who recommend a truck is nearly always 94 to 100%, so that
+  share shows only in the popup ("98% recommend on FB (124)"), with the same minimum.
+  `scripts/food-trucks/reviews.ts` reads both each Monday in the nightly job on Matt's
   PC, in a visible Chrome, signed out: 34 trucks a week, those that waited longest, so each gets a
   turn about every three weeks (Matt, 2026-12-27: reviews don't change much). Google refused after
   about 130 pages in 4 minutes, so it goes one page at a time with a pause, and a site's first

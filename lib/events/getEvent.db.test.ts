@@ -146,12 +146,20 @@ describe('getSimilarEvents', () => {
     ]);
   });
 
-  it('keeps the soonest date of an event with more of them than it looks at', async () => {
+  it('looks past the 50 closest events for suggestions, not for cards', async () => {
+    // The soonest is the last one added, and none of its dates is closer than another
     for (let i = 55; i > 0; i--) {
-      await add(inDays(i), { title: 'Daily', embedding: like(0.95) });
+      await add(inDays(i), { title: 'Daily', tags: ['Dance'], embedding: like(0.95) });
     }
-    const { cards } = await getSimilarEvents(VIEWED);
-    expect(cards.map(({ startDate }) => startDate)).toEqual([inDays(1)]);
+    await add(inDays(3), { title: 'Bingo', tags: ['Games'], embedding: like(0.9) });
+    const { cards, suggestions } = await getSimilarEvents(VIEWED, { withSuggestions: true });
+    expect(cards.map((card) => [card.title, card.startDate, card.tags])).toEqual([
+      ['Daily', inDays(1), ['Dance']],
+    ]);
+    expect(suggestions.map(({ title, startDate }) => [title, startDate])).toEqual([
+      ['Daily', inDays(1)],
+      ['Bingo', inDays(3)],
+    ]);
   });
 
   it('gives an event that is over candidates for its suggestions, merged by place', async () => {

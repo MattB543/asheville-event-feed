@@ -78,11 +78,11 @@ export interface SerializedEvent {
 const { embedding: _embedding, ...eventColumns } = getTableColumns(events);
 
 /**
- * Every row whose id starts with these 6 hex digits, hidden ones too, oldest first. Read once per
- * request, since a page and its metadata both ask for the event. It has to be async: a Drizzle
- * query runs again each time it is awaited, so `cache` would share the query and not its rows.
+ * Every row whose id starts with these 6 hex digits, oldest first. Read once per request, since a
+ * page and its metadata both ask for the event. It has to be async: a Drizzle query runs again each
+ * time it is awaited, so `cache` would share the query and not its rows.
  */
-const eventsWithPrefix = cache(async (hex: string): Promise<DbEvent[]> => {
+const eventsWithPrefix = cache(async (hex: string, includeHidden: boolean): Promise<DbEvent[]> => {
   // Range-scan the uuid primary key; `id::text LIKE` would force a full
   // table scan on every event page load
   const lower = `${hex}00-0000-0000-0000-000000000000`;
@@ -90,7 +90,12 @@ const eventsWithPrefix = cache(async (hex: string): Promise<DbEvent[]> => {
   return db
     .select(eventColumns)
     .from(events)
-    .where(sql`${events.id} >= ${lower}::uuid AND ${events.id} <= ${upper}::uuid`)
+    .where(
+      // Hidden events 404 here as they do everywhere else. This is the takedown
+      // path for a denied poster, so the page must not keep serving its text.
+      // Admins still see them, to show one again.
+      sql`${events.id} >= ${lower}::uuid AND ${events.id} <= ${upper}::uuid AND (${includeHidden} OR ${events.hidden} IS NOT TRUE)`
+    )
     .orderBy(events.createdAt);
 });
 
@@ -117,12 +122,7 @@ export async function getEventBySlug(
     return null;
   }
 
-  // Hidden events 404 here as they do everywhere else. This is the takedown
-  // path for a denied poster, so the page must not keep serving its text.
-  // Admins still see them, to show one again.
-  const candidates = (await eventsWithPrefix(parsed.shortId.toLowerCase())).filter(
-    (event) => includeHidden || !event.hidden
-  );
+  const candidates = await eventsWithPrefix(parsed.shortId.toLowerCase(), includeHidden);
 
   if (candidates.length <= 1) {
     return candidates[0] || null;
@@ -218,8 +218,9 @@ export async function getSimilarEvents(
     )
     SELECT * FROM first_cards FULL JOIN suggestions USING (id, rank)
   )`;
-  // Null for an event that is only a suggestion, which reads none of these
-  const onCard = <T extends string | null>(column: SQLWrapper) =>
+  // Null for an event that is only a suggestion. Of these it reads just the tags, to leave out
+  // camps, which not_camp has done
+  const onCard = <T>(column: SQLWrapper) =>
     sql<T>`CASE WHEN is_recurring IS NOT NULL THEN ${column} END`;
 
   try {
@@ -237,7 +238,7 @@ export async function getSimilarEvents(
         price: onCard<string | null>(events.price),
         url: onCard<string>(events.url),
         imageUrl: events.imageUrl,
-        tags: events.tags,
+        tags: onCard<string[] | null>(events.tags).mapWith(events.tags),
         timeUnknown: events.timeUnknown,
         recurringType: onCard<string | null>(events.recurringType),
         favoriteCount: events.favoriteCount,

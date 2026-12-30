@@ -79,9 +79,10 @@ const { embedding: _embedding, ...eventColumns } = getTableColumns(events);
 
 /**
  * Every row whose id starts with these 6 hex digits, hidden ones too, oldest first. Read once per
- * request, since a page and its metadata both ask for the event.
+ * request, since a page and its metadata both ask for the event. It has to be async: a Drizzle
+ * query runs again each time it is awaited, so `cache` would share the query and not its rows.
  */
-const eventsWithPrefix = cache((hex: string): Promise<DbEvent[]> => {
+const eventsWithPrefix = cache(async (hex: string): Promise<DbEvent[]> => {
   // Range-scan the uuid primary key; `id::text LIKE` would force a full
   // table scan on every event page load
   const lower = `${hex}00-0000-0000-0000-000000000000`;

@@ -9,6 +9,7 @@ import {
   cosineDistance,
   desc,
   asc,
+  eq,
   gt,
   sql,
   ne,
@@ -43,6 +44,22 @@ export interface SimilarEvent {
   similarity: number;
 }
 
+/**
+ * An event's embedding, for a query that compares others with it. It stays in the database: sent
+ * out as text it is 19 KB. The casts copy it into memory once; without them Postgres unpacks the
+ * stored one again for every row it is compared with, which takes half as long again (measured
+ * 2026-12-30: 106 ms against 71).
+ */
+export const embeddingOf = (eventId: string) =>
+  db
+    .select({ embedding: sql`${events.embedding}::text::vector` })
+    .from(events)
+    .where(eq(events.id, eventId));
+
+/** 1 - cosine distance */
+export const similarityTo = (embedding: number[] | ReturnType<typeof embeddingOf>) =>
+  sql<number>`1 - (${cosineDistance(events.embedding, embedding)})`;
+
 export interface SimilaritySearchOptions {
   limit?: number;
   minSimilarity?: number;
@@ -53,7 +70,7 @@ export interface SimilaritySearchOptions {
 
 /**
  * Find events similar to a given event by its ID.
- * Uses vector cosine similarity on embeddings.
+ * Uses vector cosine similarity on embeddings. Returns none for an event without one.
  */
 export async function findSimilarEvents(
   eventId: string,
@@ -67,22 +84,7 @@ export async function findSimilarEvents(
     orderBy = 'similarity',
   } = options;
 
-  // Get the source event's embedding
-  const sourceEvent = await db
-    .select({ embedding: events.embedding })
-    .from(events)
-    .where(sql`${events.id} = ${eventId}`)
-    .limit(1);
-
-  if (!sourceEvent.length || !sourceEvent[0].embedding) {
-    console.warn(`[SimilaritySearch] Event ${eventId} has no embedding`);
-    return [];
-  }
-
-  const embedding = sourceEvent[0].embedding;
-
-  // Calculate similarity score (1 - cosine distance)
-  const similarity = sql<number>`1 - (${cosineDistance(events.embedding, embedding)})`;
+  const similarity = similarityTo(embeddingOf(eventId));
 
   // Build conditions
   const conditions = [
@@ -145,8 +147,7 @@ export async function findSimilarByEmbedding(
 ): Promise<SimilarEvent[]> {
   const { limit = 10, minSimilarity = 0.4, excludeIds = [], startDate, endDate } = options;
 
-  // Calculate similarity score (1 - cosine distance)
-  const similarity = sql<number>`1 - (${cosineDistance(events.embedding, embedding)})`;
+  const similarity = similarityTo(embedding);
 
   // Build conditions (live rows only, same as findSimilarEvents)
   const conditions = [isNotNull(events.embedding), gt(similarity, minSimilarity), liveEvent];

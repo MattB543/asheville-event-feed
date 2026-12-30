@@ -2,32 +2,13 @@
 
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { ArrowLeft } from 'lucide-react';
+import type { SimilarEvent } from '@/lib/events/getEvent';
 import { generateEventSlug } from '@/lib/utils/slugify';
 import { useFavorites } from '@/lib/hooks/useFavorites';
 import EventContent from './EventContent';
 import { AdminEventPanelForPreview } from './AdminEventPanel';
 import SimilarEventsSection from './SimilarEventsSection';
 import { useModal } from '@/lib/hooks/useModal';
-
-interface SimilarEvent {
-  id: string;
-  sourceId: string;
-  source: string;
-  title: string;
-  description: string | null;
-  aiSummary: string | null;
-  startDate: string;
-  location: string | null;
-  organizer: string | null;
-  price: string | null;
-  url: string;
-  imageUrl: string | null;
-  tags: string[] | null;
-  timeUnknown: boolean;
-  recurringType: string | null;
-  favoriteCount: number;
-  similarity: number;
-}
 
 interface EventDetailModalProps {
   isOpen: boolean;

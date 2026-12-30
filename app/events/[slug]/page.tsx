@@ -130,8 +130,7 @@ export default async function EventPage({ params }: PageProps) {
 
   // An event that isn't coming up gets suggestions, which the page can do without
   const [similar, top30, next] = await Promise.all([
-    // More for the suggestions: a weekly event's own dates can fill the first 50
-    getSimilarEvents(event.id, pageState === 'upcoming' ? 50 : 100),
+    getSimilarEvents(event.id, { withSuggestions: pageState !== 'upcoming' }),
     pageState === 'upcoming'
       ? []
       : getRankedTop30().catch((error: unknown) => {
@@ -146,7 +145,9 @@ export default async function EventPage({ params }: PageProps) {
         }),
   ]);
   const discoverPicks =
-    pageState === 'upcoming' ? [] : pickDiscoverEvents({ eventId: event.id, similar, top30, next });
+    pageState === 'upcoming'
+      ? []
+      : pickDiscoverEvents({ eventId: event.id, similar: similar.suggestions, top30, next });
 
   // JSON-LD structured data for SEO (null for deduped/dead rows)
   const jsonLd = buildEventJsonLd(event, eventUrl, SITE_URL);
@@ -171,7 +172,7 @@ export default async function EventPage({ params }: PageProps) {
         inFeed={isLiveEvent(event)}
         notice={eventPageNotice(event, pageState)}
         discoverPicks={discoverPicks}
-        similarEvents={similar.slice(0, 50)}
+        similarEvents={similar.cards}
         canViewScores={canViewScores}
         canEditScores={canEditScores}
         scoreOverride={visibleOverride(

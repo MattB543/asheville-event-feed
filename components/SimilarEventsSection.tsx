@@ -7,28 +7,9 @@ import IntentLink from '@/components/IntentLink';
 import { getDateStringEastern, calendarDay } from '@/lib/utils/timezone';
 import EventCard, { CARD_BOX, LAST_CARD_ROUNDED } from '@/components/EventCard';
 import { ToastProvider } from '@/components/ui/Toast';
+import type { SimilarEvent } from '@/lib/events/getEvent';
 import { generateEventSlug } from '@/lib/utils/slugify';
 import { useToggleSet } from '@/lib/hooks/useToggleSet';
-
-interface SimilarEvent {
-  id: string;
-  sourceId: string;
-  source: string;
-  title: string;
-  description: string | null;
-  aiSummary: string | null;
-  startDate: string;
-  location: string | null;
-  organizer: string | null;
-  price: string | null;
-  url: string;
-  imageUrl: string | null;
-  tags: string[] | null;
-  timeUnknown: boolean;
-  recurringType: string | null;
-  favoriteCount: number;
-  similarity: number;
-}
 
 type ModalEvent = {
   id: string;
@@ -58,12 +39,6 @@ interface SimilarEventsSectionProps {
   navigateOnSimilarClick?: boolean; // If true, navigate to page instead of opening modal
 }
 
-// Type for deduplicated similar event with recurring info
-type DedupedSimilarEvent = SimilarEvent & {
-  isRecurring: boolean;
-  recurringCount: number;
-};
-
 export default function SimilarEventsSection({
   similarEvents,
   isLoading,
@@ -78,45 +53,15 @@ export default function SimilarEventsSection({
   const [similarSortBy, setSimilarSortBy] = useState<'similarity' | 'date'>('similarity');
   const mobileExpanded = useToggleSet();
 
-  // Deduplicate recurring events (same title + description = recurring)
-  const dedupedSimilarEvents = useMemo(() => {
-    const groups = new Map<string, SimilarEvent[]>();
-
-    for (const event of similarEvents) {
-      const key = `${event.title}|||${event.description || ''}`;
-      const existing = groups.get(key);
-      if (existing) {
-        existing.push(event);
-      } else {
-        groups.set(key, [event]);
-      }
-    }
-
-    const deduped: DedupedSimilarEvent[] = [];
-    for (const [, events] of groups) {
-      const sorted = [...events].sort(
-        (a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime()
-      );
-      const earliest = sorted[0];
-      deduped.push({
-        ...earliest,
-        isRecurring: events.length > 1,
-        recurringCount: events.length,
-      });
-    }
-
-    return deduped.sort((a, b) => b.similarity - a.similarity).slice(0, 20);
-  }, [similarEvents]);
-
-  // Sort deduped events based on selected sort option
+  // They come most similar first
   const sortedSimilarEvents = useMemo(() => {
     if (similarSortBy === 'date') {
-      return [...dedupedSimilarEvents].sort(
+      return [...similarEvents].sort(
         (a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime()
       );
     }
-    return dedupedSimilarEvents;
-  }, [dedupedSimilarEvents, similarSortBy]);
+    return similarEvents;
+  }, [similarEvents, similarSortBy]);
 
   // Group similar events by date (only when sorted by date)
   const groupedSimilarEvents = useMemo(() => {
@@ -133,11 +78,11 @@ export default function SimilarEventsSection({
             day: 'numeric',
             year: 'numeric',
           });
-          if (!groups[dateKey]) groups[dateKey] = { date, events: [] as DedupedSimilarEvent[] };
+          if (!groups[dateKey]) groups[dateKey] = { date, events: [] as SimilarEvent[] };
           groups[dateKey].events.push(event);
           return groups;
         },
-        {} as Record<string, { date: Date; events: DedupedSimilarEvent[] }>
+        {} as Record<string, { date: Date; events: SimilarEvent[] }>
       )
     ).sort(([, a], [, b]) => a.date.getTime() - b.date.getTime());
   }, [sortedSimilarEvents, similarSortBy]);

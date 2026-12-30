@@ -18,6 +18,7 @@ import { useFavoritesSync } from '@/lib/hooks/usePreferenceSync';
 import type { ScoreOverride } from '@/lib/utils/scoreCalculation';
 import type { LockedField } from '@/lib/events/edits';
 import type { DiscoverPick } from '@/lib/events/discoverPicks';
+import type { SimilarEvent } from '@/lib/events/getEvent';
 import type { EventPageState } from '@/lib/events/pageState';
 
 // Lazy load modal to reduce initial JS bundle
@@ -25,26 +26,6 @@ const EventDetailModal = dynamic(() => import('@/components/EventDetailModal'), 
 const Top30CalendarModal = dynamic(() => import('@/components/Top30CalendarModal'), {
   ssr: false,
 });
-
-interface SimilarEvent {
-  id: string;
-  sourceId: string;
-  source: string;
-  title: string;
-  description: string | null;
-  aiSummary: string | null;
-  startDate: string;
-  location: string | null;
-  organizer: string | null;
-  price: string | null;
-  url: string;
-  imageUrl: string | null;
-  tags: string[] | null;
-  timeUnknown: boolean;
-  recurringType: string | null;
-  favoriteCount: number;
-  similarity: number;
-}
 
 interface EventPageClientProps {
   event: {

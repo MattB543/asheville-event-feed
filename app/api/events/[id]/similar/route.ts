@@ -23,7 +23,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
   }
 
   try {
-    const similarEvents = await getSimilarEvents(id);
+    const { cards: similarEvents } = await getSimilarEvents(id);
 
     return NextResponse.json({
       success: true,

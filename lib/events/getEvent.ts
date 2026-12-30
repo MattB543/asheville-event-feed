@@ -1,15 +1,34 @@
+import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
 import { db } from '@/lib/db';
 import { events } from '@/lib/db/schema';
-import { and, asc, gte, sql, type InferSelectModel, type SQLWrapper } from 'drizzle-orm';
-import { liveEvent } from '@/lib/db/liveEvent';
-import { findSimilarEvents } from '@/lib/db/similaritySearch';
-import { isListed, sameEventKey, type NextDate } from '@/lib/events/discoverPicks';
+import {
+  and,
+  asc,
+  desc,
+  getTableColumns,
+  gte,
+  isNotNull,
+  ne,
+  sql,
+  type InferSelectModel,
+  type SQLWrapper,
+} from 'drizzle-orm';
+import { liveEvent, notCampEvent } from '@/lib/db/liveEvent';
+import { embeddingOf, similarityTo } from '@/lib/db/similaritySearch';
+import {
+  isListed,
+  NO_NAME,
+  sameEventKey,
+  type NextDate,
+  type SimilarCandidate,
+} from '@/lib/events/discoverPicks';
 import { cleanTitle, generateEventSlug, parseEventSlug } from '@/lib/utils/slugify';
 import { getDateStringEastern, getDayBoundariesEastern } from '@/lib/utils/timezone';
 
-export type DbEvent = InferSelectModel<typeof events>;
+export type DbEvent = Omit<InferSelectModel<typeof events>, 'embedding'>;
 
+/** A card under "Similar Events" */
 export interface SimilarEvent {
   id: string;
   sourceId: string;
@@ -27,8 +46,8 @@ export interface SimilarEvent {
   timeUnknown: boolean;
   recurringType: string | null;
   favoriteCount: number;
-  score: number | null;
-  similarity: number;
+  /** Other dates of it are as similar; this is the soonest */
+  isRecurring: boolean;
 }
 
 export interface SerializedEvent {
@@ -55,6 +74,25 @@ export interface SerializedEvent {
   scoreReason: string | null;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- 19 KB as text, and the page doesn't read it
+const { embedding: _embedding, ...eventColumns } = getTableColumns(events);
+
+/**
+ * Every row whose id starts with these 6 hex digits, hidden ones too, oldest first. Read once per
+ * request, since a page and its metadata both ask for the event.
+ */
+const eventsWithPrefix = cache((hex: string): Promise<DbEvent[]> => {
+  // Range-scan the uuid primary key; `id::text LIKE` would force a full
+  // table scan on every event page load
+  const lower = `${hex}00-0000-0000-0000-000000000000`;
+  const upper = `${hex}ff-ffff-ffff-ffff-ffffffffffff`;
+  return db
+    .select(eventColumns)
+    .from(events)
+    .where(sql`${events.id} >= ${lower}::uuid AND ${events.id} <= ${upper}::uuid`)
+    .orderBy(events.createdAt);
+});
+
 /**
  * Fetch the event an /events/[slug] URL names.
  *
@@ -78,23 +116,12 @@ export async function getEventBySlug(
     return null;
   }
 
-  const hex = parsed.shortId.toLowerCase();
-
-  // Range-scan the uuid primary key; `id::text LIKE` would force a full
-  // table scan on every event page load
-  const lower = `${hex}00-0000-0000-0000-000000000000`;
-  const upper = `${hex}ff-ffff-ffff-ffff-ffffffffffff`;
-
-  const candidates = await db
-    .select()
-    .from(events)
-    .where(
-      // Hidden events 404 here as they do everywhere else. This is the takedown
-      // path for a denied poster, so the page must not keep serving its text.
-      // Admins still see them, to show one again.
-      sql`${events.id} >= ${lower}::uuid AND ${events.id} <= ${upper}::uuid AND (${includeHidden} OR ${events.hidden} IS NOT TRUE)`
-    )
-    .orderBy(events.createdAt);
+  // Hidden events 404 here as they do everywhere else. This is the takedown
+  // path for a denied poster, so the page must not keep serving its text.
+  // Admins still see them, to show one again.
+  const candidates = (await eventsWithPrefix(parsed.shortId.toLowerCase())).filter(
+    (event) => includeHidden || !event.hidden
+  );
 
   if (candidates.length <= 1) {
     return candidates[0] || null;
@@ -110,40 +137,136 @@ export async function getEventBySlug(
   );
 }
 
+/** How many cards "Similar Events" has, and how many of the closest events they come from */
+const CARDS = 20;
+const CARD_CANDIDATES = 50;
+/** More for the suggestions: a weekly event's own dates can fill the first 50 */
+const SUGGESTION_CANDIDATES = 100;
+
 /**
- * Fetch similar events for a given event ID
+ * The upcoming events most like this one: the cards the page lists and, for an event that isn't
+ * coming up, the candidates for its suggestions (pickDiscoverEvents).
+ *
+ * Most of the closest events are further dates of one already found, and event pages are nearly
+ * all of what the database sends out. So it merges the dates itself, and sends each event's text
+ * only when it has a card.
  */
-export async function getSimilarEvents(eventId: string, limit = 50): Promise<SimilarEvent[]> {
+export async function getSimilarEvents(
+  eventId: string,
+  { withSuggestions = false } = {}
+): Promise<{ cards: SimilarEvent[]; suggestions: SimilarCandidate[] }> {
+  const similarity = similarityTo(embeddingOf(eventId)).as('similarity');
+  const nearest = db
+    .select({
+      id: events.id,
+      title: events.title,
+      description: events.description,
+      startDate: events.startDate,
+      location: events.location,
+      organizer: events.organizer,
+      notCamp: notCampEvent.as('not_camp'),
+      similarity,
+    })
+    .from(events)
+    .where(
+      and(
+        ne(events.id, eventId),
+        isNotNull(events.embedding),
+        // A hidden event 404s and a deduped copy is usually the closest match of all
+        liveEvent,
+        gte(events.startDate, new Date())
+      )
+    )
+    .orderBy(desc(similarity))
+    .limit(withSuggestions ? SUGGESTION_CANDIDATES : CARD_CANDIDATES);
+
+  // A card is the soonest date of one title and description. A suggestion is the soonest at one
+  // place, as similar as its closest date; sameEventKey merges the ones that are spelled
+  // differently. Like it, this keeps apart events with no organizer named.
+  const merged = sql`(
+    WITH ranked AS (
+      SELECT
+        *,
+        row_number() OVER (ORDER BY similarity DESC) AS rank,
+        CASE WHEN lower(btrim(coalesce(organizer, ''))) ~ ${NO_NAME.source} THEN id END AS unnamed
+      FROM (${nearest}) AS nearest
+      WHERE similarity > 0.5
+    ),
+    cards AS (
+      SELECT DISTINCT ON (title, coalesce(description, ''))
+        id,
+        rank,
+        count(*) OVER (PARTITION BY title, coalesce(description, '')) > 1 AS is_recurring
+      FROM ranked
+      WHERE rank <= ${CARD_CANDIDATES}
+      ORDER BY title, coalesce(description, ''), start_date, rank
+    ),
+    first_cards AS (SELECT id, is_recurring FROM cards ORDER BY rank LIMIT ${CARDS}),
+    suggestions AS (
+      SELECT DISTINCT ON (title, location, organizer, unnamed)
+        id,
+        max(similarity) OVER (PARTITION BY title, location, organizer, unnamed) AS series_similarity
+      FROM ranked
+      WHERE ${withSuggestions} AND not_camp
+      ORDER BY title, location, organizer, unnamed, start_date, rank
+    )
+    SELECT id, rank, is_recurring, series_similarity
+    FROM ranked
+    LEFT JOIN first_cards USING (id)
+    LEFT JOIN suggestions USING (id)
+    WHERE is_recurring IS NOT NULL OR series_similarity IS NOT NULL
+  )`;
+  const onCard = (column: SQLWrapper) =>
+    sql<string | null>`CASE WHEN is_recurring IS NOT NULL THEN ${column} END`;
+
   try {
-    // Fetch extra events to allow for recurring event deduplication on client
-    const similar = await findSimilarEvents(eventId, {
-      limit,
-      futureOnly: true,
-      orderBy: 'similarity',
-    });
-    return similar.map((e) => ({
-      id: e.id,
-      sourceId: e.sourceId,
-      source: e.source,
-      title: e.title,
-      description: e.description,
-      aiSummary: e.aiSummary,
-      startDate: e.startDate.toISOString(),
-      location: e.location,
-      organizer: e.organizer,
-      price: e.price,
-      url: e.url,
-      imageUrl: e.imageUrl,
-      tags: e.tags,
-      timeUnknown: e.timeUnknown || false,
-      recurringType: e.recurringType,
-      favoriteCount: e.favoriteCount || 0,
-      score: e.score,
-      similarity: e.similarity,
-    }));
-  } catch {
-    // Silently fail if similarity search fails (e.g., no embedding)
-    return [];
+    const rows = await db
+      .select({
+        id: events.id,
+        sourceId: events.sourceId,
+        source: events.source,
+        title: events.title,
+        description: onCard(events.description),
+        aiSummary: onCard(events.aiSummary),
+        startDate: events.startDate,
+        location: events.location,
+        organizer: events.organizer,
+        price: events.price,
+        url: events.url,
+        imageUrl: events.imageUrl,
+        tags: events.tags,
+        timeUnknown: events.timeUnknown,
+        recurringType: events.recurringType,
+        favoriteCount: events.favoriteCount,
+        score: events.score,
+        isRecurring: sql<boolean | null>`is_recurring`,
+        seriesSimilarity: sql<number | null>`series_similarity`,
+      })
+      .from(events)
+      .innerJoin(sql`${merged} AS merged`, sql`merged.id = ${events.id}`)
+      .orderBy(sql`rank`);
+
+    const cards: SimilarEvent[] = [];
+    const suggestions: SimilarCandidate[] = [];
+    for (const { score, seriesSimilarity, isRecurring, ...row } of rows) {
+      const event = { ...row, startDate: row.startDate.toISOString() };
+      if (isRecurring !== null) {
+        cards.push({
+          ...event,
+          timeUnknown: row.timeUnknown || false,
+          favoriteCount: row.favoriteCount || 0,
+          isRecurring,
+        });
+      }
+      if (seriesSimilarity !== null) {
+        suggestions.push({ ...event, score, similarity: seriesSimilarity });
+      }
+    }
+    return { cards, suggestions };
+  } catch (error) {
+    // The page can do without them
+    console.error('[SimilarEvents] Could not load similar events:', error);
+    return { cards: [], suggestions: [] };
   }
 }
 

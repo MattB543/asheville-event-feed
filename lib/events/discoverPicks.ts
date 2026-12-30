@@ -1,4 +1,3 @@
-import type { SimilarEvent } from '@/lib/events/getEvent';
 import { isCampEvent } from '@/lib/utils/eventFilterMatch';
 import { hasLoadableEventImage } from '@/lib/utils/eventImages';
 import { getZipFromCity, KNOWN_CITIES } from '@/lib/utils/geo';
@@ -22,19 +21,19 @@ export interface DiscoverPick {
   href: string;
 }
 
-type SimilarCandidate = Pick<
-  SimilarEvent,
-  | 'id'
-  | 'title'
-  | 'startDate'
-  | 'source'
-  | 'tags'
-  | 'location'
-  | 'organizer'
-  | 'imageUrl'
-  | 'score'
-  | 'similarity'
->;
+/** An upcoming event similar to the one viewed (getSimilarEvents) */
+export interface SimilarCandidate {
+  id: string;
+  title: string;
+  startDate: string;
+  source: string;
+  tags: string[] | null;
+  location: string | null;
+  organizer: string | null;
+  imageUrl: string | null;
+  score: number | null;
+  similarity: number;
+}
 
 /** The same event on a later date */
 export type NextDate = Omit<SimilarCandidate, 'startDate' | 'similarity'> & { startDate: Date };
@@ -73,7 +72,7 @@ function streetKey(location: string | null | undefined): string {
 }
 
 /** What a listing says in place of a name */
-const NO_NAME = /^(unknown|none|n\/?a|tb[ad])?$/;
+export const NO_NAME = /^(unknown|none|n\/?a|tb[ad])?$/;
 
 /** Whether a location says more than a town, like "Asheville, NC 28801" */
 const namesPlace = (location: string | null | undefined) =>

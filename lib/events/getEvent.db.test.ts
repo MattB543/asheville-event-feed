@@ -6,7 +6,7 @@ import { events } from '@/lib/db/schema';
 // Next's cache works only inside Next
 vi.mock('next/cache', () => ({ unstable_cache: (load: unknown) => load }));
 
-const { getNextDate } = await import('./getEvent');
+const { getEventBySlug, getNextDate, getSimilarEvents } = await import('./getEvent');
 
 const NOW = new Date('2026-12-24T17:00:00Z');
 const EULOGY = 'Eulogy, 10 Buxton Ave, Asheville, NC';
@@ -84,5 +84,126 @@ describe('getNextDate', () => {
     expect(await next({ ...inTown, organizer: null })).toBeNull();
     await add('2026-12-29T00:00:00Z', { location: inTown.location });
     expect(await next(inTown)).toBe('2026-12-29');
+  });
+});
+
+/** An embedding this similar to VIEWED's */
+const like = (similarity: number) => [
+  similarity,
+  Math.sqrt(1 - similarity ** 2),
+  ...Array<number>(1534).fill(0),
+];
+const VIEWED = 'aaaaaa00-0000-4000-8000-000000000001';
+/** At noon in Asheville, this many days from now */
+const inDays = (days: number) => {
+  const date = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+  return `${date.toISOString().slice(0, 10)}T17:00:00.000Z`;
+};
+
+describe('getSimilarEvents', () => {
+  beforeEach(async () => {
+    await db.execute(sql`TRUNCATE events CASCADE`);
+    await add(inDays(-3), { id: VIEWED, title: 'Viewed', embedding: like(1) });
+  });
+
+  it('lists each event once, on its soonest date, most similar first', async () => {
+    await add(inDays(9), { title: 'Trivia', description: 'Weekly', embedding: like(0.9) });
+    await add(inDays(2), { title: 'Trivia', description: 'Weekly', embedding: like(0.7) });
+    await add(inDays(1), { title: 'Trivia', description: 'One night', embedding: like(0.6) });
+    await add(inDays(5), { title: 'Bingo', aiSummary: 'Numbers', embedding: like(0.8) });
+    await add(inDays(6), { title: 'Bingo', description: '', embedding: like(0.75) });
+    // Neither similar enough, over, nor shown on the site
+    await add(inDays(1), { title: 'Ballet', embedding: like(0.4) });
+    await add(inDays(-1), { title: 'Over', embedding: like(0.9) });
+    await add(inDays(1), { title: 'No embedding' });
+    await add(inDays(1), { title: 'Hidden', hidden: true, embedding: like(0.9) });
+    await add(inDays(1), { title: 'Copy', dedupedAt: NOW, embedding: like(0.9) });
+
+    const { cards, suggestions } = await getSimilarEvents(VIEWED);
+    expect(
+      cards.map((card) => [card.title, card.description, card.startDate, card.isRecurring])
+    ).toEqual([
+      ['Bingo', null, inDays(5), true],
+      ['Trivia', 'Weekly', inDays(2), true],
+      ['Trivia', 'One night', inDays(1), false],
+    ]);
+    expect(cards[0].aiSummary).toBe('Numbers');
+    expect(suggestions).toEqual([]);
+  });
+
+  it('lists 20 cards, from the 50 closest events', async () => {
+    // The closest 30 are one event's dates, so 20 others make up the 50
+    for (let i = 0; i < 30; i++) {
+      await add(inDays(i + 1), { title: 'Daily', embedding: like(0.95) });
+    }
+    for (let i = 0; i < 25; i++) {
+      await add(inDays(1), { title: `Other ${i}`, embedding: like(0.9 - i / 100) });
+    }
+    const { cards } = await getSimilarEvents(VIEWED);
+    expect(cards.map(({ title }) => title)).toEqual([
+      'Daily',
+      ...Array.from({ length: 19 }, (_, i) => `Other ${i}`),
+    ]);
+  });
+
+  it('gives an event that is over candidates for its suggestions, merged by place', async () => {
+    const weekly = { title: 'Trivia', location: 'The Odd, 1045 Haywood Rd, Asheville, NC' };
+    await add(inDays(9), { ...weekly, description: 'A', score: 9, embedding: like(0.9) });
+    await add(inDays(2), { ...weekly, description: 'B', score: 12, embedding: like(0.7) });
+    // A summer camp isn't suggested, and doesn't stand in for the event it shares a name with
+    await add(inDays(1), { ...weekly, tags: ['Summer Camp'], embedding: like(0.8) });
+    // Only a town and no organizer: nothing says these are one event
+    const town = { title: 'Open Mic', location: 'Asheville, NC' };
+    await add(inDays(3), { ...town, organizer: 'N/A', embedding: like(0.65) });
+    await add(inDays(4), { ...town, organizer: 'N/A', embedding: like(0.6) });
+
+    const { suggestions } = await getSimilarEvents(VIEWED, { withSuggestions: true });
+    expect(
+      suggestions.map(({ title, startDate, score, similarity }) => [
+        title,
+        startDate,
+        score,
+        Number(similarity.toFixed(3)),
+      ])
+    ).toEqual([
+      ['Trivia', inDays(2), 12, 0.9],
+      ['Open Mic', inDays(3), null, 0.65],
+      ['Open Mic', inDays(4), null, 0.6],
+    ]);
+  });
+
+  it('finds nothing for an event without an embedding', async () => {
+    await add(inDays(1), { embedding: like(0.9) });
+    const id = 'aaaaaa00-0000-4000-8000-000000000002';
+    await add(inDays(1), { id });
+    expect(await getSimilarEvents(id)).toEqual({ cards: [], suggestions: [] });
+  });
+});
+
+describe('getEventBySlug', () => {
+  beforeEach(async () => {
+    await db.execute(sql`TRUNCATE events CASCADE`);
+  });
+
+  it('shows a hidden event only when asked to, and never sends the embedding', async () => {
+    const slug = 'viewed-2027-01-02-aaaaaa';
+    await add('2027-01-02T17:00:00Z', {
+      id: VIEWED,
+      title: 'Viewed',
+      hidden: true,
+      embedding: like(1),
+    });
+    expect(await getEventBySlug(slug)).toBeNull();
+    const event = await getEventBySlug(slug, { includeHidden: true });
+    expect(event?.id).toBe(VIEWED);
+    expect(event).not.toHaveProperty('embedding');
+
+    // Another event with the same first six digits doesn't take the hidden one's place for admins
+    await add('2027-01-03T17:00:00Z', {
+      id: 'aaaaaa00-0000-4000-8000-000000000003',
+      title: 'Bike class',
+    });
+    expect((await getEventBySlug(slug, { includeHidden: true }))?.title).toBe('Viewed');
+    expect((await getEventBySlug('bike-class-2027-01-03-aaaaaa'))?.title).toBe('Bike class');
   });
 });

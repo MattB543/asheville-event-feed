@@ -138,6 +138,10 @@ export async function getEventBySlug(
   );
 }
 
+/** Text as sameEventKey compares it. The no-break space isn't in Postgres's \s */
+const plainText = (text: SQLWrapper | string) =>
+  sql`lower(btrim(regexp_replace(${text}, '[\\s\\u00a0]+', ' ', 'g')))`;
+
 /** How many cards "Similar Events" has, and how many of the closest events they come from */
 const CARDS = 20;
 const CARD_CANDIDATES = 50;
@@ -178,7 +182,7 @@ export async function getSimilarEvents(
         gte(events.startDate, new Date())
       )
     )
-    .orderBy(desc(similarity))
+    .orderBy(desc(similarity), asc(events.startDate))
     .limit(withSuggestions ? SUGGESTION_CANDIDATES : CARD_CANDIDATES);
 
   // A card is the soonest date of one title and description. A suggestion is the soonest at one
@@ -188,8 +192,8 @@ export async function getSimilarEvents(
     WITH ranked AS (
       SELECT
         *,
-        row_number() OVER (ORDER BY similarity DESC) AS rank,
-        CASE WHEN lower(btrim(coalesce(organizer, ''))) ~ ${NO_NAME.source} THEN id END AS unnamed
+        row_number() OVER (ORDER BY similarity DESC, start_date) AS rank,
+        CASE WHEN ${plainText(sql`coalesce(organizer, '')`)} ~ ${NO_NAME.source} THEN id END AS unnamed
       FROM (${nearest}) AS nearest
       WHERE similarity > 0.5
     ),
@@ -202,42 +206,40 @@ export async function getSimilarEvents(
       WHERE rank <= ${CARD_CANDIDATES}
       ORDER BY title, coalesce(description, ''), start_date, rank
     ),
-    first_cards AS (SELECT id, is_recurring FROM cards ORDER BY rank LIMIT ${CARDS}),
+    first_cards AS (SELECT id, rank, is_recurring FROM cards ORDER BY rank LIMIT ${CARDS}),
     suggestions AS (
       SELECT DISTINCT ON (title, location, organizer, unnamed)
         id,
+        rank,
         max(similarity) OVER (PARTITION BY title, location, organizer, unnamed) AS series_similarity
       FROM ranked
       WHERE ${withSuggestions} AND not_camp
       ORDER BY title, location, organizer, unnamed, start_date, rank
     )
-    SELECT id, rank, is_recurring, series_similarity
-    FROM ranked
-    LEFT JOIN first_cards USING (id)
-    LEFT JOIN suggestions USING (id)
-    WHERE is_recurring IS NOT NULL OR series_similarity IS NOT NULL
+    SELECT * FROM first_cards FULL JOIN suggestions USING (id, rank)
   )`;
-  const onCard = (column: SQLWrapper) =>
-    sql<string | null>`CASE WHEN is_recurring IS NOT NULL THEN ${column} END`;
+  // Null for an event that is only a suggestion, which reads none of these
+  const onCard = <T extends string | null>(column: SQLWrapper) =>
+    sql<T>`CASE WHEN is_recurring IS NOT NULL THEN ${column} END`;
 
   try {
     const rows = await db
       .select({
         id: events.id,
-        sourceId: events.sourceId,
+        sourceId: onCard<string>(events.sourceId),
         source: events.source,
         title: events.title,
-        description: onCard(events.description),
-        aiSummary: onCard(events.aiSummary),
+        description: onCard<string | null>(events.description),
+        aiSummary: onCard<string | null>(events.aiSummary),
         startDate: events.startDate,
         location: events.location,
         organizer: events.organizer,
-        price: events.price,
-        url: events.url,
+        price: onCard<string | null>(events.price),
+        url: onCard<string>(events.url),
         imageUrl: events.imageUrl,
         tags: events.tags,
         timeUnknown: events.timeUnknown,
-        recurringType: events.recurringType,
+        recurringType: onCard<string | null>(events.recurringType),
         favoriteCount: events.favoriteCount,
         score: events.score,
         isRecurring: sql<boolean | null>`is_recurring`,
@@ -285,9 +287,6 @@ export async function getNextDate(
   const today = getDateStringEastern(now);
   const dates = await unstable_cache(
     async () => {
-      // As sameEventKey reads a title. The no-break space isn't in Postgres's \s
-      const plainTitle = (title: SQLWrapper | string) =>
-        sql`lower(btrim(regexp_replace(${title}, '[\\s\\u00a0]+', ' ', 'g')))`;
       const sameTitle = await db
         .select({
           id: events.id,
@@ -306,7 +305,7 @@ export async function getNextDate(
           and(
             liveEvent,
             gte(events.startDate, getDayBoundariesEastern(today).start),
-            sql`${plainTitle(events.title)} = ${plainTitle(event.title)}`
+            sql`${plainText(events.title)} = ${plainText(event.title)}`
           )
         )
         .orderBy(asc(events.startDate));

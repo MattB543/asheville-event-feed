@@ -146,6 +146,14 @@ describe('getSimilarEvents', () => {
     ]);
   });
 
+  it('keeps the soonest date of an event with more of them than it looks at', async () => {
+    for (let i = 55; i > 0; i--) {
+      await add(inDays(i), { title: 'Daily', embedding: like(0.95) });
+    }
+    const { cards } = await getSimilarEvents(VIEWED);
+    expect(cards.map(({ startDate }) => startDate)).toEqual([inDays(1)]);
+  });
+
   it('gives an event that is over candidates for its suggestions, merged by place', async () => {
     const weekly = { title: 'Trivia', location: 'The Odd, 1045 Haywood Rd, Asheville, NC' };
     await add(inDays(9), { ...weekly, description: 'A', score: 9, embedding: like(0.9) });
@@ -154,8 +162,8 @@ describe('getSimilarEvents', () => {
     await add(inDays(1), { ...weekly, tags: ['Summer Camp'], embedding: like(0.8) });
     // Only a town and no organizer: nothing says these are one event
     const town = { title: 'Open Mic', location: 'Asheville, NC' };
-    await add(inDays(3), { ...town, organizer: 'N/A', embedding: like(0.65) });
-    await add(inDays(4), { ...town, organizer: 'N/A', embedding: like(0.6) });
+    await add(inDays(3), { ...town, organizer: ' N/A\u00a0', embedding: like(0.65) });
+    await add(inDays(4), { ...town, organizer: ' N/A\u00a0', embedding: like(0.6) });
 
     const { suggestions } = await getSimilarEvents(VIEWED, { withSuggestions: true });
     expect(

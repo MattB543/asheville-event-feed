@@ -251,7 +251,7 @@
     "pick": 3,
     "why": "Josie & The Pu$$ycats take the stage before DJ Lil Meow Meow takes over the dance floor."
   },
-  "d23cbae4-b887-48e2-a1bb-fda9a13452d4": {
+  "d91b43e9-e4ad-4c29-abe1-a841ac561f82": {
     "title": "Midnight Disco at Pack’s Tavern",
     "venue": "Century Room on the Park",
     "price": "$20–$25",
@@ -280,7 +280,8 @@
   },
   "1e37f594-025d-470e-88d9-6ad8e2a74311": {
     "title": "Hot in Herre: 2000s Dance Party",
-    "venue": "The Orange Peel"
+    "venue": "The Orange Peel",
+    "price": "Sold out"
   },
   "60a34c32-6e9f-4b0f-af35-cd7446c5a5d0": {
     "title": "C Kay’s Speakeasy Late Party",
@@ -380,8 +381,11 @@
   },
   "2d698da5-e2f1-474c-93b4-af6c666945c5": {
     "title": "YMI’s Annual Kwanzaa Celebration",
-    "pick": 19,
     "why": "Bring a family recipe and a dish to share at YMI’s free community potluck. Reserve a spot."
+  },
+  "fddc5828-e8e0-41ad-9912-9c250bc2a08d": {
+    "pick": 19,
+    "why": "Two bands plus DJ Molly Parti upstairs, all with no cover. Ages 21 and up."
   },
   "a678becf-ee3d-4d66-82be-d34ebbee61d0": {
     "title": "New Year’s Cacao & Breathwork",
@@ -411,7 +415,6 @@
     "why": "Four jazz players trade improvised solos in two intimate sets at 7 and 8:30 PM."
   },
   "619ac9cc-efcd-4215-a7c1-40c008aa5809": {
-    "pick": 36,
     "why": "Datrian Johnson and Benjamin Falcon sing jazz arrangements of holiday standards. All ages."
   },
   "90b981af-4e89-42ee-9258-b65896eb0f8d": {

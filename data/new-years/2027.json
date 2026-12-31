@@ -404,6 +404,19 @@
   {
     "date": "2026-12-31",
     "time": "20:00",
+    "title": "NYE Pregame Comedy",
+    "venue": "The Hook at HopFly",
+    "town": "Asheville",
+    "price": "Free",
+    "tags": ["Comedy"],
+    "summary": "A free comedy show at HopFly Brewing, 101 S. Lexington Ave., from 8 to 10 PM. RSVP online to reserve a seat.",
+    "url": "https://thehookasheville.com/event/nye-pregame-comedy-2026/",
+    "pick": 36,
+    "why": "Get a few free laughs downtown and still have two hours before midnight."
+  },
+  {
+    "date": "2026-12-31",
+    "time": "20:00",
     "title": "New Year’s Eve Tantric Embodiment Masquerade Ecstatic Dance",
     "venue": "Haw Creek Commons",
     "town": "Asheville",

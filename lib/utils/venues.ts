@@ -190,8 +190,9 @@ export function isKnownVenue(venue: string | null | undefined): boolean {
 }
 
 /**
- * Shortest venue name (normalized) Pattern 4 will find inside a longer location. At 4, "Haunt by
- * spoon + hook" was The Hook.
+ * Shortest venue name (normalized) that counts inside a longer location (Pattern 4) or after "at"
+ * in a title. Shorter ones (VOWL, Isis, PULP) have to be the whole name: at 4, "Haunt by spoon +
+ * hook" was The Hook.
  */
 const MIN_CONTAINED_NAME_LENGTH = 5;
 

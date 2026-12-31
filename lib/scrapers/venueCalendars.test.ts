@@ -44,6 +44,7 @@ describe('readTribe', () => {
 
   it('keeps only costs that are prices', () => {
     expect(read({ cost: '$16 &#8211; $30' })[0].price).toBe('$16 - $30');
+    expect(read({ cost: '&#x24;15.00' })[0].price).toBe('$15');
     expect(read({ cost: 'Free' })[0].price).toBe('Free');
     expect(read({ cost: 'See below for pricing' })[0].price).toBeUndefined();
   });

@@ -242,6 +242,15 @@ export const VENUES: readonly VenueCalendar[] = [
     zip: '28792',
   },
   {
+    // A comedy club in HopFly's taproom
+    name: 'The Hook at HopFly',
+    key: 'thehook',
+    format: 'tribe',
+    url: 'https://thehookasheville.com',
+    address: '101 S Lexington Ave, Asheville, NC',
+    zip: '28801',
+  },
+  {
     name: 'Visit Cherokee',
     key: 'cherokee',
     format: 'tribe',

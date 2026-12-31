@@ -49,6 +49,7 @@ const KNOWN_VENUES: Map<string, string[]> = new Map([
   ['whale outpost', []],
   ['mule at devils foot', []],
   ['ymi cultural center', []],
+  ['hook at hopfly', ['the hook']],
 
   // Large venues
   // The casino, an hour from the arena below, whose "harrahs" is inside its name
@@ -188,8 +189,11 @@ export function isKnownVenue(venue: string | null | undefined): boolean {
   return getCanonicalVenue(venue) !== null;
 }
 
-/** Shortest venue name (normalized) Pattern 4 will find inside a longer location. */
-const MIN_CONTAINED_NAME_LENGTH = 4;
+/**
+ * Shortest venue name (normalized) Pattern 4 will find inside a longer location. At 4, "Haunt by
+ * spoon + hook" was The Hook.
+ */
+const MIN_CONTAINED_NAME_LENGTH = 5;
 
 /**
  * Extract venue name from a location string.

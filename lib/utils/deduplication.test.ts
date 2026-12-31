@@ -139,6 +139,36 @@ describe('findDuplicates', () => {
     expect(findDuplicates([museum, talk])).toEqual([]);
   });
 
+  it('knows The Hook by the names other sources use, and not Haunt by spoon + hook', () => {
+    const gauntlet = atVenue(
+      'own',
+      'The Hook at HopFly',
+      '101 S Lexington Ave, Asheville, NC',
+      'The Comedy Gauntlet'
+    );
+    const copy = (organizer: string, location: string) => ({
+      ...gauntlet,
+      id: 'copy',
+      source: 'EVENTBRITE',
+      title: 'Gauntlet of Stand-Ups',
+      organizer,
+      location,
+    });
+    for (const listing of [
+      copy(
+        'Up The Creek Asheville',
+        'The Hook at HopFly, 101 South Lexington Avenue, Asheville, NC'
+      ),
+      copy('The Hook', 'The Hook, Asheville, NC'),
+    ]) {
+      expect(findDuplicates([listing, gauntlet])).toMatchObject([
+        { keep: { id: 'own' }, remove: [{ id: 'copy' }] },
+      ]);
+    }
+    const haunt = copy('Haunt by spoon + hook', 'Haunt by spoon + hook, Asheville, NC');
+    expect(findDuplicates([haunt, gauntlet])).toEqual([]);
+  });
+
   it('needs more than one shared word when the times are over an hour apart', () => {
     const workshop = atVenue(
       'a',

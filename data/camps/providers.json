@@ -1618,7 +1618,7 @@
     {
       "key": "fired-up-creative-lounge",
       "name": "Fired Up Creative Lounge",
-      "urls": ["https://fireduplounge.com/event/summer-camp-asheville-6-22-26-6-26-26-52641/"],
+      "urls": ["https://www.fireduplounge.com/"],
       "area": "Asheville, NC",
       "discovered_by": ["our_db", "grid", "gap_fill"],
       "status": "ok"
@@ -3035,10 +3035,7 @@
     {
       "key": "antioch-baptist-church-of-weaverville",
       "name": "Antioch Baptist Church of Weaverville",
-      "urls": [
-        "https://kideventpro.lifeway.com/myEvent/?id=73808",
-        "https://www.facebook.com/153341602039950/"
-      ],
+      "urls": ["https://www.facebook.com/153341602039950/"],
       "area": "Weaverville, NC",
       "discovered_by": ["grid", "gap_fill"],
       "status": "review",
@@ -3047,7 +3044,7 @@
     {
       "key": "cragmont-assembly",
       "name": "Cragmont Assembly",
-      "urls": ["https://cragmontassembly.com/wp/summercamp"],
+      "urls": ["https://www.cragmontassembly.org/summer-camp/"],
       "area": "Black Mountain, NC",
       "discovered_by": ["grid"],
       "status": "ok"
@@ -4193,7 +4190,7 @@
     {
       "key": "carson-chapel-of-marion",
       "name": "Carson Chapel of Marion",
-      "urls": ["https://www.facebook.com/139524469420269"],
+      "urls": ["https://www.facebook.com/Carson-Chapel-139524459420270/"],
       "area": "Marion, NC",
       "hint": "Found only on social media (Facebook / Instagram); look for its own website too.",
       "discovered_by": ["grid"],
@@ -4688,7 +4685,7 @@
     {
       "key": "appalachian-free-will-baptist-association",
       "name": "Appalachian Free Will Baptist Association",
-      "urls": ["https://www.facebook.com/appyouthcamp/"],
+      "urls": ["https://harmonychurch.org/camp/", "https://www.facebook.com/appyouthcamp/"],
       "area": "Greeneville, TN",
       "hint": "Found only on social media (Facebook / Instagram); look for its own website too.",
       "discovered_by": ["grid"],
@@ -4706,7 +4703,7 @@
     {
       "key": "embreeville-church-of-christ-of-erwin",
       "name": "Embreeville Church of Christ of Erwin",
-      "urls": ["http://www.ecoconline.com/", "https://www.facebook.com/embreevillechurchofchrist/"],
+      "urls": ["https://www.facebook.com/embreevillechurchofchrist/"],
       "area": "Erwin, TN",
       "discovered_by": ["grid", "gap_fill"],
       "status": "review",
@@ -4908,10 +4905,7 @@
     {
       "key": "first-baptist-church-of-newport",
       "name": "First Baptist Church of Newport",
-      "urls": [
-        "https://kideventpro.lifeway.com/myEvent/?id=73475",
-        "https://kideventpro.lifeway.com/myEvent/?id=71397"
-      ],
+      "urls": ["https://fbcnewport.org/events/", "https://fbcnewport.org/kids/"],
       "area": "Newport, TN",
       "discovered_by": ["grid"],
       "status": "review",
@@ -5653,7 +5647,7 @@
     {
       "key": "biltmore-church-of-arden",
       "name": "Biltmore Church of Arden",
-      "urls": ["https://biltmorechurch.com/adventure"],
+      "urls": ["https://biltmorechurch.com/kids"],
       "area": "Arden, NC",
       "discovered_by": ["grid"],
       "status": "ok"
@@ -5897,7 +5891,7 @@
     {
       "key": "memorial-baptist-church-of-newport",
       "name": "Memorial Baptist Church of Newport",
-      "urls": ["https://kideventpro.lifeway.com/myEvent/?id=71340"],
+      "urls": ["https://www.mbcnewport.org/events/"],
       "area": "Newport, TN",
       "discovered_by": ["grid"],
       "status": "review",

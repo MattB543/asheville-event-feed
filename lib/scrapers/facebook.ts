@@ -18,7 +18,7 @@
  * - Rate limiting between requests
  */
 
-import { isFacebookEnabled } from '../config/env';
+import { isFacebookApiEnabled, isFacebookEnabled } from '../config/env';
 import { discoverAndFetchFacebookEvents, type FacebookEventDetails } from './facebook-discover';
 import { fetchAllEventDetails, type FacebookGraphQLEvent } from './facebook-graphql';
 import type { ScrapedEvent } from './types';
@@ -115,51 +115,38 @@ export async function scrapeFacebookEvents(): Promise<ScrapedEvent[]> {
     return [];
   }
 
-  try {
-    // Combined discovery + fetch in single browser session
-    const fbEvents = await discoverAndFetchFacebookEvents({
-      maxScrolls: 70,
-      targetEvents: 240,
-      onProgress: (completed, total) => {
-        if (completed % 10 === 0 || completed === total) {
-          log(`  Progress: ${completed}/${total} events`);
-        }
-      },
-    });
-
-    if (fbEvents.length === 0) {
-      console.log('  ⚠️  No events discovered from Facebook');
-      return [];
-    }
-
-    console.log(`  📦 Fetched ${fbEvents.length} events`);
-
-    // Transform to common format
-    const events = fbEvents
-      .map(transformBrowserEventToScrapedEvent)
-      .filter((e): e is ScrapedEvent => e !== null);
-
-    // Log some stats
-    const withDesc = events.filter((e) => e.description).length;
-    const withImage = events.filter((e) => e.imageUrl).length;
-    const withOrg = events.filter((e) => e.organizer).length;
-    console.log(`  📊 Stats: ${withDesc} desc, ${withImage} img, ${withOrg} organizer`);
-
-    console.log(`  ✅ Scraped ${events.length} Facebook events\n`);
-    return events;
-  } catch (error) {
-    console.error('  ❌ Facebook scraping error:', error);
-
-    if (error instanceof Error) {
-      if (error.message.includes('blocked') || error.message.includes('login')) {
-        console.error('  🚫 Facebook blocked access. Try again later.');
-      } else if (error.message.includes('timeout')) {
-        console.error('  ⏱️  Request timed out. Check network connection.');
+  // Let the route record failures separately from a successful empty calendar.
+  // Combined discovery + fetch in single browser session
+  const fbEvents = await discoverAndFetchFacebookEvents({
+    maxScrolls: 70,
+    targetEvents: 240,
+    onProgress: (completed, total) => {
+      if (completed % 10 === 0 || completed === total) {
+        log(`  Progress: ${completed}/${total} events`);
       }
-    }
+    },
+  });
 
+  if (fbEvents.length === 0) {
+    console.log('  ⚠️  No events discovered from Facebook');
     return [];
   }
+
+  console.log(`  📦 Fetched ${fbEvents.length} events`);
+
+  // Transform to common format
+  const events = fbEvents
+    .map(transformBrowserEventToScrapedEvent)
+    .filter((e): e is ScrapedEvent => e !== null);
+
+  // Log some stats
+  const withDesc = events.filter((e) => e.description).length;
+  const withImage = events.filter((e) => e.imageUrl).length;
+  const withOrg = events.filter((e) => e.organizer).length;
+  console.log(`  📊 Stats: ${withDesc} desc, ${withImage} img, ${withOrg} organizer`);
+
+  console.log(`  ✅ Scraped ${events.length} Facebook events\n`);
+  return events;
 }
 
 /**
@@ -172,7 +159,7 @@ export async function scrapeFacebookEvents(): Promise<ScrapedEvent[]> {
 export async function scrapeFacebookEventsByIds(eventIds: string[]): Promise<ScrapedEvent[]> {
   console.log(`\n🔵 Scraping ${eventIds.length} specific Facebook events...`);
 
-  if (!isFacebookEnabled()) {
+  if (!isFacebookApiEnabled()) {
     console.log('  ⚠️  Facebook scraping disabled');
     return [];
   }

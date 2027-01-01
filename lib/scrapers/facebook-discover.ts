@@ -18,7 +18,6 @@
 import type { BrowserContext } from 'patchright';
 import { FB_CONFIG, isFacebookEnabled } from '../config/env';
 import {
-  buildFacebookCookies,
   randomMouseMovements,
   naturalScroll,
   jiggleScroll,
@@ -34,11 +33,7 @@ import {
   fetchAllEventDetailsInBrowser,
   type FacebookEventDetails,
 } from './facebook-browser-graphql';
-import * as path from 'path';
-import * as os from 'os';
-
-// Persistent profile directory for browser state
-const PROFILE_DIR = path.join(os.tmpdir(), 'fb-scraper-profile');
+import { FacebookAuthError, prepareFacebookSession, scraperProfileDir } from './facebook-profile';
 
 // Facebook events URL with Asheville location
 const getEventsUrl = () =>
@@ -49,7 +44,7 @@ const getEventsUrl = () =>
  *
  * Process:
  * 1. Launch persistent browser context with Chrome
- * 2. Inject Facebook authentication cookies
+ * 2. Use the saved browser session or configured cookies
  * 3. Navigate to events discovery page
  * 4. Scroll to load more events
  * 5. Extract event IDs from DOM
@@ -80,7 +75,7 @@ export async function discoverFacebookEventIds(): Promise<string[]> {
         'patchright is not available. Install it as a dev dependency and run locally.'
       );
     }
-    context = await chromium.launchPersistentContext(PROFILE_DIR, {
+    context = await chromium.launchPersistentContext(scraperProfileDir(), {
       channel: 'chrome', // CRITICAL: Use real Chrome, not Chromium
       headless: false, // Better for Facebook - they detect headless well
       viewport: { width: 1920, height: 1080 },
@@ -96,16 +91,7 @@ export async function discoverFacebookEventIds(): Promise<string[]> {
       ],
     });
 
-    // Inject Facebook authentication cookies
-    log('  Injecting authentication cookies...');
-    const cookies = buildFacebookCookies({
-      c_user: FB_CONFIG.cookies.c_user!,
-      xs: FB_CONFIG.cookies.xs!,
-      fr: FB_CONFIG.cookies.fr!,
-      datr: FB_CONFIG.cookies.datr!,
-      sb: FB_CONFIG.cookies.sb!,
-    });
-    await context.addCookies(cookies);
+    await prepareFacebookSession(context);
 
     // Create new page
     const page = await context.newPage();
@@ -131,7 +117,7 @@ export async function discoverFacebookEventIds(): Promise<string[]> {
     const blockCheck = await checkForBlocking(page);
     if (blockCheck.blocked) {
       log(`  ❌ Blocked: ${blockCheck.reason}`);
-      throw new Error(`Facebook blocked access: ${blockCheck.reason}`);
+      throw new FacebookAuthError(blockCheck.reason ?? 'Sign-in required');
     }
 
     // Simulate human behavior - random mouse movements
@@ -256,7 +242,7 @@ export async function discoverAndFetchFacebookEvents(
         'patchright is not available. Install it as a dev dependency and run locally.'
       );
     }
-    context = await chromium.launchPersistentContext(PROFILE_DIR, {
+    context = await chromium.launchPersistentContext(scraperProfileDir(), {
       channel: 'chrome',
       headless: false,
       viewport: { width: 1920, height: 1080 },
@@ -272,15 +258,7 @@ export async function discoverAndFetchFacebookEvents(
       ],
     });
 
-    log('  Injecting authentication cookies...');
-    const cookies = buildFacebookCookies({
-      c_user: FB_CONFIG.cookies.c_user!,
-      xs: FB_CONFIG.cookies.xs!,
-      fr: FB_CONFIG.cookies.fr!,
-      datr: FB_CONFIG.cookies.datr!,
-      sb: FB_CONFIG.cookies.sb!,
-    });
-    await context.addCookies(cookies);
+    await prepareFacebookSession(context);
 
     const page = await context.newPage();
 
@@ -301,7 +279,7 @@ export async function discoverAndFetchFacebookEvents(
     const blockCheck = await checkForBlocking(page);
     if (blockCheck.blocked) {
       log(`  ❌ Blocked: ${blockCheck.reason}`);
-      throw new Error(`Facebook blocked access: ${blockCheck.reason}`);
+      throw new FacebookAuthError(blockCheck.reason ?? 'Sign-in required');
     }
 
     log('  Simulating human behavior...');
@@ -358,6 +336,11 @@ export async function discoverAndFetchFacebookEvents(
       onProgress,
     });
 
+    if (events.length === 0) {
+      throw new Error(
+        `Facebook returned no usable details for ${eventIds.length} discovered events`
+      );
+    }
     log(`  ✅ Fetched ${events.length} events with full details`);
     return events;
   } catch (error) {

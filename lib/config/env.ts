@@ -164,6 +164,7 @@ export function isGitHubEnabled(): boolean {
 // Facebook configuration
 export const FB_CONFIG = {
   enabled: process.env.FB_ENABLED === 'true',
+  useBrowserProfile: process.env.FB_USE_BROWSER_PROFILE === 'true',
   cookies: {
     c_user: process.env.FB_C_USER,
     xs: process.env.FB_XS,
@@ -184,12 +185,16 @@ export const FB_CONFIG = {
 // Helper to check if Facebook scraping is enabled and configured
 // Note: Facebook scraping is disabled on Vercel due to browser/Playwright requirements
 export function isFacebookEnabled(): boolean {
-  // Skip on Vercel - Facebook scraping requires browser automation that doesn't work in serverless
-  if (process.env.VERCEL) {
-    return false;
-  }
-
   return (
+    (isLocalScrapeRuntime() && FB_CONFIG.enabled && FB_CONFIG.useBrowserProfile) ||
+    isFacebookApiEnabled()
+  );
+}
+
+// The legacy API-only helper cannot use the interactive browser session.
+export function isFacebookApiEnabled(): boolean {
+  return (
+    isLocalScrapeRuntime() &&
     FB_CONFIG.enabled &&
     !!FB_CONFIG.cookies.c_user &&
     !!FB_CONFIG.cookies.xs &&

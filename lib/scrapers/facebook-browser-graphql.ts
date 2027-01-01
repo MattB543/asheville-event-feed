@@ -7,6 +7,7 @@
 
 import type { Page } from 'patchright';
 import { log } from './facebook-stealth';
+import { FacebookAuthError } from './facebook-profile';
 
 // Result from browser evaluate (before url is added)
 interface BrowserEvaluateResult {
@@ -166,6 +167,13 @@ export async function fetchEventDetailsInBrowser(
         }),
       ]);
 
+      if (
+        [headerRes, aboutRes].some(
+          (r) => r.status === 401 || /\/(?:login|checkpoint)\b/.test(new URL(r.url).pathname)
+        )
+      ) {
+        return { error: 'Login required for event details' };
+      }
       const [headerText, aboutText] = await Promise.all([headerRes.text(), aboutRes.text()]);
 
       // Parse responses
@@ -324,8 +332,8 @@ export async function fetchEventDetailsInBrowser(
     }, eventId);
 
     if ('error' in result) {
-      log(`    ⚠️ Error fetching ${eventId}: ${result.error}`);
-      return null;
+      // Missing page tokens affect every ID on the page. Fail the run once.
+      throw new FacebookAuthError(result.error);
     }
 
     if (!result.title) {
@@ -337,6 +345,7 @@ export async function fetchEventDetailsInBrowser(
       url: `https://www.facebook.com/events/${eventId}/`,
     } as FacebookEventDetails;
   } catch (error) {
+    if (error instanceof FacebookAuthError) throw error;
     const errorMessage = error instanceof Error ? error.message : String(error);
     log(`    ⚠️ Error fetching ${eventId}: ${errorMessage}`);
     return null;

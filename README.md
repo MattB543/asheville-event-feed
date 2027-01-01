@@ -166,6 +166,16 @@ npm run test:orangepeel  # Test Orange Peel scraper
 npm run test:greyeagle   # Test Grey Eagle scraper
 ```
 
+#### Local Facebook events
+
+Set `FB_ENABLED=true` and `FB_USE_BROWSER_PROFILE=true` in the local `.env`. Use the same OS account as the nightly task.
+
+1. Run `npm run facebook:login`. Sign in directly in the dedicated Chrome window, complete any verification, then close that window without signing out.
+2. Run `npm run scrape:facebook`. Leave Chrome open while it works. The command saves qualifying events in the configured database, copies photos, runs deduplication, and records the result in `cron_job_runs`.
+3. Run `npm run cron:health -- 1` to check the latest Facebook result. If the session expires, repeat steps 1 and 2.
+
+The browser keeps the session in a separate profile outside the repository. This mode ignores the legacy Facebook cookie values when starting Chrome. Login failures mark the run as failed, preserve results from other sources, and appear in the nightly log and health report. A zero-event result also raises a warning until a newer Facebook run returns events.
+
 ### AI Features
 
 ```bash

@@ -1047,8 +1047,8 @@ its WebTrac catalog) → import → pages. DeepSeek uses OpenRouter’s `openrou
 one spare of each, up to the same limits. `conformToSchema` checks the final answer. A schema mismatch
 or failure of all attempted web lookups triggers another extraction attempt. `npm run cron:health -- 7`
 summarizes the last week's recorded replies, tokens, cache hits, tool counts and reported costs by model.
-The refresh (`lib/camps/refresh.ts`) checks pages weekly, daily in January or within three days of a
-registration milestone. When only a missing program needs another look, it reuses the other cards
+The refresh (`lib/camps/refresh.ts`) checks pages weekly, or daily within three days of a
+registration milestone (January included: Matt, 2026-12-31). When only a missing program needs another look, it reuses the other cards
 and the stored page hashes. Both follow-up paths use `mergeMissing` to match names and preserve
 provider facts. An unrecognized replacement defers retirement to a future full read.
 A new prompt or schema alone never triggers a refresh. Each provider gets it when its pages next

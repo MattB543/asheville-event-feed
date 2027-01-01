@@ -8,9 +8,10 @@
  * page, except the WebTrac catalog (below) and providers whose live camps are all more than
  * RADIUS_SLACK_MINUTES past the drive limit (they aren't listed; Matt, 2026-11-19). One is due a
  * week after its last check (the newer of checked_at and extracted_at), or a day after when it's
- * hot: in January, or when one of its live camps has a registration date within 3 days of today,
- * either side (Matt wants daily checks then). A run takes providers with a registration date near
- * first, then the longest unchecked. Providers whose last check failed stay due (checked_at didn't
+ * hot: when one of its live camps has a registration date within 3 days of today, either side.
+ * January is no different (Matt, 2026-12-31: weekly is enough, and daily would cost AI credits and
+ * risk blocks). A run takes providers with a registration date near first, then the longest
+ * unchecked. Providers whose last check failed stay due (checked_at didn't
  * move) but go last, so a few unreadable sites can't crowd out the rest.
  *
  * What's read. The bundle the extraction read (buildSourceBundle), plus the registration pages the
@@ -162,7 +163,7 @@ export type RefreshRow = {
 
 export interface RefreshCandidate {
   row: RefreshRow;
-  /** Due daily: January, or a registration date within OPENING_WINDOW_DAYS. */
+  /** Due daily: a registration date within OPENING_WINDOW_DAYS. */
   hot: boolean;
   /** A registration date within OPENING_WINDOW_DAYS: checked first. */
   openingNear: boolean;
@@ -323,11 +324,10 @@ export async function dueProviders(only?: string[]): Promise<{
       !isWebTrac(row) && row.urls.some((url) => !isSocialUrl(url)) && !outOfRange.has(row.key)
   );
   const openingNear = await providersWithOpeningNear(today);
-  const january = today.slice(5, 7) === '01';
 
   const candidate = (row: RefreshRow): RefreshCandidate => ({
     row,
-    hot: january || openingNear.has(row.key),
+    hot: openingNear.has(row.key),
     openingNear: openingNear.has(row.key),
   });
   const candidates = eligible.map(candidate);

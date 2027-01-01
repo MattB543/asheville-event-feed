@@ -162,7 +162,10 @@ export function createPageTextFetcher(options: PageTextFetcherOptions = {}): Pag
     // 1. plain fetch
     let skipChromeTls = false;
     try {
-      const raw = await plainFetch(url, signal);
+      let raw = await plainFetch(url, signal);
+      // Some hosts answer 429 to anything that calls itself Chrome without being it, and serve the
+      // same page to a client that makes no claim (Cragmont Assembly, 2026-12-31).
+      if (raw.status === 429) raw = await plainFetch(url, signal, false);
       const content = await readContent(raw);
       if (typeof content !== 'string') return await finish(raw, content, 'fetch');
       attempts.push(`fetch: ${content}`);
@@ -266,10 +269,14 @@ function requestSignal(signal: AbortSignal | undefined): AbortSignal {
   return signal ? AbortSignal.any([timeout, signal]) : timeout;
 }
 
-async function plainFetch(url: string, signal: AbortSignal | undefined): Promise<RawPage> {
+async function plainFetch(
+  url: string,
+  signal: AbortSignal | undefined,
+  asChrome = true
+): Promise<RawPage> {
   const response = await fetch(url, {
     headers: {
-      'User-Agent': MODERN_CHROME_UA,
+      ...(asChrome && { 'User-Agent': MODERN_CHROME_UA }),
       Accept: `${HTML_ACCEPT},application/pdf`,
       'Accept-Language': 'en-US,en;q=0.9',
     },

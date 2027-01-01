@@ -34,7 +34,7 @@ import { db } from '@/lib/db';
 import { events } from '@/lib/db/schema';
 import { eq, sql, and, isNull, or } from 'drizzle-orm';
 import type { ScrapedEvent } from '@/lib/scrapers/types';
-import { env, isFacebookEnabled, isLocalScrapeRuntime } from '@/lib/config/env';
+import { env, FB_CONFIG, isFacebookEnabled, isLocalScrapeRuntime } from '@/lib/config/env';
 import { findDuplicates, getIdsToRemove } from '@/lib/utils/deduplication';
 import { applyDuplicateGroup } from '@/lib/db/dedupWrites';
 import { restoreCalendarUrls } from '@/lib/db/calendarUrls';
@@ -189,12 +189,13 @@ export async function GET(request: Request) {
     // Skip local-only sources when running on Vercel (see isLocalScrapeRuntime).
     // ?only=local runs just the local-only sources (+ Facebook) and leaves the rest
     // to the Vercel cron: the nightly local run (scripts/run-local-events.ts).
-    // ?source=<registry name> runs that one scraper and no Facebook: a hand-run retry of one
-    // source, and the only way an `attended` source (Mountain Xpress) runs at all.
+    // ?source= runs just the named source, including local Facebook retries.
     const searchParams = new URL(request.url).searchParams;
     const onlyLocal = searchParams.get('only') === 'local';
     const onlySource = searchParams.get('source');
     const runLocalOnly = isLocalScrapeRuntime();
+    const runFacebook =
+      runLocalOnly && FB_CONFIG.enabled && (!onlySource || onlySource === 'Facebook');
     const pausedSources = SCRAPERS.filter((s) => s.paused).map((s) => s.name);
     const activeScrapers = SCRAPERS.filter(
       (s) =>
@@ -203,7 +204,7 @@ export async function GET(request: Request) {
           ? s.name === onlySource && (!s.localOnly || runLocalOnly)
           : !s.attended && (s.localOnly ? runLocalOnly : !onlyLocal))
     );
-    if (onlySource && activeScrapers.length === 0) {
+    if (onlySource && activeScrapers.length === 0 && !runFacebook) {
       throw new Error(`?source=${onlySource} matches no scraper that can run here`);
     }
     const skippedSources = SCRAPERS.filter((s) => !s.paused && s.localOnly && !runLocalOnly).map(
@@ -318,9 +319,15 @@ export async function GET(request: Request) {
     }
 
     // Facebook scraping (separate due to browser requirements)
-    if (isFacebookEnabled() && !onlySource) {
+    let facebookFailure: string | undefined;
+    if (runFacebook) {
       const fbStart = Date.now();
       try {
+        if (!isFacebookEnabled()) {
+          throw new Error(
+            'Facebook enabled but credentials missing. Check FB_USE_BROWSER_PROFILE.'
+          );
+        }
         console.log('[Scrape] Attempting Facebook scrape...');
         const fbRawEvents = await scrapeFacebookEvents();
         // Filter out low-interest events (must have >=4 going OR >=9 interested)
@@ -345,19 +352,34 @@ export async function GET(request: Request) {
       } catch (fbError) {
         const fbDur = formatDuration(Date.now() - fbStart);
         const fbErrDetail = formatErrorDetails(fbError);
+        facebookFailure = fbErrDetail.slice(0, 200);
         failCount++;
         scraperStats.push({
           name: 'Facebook',
           ok: false,
           events: 0,
           ms: Date.now() - fbStart,
-          error: fbErrDetail.slice(0, 200),
+          error: facebookFailure,
         });
         console.error(`[Scrape] ERROR: Facebook failed (${fbDur}): ${fbErrDetail}`);
+        if (onlySource === 'Facebook') {
+          // A failed standalone retry has no events to save. Keep the source
+          // error in the same format cron:health reads from a mixed run.
+          await failCronJob(runId, facebookFailure, {
+            onlySource,
+            scrapers: scraperStats,
+            failures: { scrapers: 1, upsert: 0 },
+            inserted: 0,
+            updated: 0,
+            duplicatesRemoved: 0,
+          });
+          return NextResponse.json({ success: false, error: facebookFailure }, { status: 502 });
+        }
       }
     } else {
       skippedSources.push('Facebook');
     }
+    stats.scraping.duration = Date.now() - scrapeStartTime;
 
     // Two sources can list one URL (AVL Today links to venues' own event pages). Writing both
     // would flip the row between their titles and times on every run, and the upsert reads a new
@@ -547,7 +569,7 @@ export async function GET(request: Request) {
     console.log(`[Scrape] JOB COMPLETE in ${formatDuration(totalDuration)}`);
     console.log('[Scrape] ────────────────────────────────────────────────');
     console.log(
-      `[Scrape] Scraped: ${stats.scraping.total} events from ${successCount}/${SCRAPERS.length} sources (${formatDuration(stats.scraping.duration)})`
+      `[Scrape] Scraped: ${stats.scraping.total} events from ${successCount}/${scraperStats.length} sources (${formatDuration(stats.scraping.duration)})`
     );
     console.log(
       `[Scrape] Upserted: ${stats.upsert.success} ok, ${stats.upsert.failed} failed (${formatDuration(stats.upsert.duration)})`
@@ -599,10 +621,12 @@ export async function GET(request: Request) {
       await failCronJob(runId, new Error(message), result);
       return NextResponse.json({ success: false, error: message }, { status: 500 });
     }
-    await completeCronJob(runId, result);
+    if (facebookFailure) await failCronJob(runId, facebookFailure, result);
+    else await completeCronJob(runId, result);
 
     return NextResponse.json({
-      success: true,
+      success: !facebookFailure,
+      ...(facebookFailure && { error: facebookFailure }),
       duration: totalDuration,
       stats: result,
     });

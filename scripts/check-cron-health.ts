@@ -95,7 +95,7 @@ async function scrapeDetail() {
   hr();
   console.log(
     'when (UTC)'.padEnd(14) +
-      'scrapers'.padEnd(16) +
+      'scrapers'.padEnd(18) +
       'new'.padEnd(7) +
       'updated'.padEnd(9) +
       'dupes'.padEnd(7) +
@@ -115,6 +115,7 @@ async function scrapeDetail() {
   const zeroEvent = new Map<string, number>();
   // Runs each scraper took part in: the nightly ?only=local run has just the local-only ones.
   const appearances = new Map<string, number>();
+  let latestFacebook: ScraperStat | undefined;
   let sawNewFields = false;
   // Facebook photo copies (result.facebookImages): a failed copy never fails the scrape
   const photos = { runs: 0, copied: 0, failed: 0, threw: 0, error: '' };
@@ -128,7 +129,7 @@ async function scrapeDetail() {
 
     const okCount = scrapers.filter((s) => s.ok).length;
     const scraperCell = scrapers.length
-      ? `${okCount}/${scrapers.length} ok${r.onlyLocal ? ' (local)' : ''}`
+      ? `${okCount}/${scrapers.length} ok${r.onlyLocal ? ' (local)' : r.onlySource ? ' (one)' : ''}`
       : '(not recorded)';
 
     // Runs from before the photo copying shipped have no facebookImages
@@ -149,7 +150,7 @@ async function scrapeDetail() {
 
     console.log(
       run.t.padEnd(14) +
-        scraperCell.padEnd(16) +
+        scraperCell.padEnd(18) +
         String(inserted ?? '?').padEnd(7) +
         String(updated ?? '?').padEnd(9) +
         String((r.duplicatesRemoved as number) ?? '?').padEnd(7) +
@@ -159,10 +160,14 @@ async function scrapeDetail() {
     );
 
     for (const s of scrapers) {
+      if (s.name === 'Facebook') latestFacebook ??= s;
       appearances.set(s.name, (appearances.get(s.name) ?? 0) + 1);
       if (!s.ok) {
         const prev = failureTally.get(s.name);
-        failureTally.set(s.name, { n: (prev?.n ?? 0) + 1, error: s.error ?? 'unknown' });
+        failureTally.set(s.name, {
+          n: (prev?.n ?? 0) + 1,
+          error: prev?.error ?? s.error ?? 'unknown',
+        });
       } else if (s.events === 0) {
         zeroEvent.set(s.name, (zeroEvent.get(s.name) ?? 0) + 1);
       }
@@ -173,10 +178,14 @@ async function scrapeDetail() {
     console.log('\n  Note: these runs predate per-scraper tracking. Deploy and wait one run.');
   }
 
-  // Skipped sources and new-by-source describe a full run, not the nightly local-only one.
-  const latest = runs.find((run) => !run.result?.onlyLocal)?.result as
-    | Record<string, unknown>
-    | undefined;
+  // Older single-source retries predate the onlySource field.
+  const latest = runs.find(
+    ({ result }) =>
+      !result?.onlyLocal &&
+      !result?.onlySource &&
+      Array.isArray(result?.scrapers) &&
+      result.scrapers.length > 1
+  )?.result;
   const skipped = (latest?.skippedSources as string[] | undefined) ?? [];
   if (skipped.length) {
     console.log(`\n  Skipped by design (local-only): ${skipped.join(', ')}`);
@@ -186,8 +195,20 @@ async function scrapeDetail() {
   const topSources = Object.entries(insertedBySource).sort((a, b) => b[1] - a[1]);
   if (topSources.length) {
     console.log(
-      `  New events on last run by source: ${topSources.map(([s, n]) => `${s}=${n}`).join(', ')}`
+      `  New events on last full run by source: ${topSources.map(([s, n]) => `${s}=${n}`).join(', ')}`
     );
+  }
+
+  // Once a night: even a one-day check needs to flag an empty discovery.
+  // A later successful standalone retry supersedes a low-yield first pass.
+  if (latestFacebook) {
+    const status = latestFacebook.ok
+      ? `${latestFacebook.events} events`
+      : `FAILED: ${latestFacebook.error ?? 'unknown error'}`;
+    console.log(`  Latest Facebook scrape: ${status}`);
+    if (latestFacebook.ok && latestFacebook.events === 0) {
+      problems.push('Latest Facebook scrape kept 0 events. Check login and event discovery.');
+    }
   }
 
   // Facebook's photo links die about 4 days after they're scraped, so copies that keep
@@ -211,12 +232,16 @@ async function scrapeDetail() {
     hr();
     for (const [name, { n, error }] of [...failureTally].sort((a, b) => b[1].n - a[1].n)) {
       console.log(`${name.padEnd(24)} x${String(n).padEnd(4)} ${error.slice(0, 44)}`);
-      problems.push(`Scraper "${name}" failed ${n}x: ${error.slice(0, 60)}`);
+      problems.push(
+        `Scraper "${name}" failed ${n}x: ${error.slice(0, name === 'Facebook' ? 200 : 60)}`
+      );
     }
   }
 
   // A scraper that never throws but always returns nothing is the quiet failure mode.
-  const alwaysEmpty = [...zeroEvent].filter(([name, n]) => n === appearances.get(name) && n > 1);
+  const alwaysEmpty = [...zeroEvent].filter(
+    ([name, n]) => name !== 'Facebook' && n === appearances.get(name) && n > 1
+  );
   if (alwaysEmpty.length) {
     console.log(`\nSILENT SCRAPERS — returned 0 events on every run they were in`);
     hr();

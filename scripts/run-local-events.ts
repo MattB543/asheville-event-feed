@@ -67,7 +67,9 @@ async function main() {
     error?: string;
     stats?: ScrapeStats;
   };
-  if (!response.ok || !body.success || !body.stats) {
+  // Facebook can fail after other sources succeeded. Preserve their stats
+  // and continue the independent local jobs before returning a nonzero exit.
+  if (!response.ok || !body.stats) {
     throw new Error(`Scrape failed (HTTP ${response.status}): ${body.error ?? 'no error message'}`);
   }
 
@@ -85,18 +87,21 @@ async function main() {
   }
 
   const fb = scrapers.find((s) => s.name === 'Facebook');
-  if (fb && fb.events < FB_RERUN_BELOW) {
+  let retryOk = true;
+  if (fb?.ok && fb.events < FB_RERUN_BELOW) {
     console.log(`[run-local-events] Facebook kept only ${fb.events}; rerunning it standalone`);
     const tsx = path.resolve('node_modules/tsx/dist/cli.mjs');
-    const rerun = spawnSync(process.execPath, [tsx, 'scripts/run-facebook-local.ts'], {
+    const rerun = spawnSync(process.execPath, [tsx, 'scripts/run-facebook.ts'], {
       stdio: 'inherit',
     });
+    retryOk = rerun.status === 0;
     console.log(`[run-local-events] Standalone Facebook exited ${rerun.status}`);
   }
 
   const reviewsOk = new Date().getDay() !== 1 || runTruckReviews();
   const campsOk = runCampsRefresh(started);
-  process.exit(scrapers.some((s) => !s.ok) || !reviewsOk || !campsOk ? 1 : 0);
+  const failed = !body.success || scrapers.some((s) => !s.ok) || !retryOk || !reviewsOk || !campsOk;
+  process.exit(failed ? 1 : 0);
 }
 
 /** False when a site refused or couldn't be read; the scores it did get are saved. */

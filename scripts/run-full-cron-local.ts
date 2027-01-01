@@ -117,7 +117,13 @@ async function main() {
   const scrapeResult = await runRouteStep('scrape', '/api/cron/scrape', scrapeCron);
   results.push(scrapeResult);
   if (!scrapeResult.ok) {
-    throw new Error('Scrape step failed. Aborting.');
+    // Facebook can fail after the other sources were saved (the route then still returns stats):
+    // carry on with the other steps and exit nonzero at the end
+    const savedOthers =
+      scrapeResult.status === 200 && isRecord(scrapeResult.body) && !!scrapeResult.body.stats;
+    if (!savedOthers) throw new Error('Scrape step failed. Aborting.');
+    console.error('[Runner] Facebook failed; continuing with the other steps.');
+    process.exitCode = 1;
   }
 
   const littleAnimalsResult = await runLittleAnimalsStep();

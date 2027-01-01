@@ -7,7 +7,7 @@
  * Cookie header. Firefox HAR exports include cookies; Chrome strips them (use
  * Firefox, or Chrome DevTools "Copy as cURL" + manual paste instead).
  *
- * Then verify with: npx tsx scripts/run-facebook-local.ts
+ * Then verify with: npm run scrape:facebook
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -98,4 +98,4 @@ for (const [key, val] of Object.entries(updates) as [string, string][]) {
   console.log(`${key} -> ${val.slice(0, 6)}... (len ${val.length})`);
 }
 fs.writeFileSync(envPath, env);
-console.log('.env updated. Verify with: npx tsx scripts/run-facebook-local.ts');
+console.log('.env updated. Verify with: npm run scrape:facebook');
